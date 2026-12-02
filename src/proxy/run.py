@@ -1,4 +1,3 @@
-"""Launch the shared Safety Gateway as a target-specific reverse proxy."""
 from __future__ import annotations
 
 import argparse

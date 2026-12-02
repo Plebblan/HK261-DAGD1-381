@@ -19,6 +19,11 @@ def _pairs(value: Any) -> list[dict[str, str]]:
 
 
 def _headers(value: Any) -> list[dict[str, str]]:
+    if isinstance(value, list):
+        return [
+            {"name": str(item.get("name", "")), "value": str(item.get("value", ""))}
+            for item in value if isinstance(item, dict)
+        ]
     if not isinstance(value, dict):
         return []
     return [{"name": str(k), "value": str(v)} for k, v in value.items()]
@@ -36,6 +41,8 @@ def export_har(store: Any, *, run_id: str, path: str | Path) -> Path:
     """Export redacted request/response records; never reconstruct raw secrets."""
     entries = []
     for event in store.get_events(run_id=run_id):
+        if event.get("gateway_verdict") not in {"forwarded", "imported"}:
+            continue
         metadata = event.get("metadata") or {}
         request = event.get("request_redacted") or {}
         response = event.get("response_redacted")
@@ -52,29 +59,31 @@ def export_har(store: Any, *, run_id: str, path: str | Path) -> Path:
         request_size = int(metadata.get("content_length") or 0)
         response_size = int(response_metadata.get("body_bytes") or 0)
         elapsed = float(event.get("elapsed_ms") or 0)
+        request_record = {
+            "method": event.get("method") or "GET",
+            "url": url,
+            "httpVersion": "HTTP/1.1",
+            "headers": _headers(request_headers),
+            "queryString": _pairs(query),
+            "cookies": request.get("cookies", []) if isinstance(request, dict) else [],
+            "headersSize": -1,
+            "bodySize": request_size,
+        }
+        if request_body is not None:
+            request_record["postData"] = {
+                "mimeType": metadata.get("content_type") or "application/octet-stream",
+                "text": _text(request_body),
+            }
         entries.append({
             "startedDateTime": event.get("ts") or datetime.now(timezone.utc).isoformat(),
             "time": elapsed,
-            "request": {
-                "method": event.get("method") or "GET",
-                "url": url,
-                "httpVersion": "HTTP/1.1",
-                "headers": _headers(request_headers),
-                "queryString": _pairs(query),
-                "cookies": [],
-                "headersSize": -1,
-                "bodySize": request_size,
-                "postData": {
-                    "mimeType": metadata.get("content_type") or "application/octet-stream",
-                    "text": _text(request_body),
-                } if request_body is not None else None,
-            },
+            "request": request_record,
             "response": {
                 "status": int(event.get("status") or 0),
                 "statusText": "",
                 "httpVersion": "HTTP/1.1",
                 "headers": _headers(response_headers),
-                "cookies": [],
+                "cookies": response_metadata.get("cookies", []),
                 "content": {
                     "size": response_size,
                     "mimeType": response_metadata.get("headers", {}).get("content-type", "application/octet-stream"),
