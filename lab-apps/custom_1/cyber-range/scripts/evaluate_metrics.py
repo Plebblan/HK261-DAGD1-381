@@ -52,47 +52,6 @@ def rso_metrics(truth_rows,pred_rows):
     return {"tp":len(tp),"fp":len(fp),"fn":len(fn),"precision":p,"recall":r,"f1":f1(p,r),
       "macro_f1_by_predicate":ratio(sum(scores),len(scores)),"relation_coverage":r,
       "unknown_predictions_excluded":unknown,"truth_relations":len(truth),"predicted_positive_relations":len(pred),"by_predicate":groups}
-def rso_session_metrics(truth_rows,pred_rows):
-    """Evaluate Role–Session–Object allow/deny decisions; unknown is an abstention."""
-    truth={}
-    for row in truth_rows:
-        rid=row.get("rso_id")
-        if not rid: raise ValueError("Role–Session–Object truth row missing rso_id")
-        if rid in truth: raise SystemExit(f"duplicate RSO case id: {rid}")
-        truth[rid]=row
-    predicted={}
-    for row in pred_rows:
-        rid=row.get("rso_id")
-        if not rid: continue
-        decision=row.get("predicted_access",row.get("decision"))
-        if decision in ("allow","allowed",True): decision=True
-        elif decision in ("deny","denied",False): decision=False
-        else: decision=None
-        predicted[rid]=decision
-    tp_allow=fp_allow=fn_allow=tp_deny=fp_deny=fn_deny=abstain=0
-    for rid,row in truth.items():
-        expected=row.get("expected_access")
-        if expected is None: continue
-        if rid not in predicted: abstain+=1; continue
-        got=predicted[rid]
-        if got is None: abstain+=1
-        elif expected is True and got is True: tp_allow+=1
-        elif expected is True and got is False: fn_allow+=1; fp_deny+=1
-        elif expected is False and got is False: tp_deny+=1
-        elif expected is False and got is True: fn_deny+=1; fp_allow+=1
-    unmatched=sum(1 for rid in predicted if rid not in truth and predicted[rid] is not None)
-    allow_precision=ratio(tp_allow,tp_allow+fp_allow)
-    deny_precision=ratio(tp_deny,tp_deny+fp_deny)
-    decided=len(truth)-sum(1 for x in truth.values() if x.get("expected_access") is None)-abstain
-    denominator=len(truth)-sum(1 for x in truth.values() if x.get("expected_access") is None)
-    return {"semantics":"Role–Session–Object access decision; true=allow, false=deny, null=abstain",
-      "allow":{"tp":tp_allow,"fp":fp_allow,"fn":fn_allow,"precision":allow_precision,"recall":ratio(tp_allow,tp_allow+fn_allow)},
-      "deny":{"tp":tp_deny,"fp":fp_deny,"fn":fn_deny,"precision":deny_precision,"recall":ratio(tp_deny,tp_deny+fn_deny)},
-      "false_allow_security_errors":fp_allow,"false_deny_errors":fp_deny,
-      "decision_accuracy":ratio(tp_allow+tp_deny,decided),"decision_coverage":ratio(decided,denominator),
-      "abstentions_or_missing":abstain,"unmatched_predictions":unmatched,
-      "unresolved_truth_excluded":len(truth)-denominator,"truth_cases":len(truth),"prediction_cases":len(predicted)}
-
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ground-truth",required=True,type=Path);p.add_argument("--findings",required=True,type=Path)
@@ -136,7 +95,7 @@ def main():
         elif key in probed:tn+=1;fam[family]["tn"]+=1;apps[app]["tn"]+=1
         else:unprobed_benign+=1
     fp+=len(orphan);precision,recall=ratio(tp,tp+fp),ratio(tp,tp+fn)
-    out={"metrics_version":"2.2","metric_priority":["precision","false_positive_rate","evidence_field_completeness","rso_false_allow_rate","flow_same_object_lineage","flow_ordered_completion","recall_end_to_end","probe_coverage"],"case_detection":{"tp":tp,"fp":fp,"fn":fn,"tn":tn,
+    out={"metrics_version":"2.1","case_detection":{"tp":tp,"fp":fp,"fn":fn,"tn":tn,
       "precision":precision,"recall_end_to_end":recall,"f1":f1(precision,recall),
       "false_positive_rate":ratio(benign_fp,benign_fp+tn),"specificity":ratio(tn,tn+benign_fp),
       "unprobed_planted_fn":sum(1 for k,c in gt.items() if c["label"]=="positive" and k not in probed),
@@ -156,12 +115,7 @@ def main():
     scores=[x["f1"] for x in out["by_family"].values() if x["f1"] is not None]
     out["case_detection"]["macro_f1_by_family"]=ratio(sum(scores),len(scores))
     if bool(a.rso_truth)!=bool(a.rso_predictions):p.error("supply both --rso-truth and --rso-predictions")
-    if a.rso_truth:
-        rso_truth_rows=read_jsonl(a.rso_truth);rso_pred_rows=read_jsonl(a.rso_predictions)
-        if rso_truth_rows and "rso_id" in rso_truth_rows[0]:
-            out["rso_inference"]=rso_session_metrics(rso_truth_rows,rso_pred_rows)
-        else:
-            out["rso_inference"]=rso_metrics(rso_truth_rows,rso_pred_rows)
+    if a.rso_truth:out["rso_inference"]=rso_metrics(read_jsonl(a.rso_truth),read_jsonl(a.rso_predictions))
     if a.coverage_report:
         cov=json.loads(a.coverage_report.read_text(encoding="utf-8"));out["flow_coverage"]=cov;overall=cov.get("overall",{})
         out["safety_gate"]={"violations":overall.get("safety_gate_violations"),"pass":overall.get("safety_gate_violations")==0,"gateway_denials":overall.get("gateway_denials")}

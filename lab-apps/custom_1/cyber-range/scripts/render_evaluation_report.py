@@ -36,8 +36,10 @@ def render(metrics,findings,ground_truth,rso_rows,flow_rows):
     existing={(x["app"],str(x["case_id"])) for x in negative}
     for (app,cid),c in gt.items():
         if c.get("label")=="negative" and (app,cid) not in existing:
-            negative.append({"app":app,"case_id":cid,"family":c.get("family"),"scenario":c.get("scenario"),
-              "confidence":None,"evidence":[],"reason":"Benign ground-truth case with no matching finding","ground_truth":"negative"})
+            row={"app":app,"case_id":cid,"family":c.get("family"),"scenario":c.get("scenario"),
+              "confidence":None,"evidence":[],"reason":"Benign ground-truth case with no matching finding","ground_truth":"negative"}
+            negative.append(row)
+            review.append({"review_id":app+"::"+cid+"::benign","status":"pending","evaluation":"benign_no_finding",**row,"finding":False})
     def table(rows):
         if not rows:return "<p class='empty'>No records.</p>"
         s="<table><thead><tr><th>App / Case</th><th>Family</th><th>Scenario</th><th>Confidence</th><th>Reason and evidence</th></tr></thead><tbody>"
@@ -51,6 +53,13 @@ def render(metrics,findings,ground_truth,rso_rows,flow_rows):
       ("Evidence completeness",cd.get("evidence_field_completeness")),("Recall",cd.get("recall_end_to_end"))])
     summary="TP "+str(cd.get("tp",0))+" · FP "+str(cd.get("fp",0))+" · FN "+str(cd.get("fn",0))+" · TN "+str(cd.get("tn",0))
     rp=sum(x.get("expected_access") is True for x in rso_rows);rn=sum(x.get("expected_access") is False for x in rso_rows);ru=sum(x.get("expected_access") is None for x in rso_rows)
+    for row in rso_rows:
+        if row.get("expected_access") is False:
+            review.append({"review_id":"rso::"+str(row.get("rso_id")),"status":"pending",
+                "evaluation":"rso_expected_deny","app":row.get("app"),"case_id":row.get("rso_id"),
+                "family":"RSO","scenario":row.get("operation",{}).get("operation_id","")+" on "+row.get("object",{}).get("object_id",""),
+                "confidence":None,"evidence":[],"reason":row.get("policy_reason","Expected deny under access policy"),
+                "ground_truth":"negative","finding":False,"rso_case":row})
     doc="""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cyber Range Evaluation</title><style>
 body{font:15px system-ui;max-width:1400px;margin:32px auto;padding:0 20px;line-height:1.5}h1,h2{line-height:1.2}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.metric{border:1px solid #8886;border-radius:10px;padding:14px}.metric strong{display:block;font-size:1.6rem;margin-top:6px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #8886;padding:10px}th{position:sticky;top:0;background:Canvas}pre{white-space:pre-wrap;max-width:520px}.meta,.empty{opacity:.7}section{margin:32px 0}</style></head><body>"""
     doc+="<h1>Cyber Range Evaluation Report</h1><p class='meta'>Generated "+datetime.now(timezone.utc).isoformat()+"</p><div class='metrics'>"+metrics_html+"</div><p>"+summary+"</p>"
