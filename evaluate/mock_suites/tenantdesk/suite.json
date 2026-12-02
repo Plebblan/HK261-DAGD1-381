@@ -1,0 +1,107 @@
+{
+  "schema_version": "universal-test-suite/1.0",
+  "suite_id": "mock-tenantdesk-v1",
+  "run_id": "mock-tenantdesk",
+  "application": {
+    "app_id": "tenantdesk",
+    "adapter": "tenantdesk",
+    "base_url": null
+  },
+  "source": {
+    "kind": "mock",
+    "truth_ref": "lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml",
+    "catalog_ref": "lab-apps/custom_1/docs/tenantdesk/flaw_catalog_tenantdesk.yaml"
+  },
+  "cases": [
+    {
+      "test_id": "AUTHZ-101",
+      "test_type": "authorization",
+      "objective": "Same-tenant non-owner reads another member's ticket",
+      "family": "F1",
+      "secondary_families": [],
+      "target": {
+        "method": "GET",
+        "path": "/tickets/1002",
+        "operation_id": "get_ticket",
+        "object_id": "ticket-1002"
+      },
+      "actor": {
+        "test_actor": "actor-amy",
+        "reference_actor": "actor-ann",
+        "role": "Agent",
+        "tenant_id": "tenant-acme"
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "403",
+        "vulnerable_behavior": "200 + ticket body",
+        "flag": "TD-01",
+        "flag_state": "ENABLED"
+      },
+      "oracle": {
+        "type": "differential_authorization",
+        "conditions": {},
+        "evidence_required": [
+          "owner_baseline_response",
+          "test_actor_response",
+          "object_id_origin"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": null
+      },
+      "provenance": {
+        "catalog_case_id": "AUTHZ-101",
+        "verification_status": "catalog-ground-truth; runtime flag dependent"
+      }
+    },
+    {
+      "test_id": "AUTHZ-104",
+      "test_type": "property_write",
+      "objective": "Mass assignment changes user role",
+      "family": "F3",
+      "secondary_families": [],
+      "target": {
+        "method": "PATCH",
+        "path": "/users/me",
+        "operation_id": "patch_me",
+        "object_id": "user-3"
+      },
+      "actor": {
+        "test_actor": "actor-amy",
+        "reference_actor": "actor-amy",
+        "role": "Member",
+        "tenant_id": "tenant-acme"
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "400/403",
+        "vulnerable_behavior": "200 + role becomes admin",
+        "flag": "TD-04",
+        "flag_state": "ENABLED"
+      },
+      "oracle": {
+        "type": "property_policy_diff",
+        "conditions": {},
+        "evidence_required": [
+          "request_body",
+          "readback_before",
+          "readback_after"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": {
+          "role": "admin"
+        }
+      },
+      "provenance": {
+        "catalog_case_id": "AUTHZ-104",
+        "verification_status": "catalog-ground-truth; runtime flag dependent"
+      }
+    }
+  ]
+}
