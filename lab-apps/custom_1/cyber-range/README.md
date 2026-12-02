@@ -203,3 +203,8 @@ stratified unseen-case evaluation.
 ## Normalized evaluation suite
 
 The suite compiler, RSO/Flow schemas, runtime-session input contract, commands, metric priority and HTML human-review report are documented in [Normalized Evaluation Suite and Metrics](../../../docs/Normalized_Evaluation_Metrics_v2.md). Start from `templates/evaluation_suite.template.yaml`; never put credentials or ground-truth labels in runtime session input.
+
+
+## Redirect safety
+
+RunTrace's HTTP clients disable automatic `urllib` redirect following. A 3xx is returned to the caller; any follow-up must be validated and sent as a new request through the loopback gateway so it receives a fresh allowlist decision and audit record. See [redirect handling and test coverage](../../../docs/Normalized_Evaluation_Metrics_v2.md#redirect-handling-in-runtrace).

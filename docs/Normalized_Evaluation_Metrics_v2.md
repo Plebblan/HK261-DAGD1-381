@@ -96,3 +96,12 @@ Do not collapse BOLA, RSO and Flow into one weighted score. Report precision, re
 ## Trust boundary and split hygiene
 
 Keep `evaluation/private/` ignored by Git. Never send GT labels, planted flags, split membership, private case IDs, expected-safe status or `vulnerable_if` to the generator, planner, session manager or target. Freeze system/configuration before evaluating held-out data. The existing split is app-correlated (TenantDesk development, ShopFlow held-out), so it measures cross-app transfer rather than stratified unseen-case generalization.
+
+
+## Redirect handling in RunTrace
+
+Both `src.proxy.client.SafetyGateway` and the custom_1 `run_trace.py` HTTP helper use a dedicated `urllib` opener whose `HTTPRedirectHandler.redirect_request()` returns `None`. A 3xx response is therefore returned to the caller as an HTTP response; `urllib` does not automatically issue a second request to the `Location` URL.
+
+This is intentional gateway safety behavior. A redirect target is a new method/URL/authority and must not inherit the original request's authorization or gateway approval implicitly. If a workflow needs to follow a redirect, it must explicitly validate the `Location`, resolve it to an in-scope operation, and issue a fresh request to the configured loopback gateway URL. The gateway then re-applies allowlist, host, method, approval, budget, rate-limit and audit controls. Never follow an absolute `Location` directly with a generic `urlopen()`.
+
+The reverse-proxy integration test covers: an allowed endpoint returning 302, no hidden follow-up request to the redirect target, a subsequent independent request still passing through and being recorded by the gateway, and a blocked request remaining blocked. A 3xx is not itself evidence of bypass; the bypass occurs only if the client follows the redirect outside the gateway enforcement boundary.
