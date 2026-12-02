@@ -188,6 +188,6 @@ def main():
       "sources":{k:{"path":str(v.relative_to(ROOT)),"sha256":sha(v)} for k,v in paths.items()},
       "output":str(target.relative_to(ROOT))
     }
-    (out/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    (out/"ground_truth_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(manifest,ensure_ascii=False,indent=2))
 if __name__=="__main__": main()

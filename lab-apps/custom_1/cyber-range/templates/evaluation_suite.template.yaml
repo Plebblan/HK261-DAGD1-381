@@ -27,6 +27,14 @@ inputs:
   workflows: workflows/workflows_custom.yaml
   state_graph: business_state_graph_custom.yaml
 
+# Runtime artifacts are scoped by run and app. Keep the HTML report and the
+# append-preserving negative review queue outside the authored truth source.
+outputs:
+  execution_jsonl: runs/<run_id>/results/<app>/execution.jsonl
+  metrics_json: evaluate/results/<run_id>/<app>/metrics.json
+  html_report: evaluate/results/<run_id>/<app>/report.html
+  negative_review_jsonl: evaluate/results/<run_id>/<app>/negative_review.jsonl
+
 # Optional authoring convention for future candidate cases. Official positive/negative
 # ground truth remains exclusively in ground_truth/ground_truth.yaml.
 candidate_case:
@@ -41,5 +49,16 @@ candidate_case:
   oracle:
     type: authorization_decision
     evidence_required: [actor_identity, session_binding, object_owner, object_tenant, response_comparison]
+  result:
+    status: NOT_RUN # NOT_RUN | PASS | FAIL | ERROR | INCONCLUSIVE | REVIEW
+    observed_status: null
+    finding: null
+    evidence: []
+    human_review:
+      required: false
+      status: not_needed # not_needed | pending | accepted | rejected | needs_more_evidence
+      reviewer: null
+      decision: null
+      note: null
   status: unverified
   human_review: required

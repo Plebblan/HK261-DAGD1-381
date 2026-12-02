@@ -1,0 +1,22 @@
+{
+  "schema_version": "app-whitebox-truth/1.1",
+  "app": "crapi",
+  "run_id": "audit-20261202-crapi",
+  "generated_at": "2026-12-02T13:45:17.298532+00:00",
+  "flag_mode": "static_no_flags",
+  "enabled_flaws": null,
+  "enabled_flaws_source": "static_catalog_no_flags",
+  "counts": {
+    "rso": 9,
+    "flows": 11,
+    "flaws": 9,
+    "active_flaws": 9
+  },
+  "source_hashes": {
+    "policy": "ff4a80c316b94ea7834ac32a2b4429af585ae1ea967af2d8b88c990f5deb01bc",
+    "graph": "50eca64e9433a976ae48c149706d7411d146872f34dafac4da48cfaff1594efa",
+    "catalog": "a6ee32d710eeeaee869f1d99739cf24ec327936d0baa1d72a8fa946cd4337f5c",
+    "objects": "91f9a80d2881e3da72615ebbea415113f7ae28aaaf75533be96d560a7c81b803"
+  },
+  "tenant_model": false
+}

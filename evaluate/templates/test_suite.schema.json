@@ -8,6 +8,7 @@
   "suite_id":{"type":"string"},"run_id":{"type":"string"},
   "application":{"type":"object","required":["app_id","adapter"],"properties":{"app_id":{"type":"string"},"adapter":{"type":"string"},"base_url":{"type":["string","null"]}}},
   "source":{"type":"object","required":["kind","truth_ref"],"properties":{"kind":{"enum":["mock","generated","replay"]},"truth_ref":{"type":"string"},"catalog_ref":{"type":["string","null"]}}},
+  "outputs":{"type":"object","properties":{"execution_jsonl":{"type":"string"},"metrics_json":{"type":"string"},"html_report":{"type":"string"},"negative_review_jsonl":{"type":"string"}}},
   "cases":{"type":"array","items":{"type":"object","required":["test_id","test_type","objective","expected","target","actor","oracle","provenance"],"properties":{
    "test_id":{"type":"string"},"test_type":{"enum":["authorization","property_read","property_write","workflow_transition","negative_transition","business_rule","other"]},"objective":{"type":"string"},
    "family":{"type":["string","null"]},"secondary_families":{"type":"array","items":{"type":"string"}},
@@ -15,6 +16,7 @@
    "actor":{"type":"object","properties":{"test_actor":{"type":["string","null"]},"reference_actor":{"type":["string","null"]},"role":{"type":["string","null"]},"tenant_id":{"type":["string","null"]}}},
    "expected":{"type":"object","required":["ground_truth","safe_behavior"],"properties":{"ground_truth":{"enum":["VULNERABLE","SAFE","UNKNOWN"]},"safe_behavior":{},"vulnerable_behavior":{},"flag":{},"flag_state":{"enum":["STATIC","ENABLED","DISABLED","NOT_APPLICABLE"]}}},
    "oracle":{"type":"object","properties":{"type":{},"conditions":{},"evidence_required":{"type":"array","items":{"type":"string"}}}},
+   "result":{"type":"object","properties":{"status":{"enum":["NOT_RUN","PASS","FAIL","ERROR","INCONCLUSIVE","REVIEW"]},"observed_status":{"type":["integer","null"]},"finding":{"type":["boolean","null"]},"evidence":{"type":"array"},"human_review":{"type":"object","properties":{"required":{"type":"boolean"},"status":{"enum":["not_needed","pending","accepted","rejected","needs_more_evidence"]},"reviewer":{"type":["string","null"]},"decision":{"type":["string","null"]},"note":{"type":["string","null"]}}}}},
    "setup":{"type":"array"},"request":{"type":"object"},"provenance":{"type":"object"}
   }}}
  },

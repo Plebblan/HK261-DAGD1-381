@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse,hashlib,json,re
 from datetime import datetime,timezone
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parents[2]
 APPS={
  "custom":{"base":ROOT/"lab-apps/custom/app/cyber-range","policy":"access_policy.yaml","graph":"business_state_graph.yaml","catalog":"flaw_catalog.yaml","model":"model/rso.yaml","objects":"seed/objects.json","workflows":"workflows/workflows.yaml"},
  "crapi":{"base":ROOT/"lab-apps/crAPI/docs","policy":"access_policy.yaml","graph":"business_state_graph.yaml","catalog":"flaw_catalog.yaml","model":None,"objects":ROOT/"lab-apps/crAPI/cyber-range/seeds/crapi_seed.json","workflows":None}

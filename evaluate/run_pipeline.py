@@ -29,7 +29,7 @@ def main():
         if a.run_metadata is not None: cmd += ["--run-metadata",str(a.run_metadata if a.run_metadata.is_absolute() else ROOT/a.run_metadata)]
         subprocess.run(cmd,cwd=ROOT,check=True)
         subprocess.run([sys.executable,str(ROOT/"evaluate/infer_truth.py"),"--app",a.app,"--run-id",a.run_id,"--sessions",str(sessions)],cwd=ROOT,check=True)
-    subprocess.run([sys.executable,str(ROOT/"evaluate/generate_suite.py"),"--run-id",a.run_id,"--run-dir",str(run_dir)],cwd=ROOT,check=True)
+    subprocess.run([sys.executable,str(ROOT/"evaluate/generate_suite.py"),"--run-id",a.run_id,"--run-dir",str(run_dir),"--app",a.app],cwd=ROOT,check=True)
     print("Truth: evaluate/truth/<run_id>/<app>/ (or legacy root for custom_1)")
     print("Hypothetical GenSuite: runs/<run_id>/generated_suite/")
     print("TP/FP/TN/FN still requires matching observed traffic evidence.")

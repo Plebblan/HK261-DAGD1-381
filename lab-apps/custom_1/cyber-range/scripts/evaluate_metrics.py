@@ -27,6 +27,18 @@ def case_of(e):
     return h.get("x-lab-case-id") or h.get("X-Lab-Case-Id")
 def forwarded(e):
     return e.get("gateway_verdict",e.get("verdict"))=="forwarded" and bool(e.get("valid_request",e.get("valid",False)))
+def label_of(case):
+    label=case.get("label")
+    if label in ("positive","negative"):return label
+    classification=case.get("classification_truth") or {}
+    if "expected_vulnerable_for_this_run" in classification:
+        return "positive" if classification["expected_vulnerable_for_this_run"] else "negative"
+    if classification.get("is_benign") is True:return "negative"
+    if classification.get("is_vulnerable") is True:return "positive"
+    expected=case.get("expected_for_run")
+    if expected in ("VULNERABLE","positive"):return "positive"
+    if expected in ("SAFE","negative"):return "negative"
+    return None
 def relkey(x):
     fields=("app","subject_type","subject_id","predicate","object_type","object_id")
     miss=[k for k in fields if x.get(k) in (None,"")]
@@ -56,12 +68,21 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ground-truth",required=True,type=Path);p.add_argument("--findings",required=True,type=Path)
     p.add_argument("--events",action="append",type=Path,default=[])
+    p.add_argument("--app",action="append",help="Limit scoring to this app; repeat for multiple apps")
     p.add_argument("--split",choices=("all","development","held-out","heldout"),default="development")
     p.add_argument("--coverage-report",type=Path);p.add_argument("--rso-truth",type=Path);p.add_argument("--rso-predictions",type=Path)
     p.add_argument("--out",required=True,type=Path);a=p.parse_args()
     split="held-out" if a.split=="heldout" else a.split
     gtrows=read_jsonl(a.ground_truth); findings=read_jsonl(a.findings); events=[x for f in a.events for x in read_jsonl(f)]
+    if a.app:
+        selected=set(a.app)
+        gtrows=[x for x in gtrows if str(x.get("app")) in selected]
+        findings=[x for x in findings if str(x.get("app")) in selected]
+        events=[x for x in events if app_of(x) in selected]
     if split!="all":gtrows=[x for x in gtrows if x.get("split")==split]
+    for row in gtrows:
+        if label_of(row) is None:p.error(f"ground truth case {row.get('app')}::{row.get('case_id')} has no supported label")
+        row["label"]=label_of(row)
     gt={}
     for x in gtrows:
         k=(x["app"],x["case_id"])
