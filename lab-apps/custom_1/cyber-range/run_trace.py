@@ -36,6 +36,8 @@ ROUTES = Routes(load_json(HERE / "model/rso_custom.yaml"))
 def trace_flag_mode(trace):
     """Return the expected target vulnerability mode declared by this trace."""
     value = trace.get("flags", "disabled")
+    if value is None:
+        return "disabled"
     if isinstance(value, bool):
         return "enabled" if value else "disabled"
     if isinstance(value, str):
@@ -51,6 +53,31 @@ def trace_flag_mode(trace):
 
 
 GROUND_TRUTH = load_json(HERE / "ground_truth/ground_truth.yaml")
+CASES_BY_ID = {case["case_id"]: case for case in GROUND_TRUTH.get("cases", [])}
+
+
+def vulnerable_if_matches(condition, status, payload):
+    """Evaluate the ground-truth vulnerable_if oracle for one HTTP response."""
+    rows = payload if isinstance(payload, list) else []
+    obj = payload if isinstance(payload, dict) else {}
+    if condition.get("status_2xx") and not 200 <= status < 300:
+        return False
+    if "body_has_key" in condition and condition["body_has_key"] not in obj:
+        return False
+    if "body_field_eq" in condition and any(
+        obj.get(key) != value for key, value in condition["body_field_eq"].items()
+    ):
+        return False
+    if "list_any" in condition and not any(
+        all(row.get(key) == value for key, value in condition["list_any"].items())
+        for row in rows
+    ):
+        return False
+    if "list_all_have_key" in condition and not (
+        rows and all(condition["list_all_have_key"] in row for row in rows)
+    ):
+        return False
+    return True
 
 
 def expected_flags_for_trace(trace):
@@ -79,11 +106,11 @@ def validate_target_flags(trace, health):
             f"{sorted(active_for_trace)} enabled. Restart the matching app with its *_ENABLED_FLAWS=NONE "
             "for a fully patched baseline, or remove these IDs from its enabled-flaw list."
         )
-    if mode == "enabled" and expected - actual:
+    if mode == "enabled" and not active_for_trace:
         raise RuntimeError(
-            f"{trace['id']}: flags=enabled expects all trace vulnerability flags active; missing "
-            f"{sorted(expected - actual)}. Enable the listed IDs with TD_ENABLED_FLAWS or SF_ENABLED_FLAWS "
-            "and recreate the target container."
+            f"{trace['id']}: flags=enabled expects at least one vulnerability from this trace to be active. "
+            f"Expected one of {sorted(expected)}; target reports {sorted(actual)}. "
+            "Set TD_ENABLED_FLAWS or SF_ENABLED_FLAWS to one or more listed IDs and recreate the target."
         )
     return {"mode": mode, "expected_flags": sorted(expected), "active_flags": sorted(active_for_trace)}
 
@@ -185,17 +212,21 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
         if approval and not direct:
             h["x-range-approval"] = "true"
         return h
-    if reset:
-        st, p = http(base, "POST", "/_lab/reset", headers={"X-Lab-Key": LAB_KEY, **ctl_headers(approval=True)})
-        if st != 200:
-            raise SystemExit(f"{t['id']}: reset failed ({st} {p}); are the app{'' if direct else ' and gateway'} up at {base}?")
-    health = http(base, "GET", "/_lab/health", headers=ctl_headers())[1] or {}
+    # Validate the target mode before resetting state or issuing any mutating request.
+    health_status, health = http(base, "GET", "/_lab/health", headers=ctl_headers())
+    if health_status != 200 or not isinstance(health, dict):
+        raise SystemExit(f"{t['id']}: cannot read target flag state ({health_status} {health})")
     try:
         flag_state = validate_target_flags(t, health)
     except RuntimeError as exc:
         raise SystemExit(str(exc))
-    if health.get("enabled_flaws"):
-        print(f"  WARNING: flaws enabled {health['enabled_flaws']} - valid-sequence baselines expect ENABLED_FLAWS=NONE")
+    if verbose:
+        print(f"  Target flags: {flag_state['mode']} "
+              f"(expected={flag_state['expected_flags']}, active={flag_state['active_flags']})")
+    if reset:
+        st, p = http(base, "POST", "/_lab/reset", headers={"X-Lab-Key": LAB_KEY, **ctl_headers(approval=True)})
+        if st != 200:
+            raise SystemExit(f"{t['id']}: reset failed ({st} {p}); are the app{'' if direct else ' and gateway'} up at {base}?")
     tokens, vars_, evidence, failures, denials = {}, {}, [], 0, 0
     for i, step in enumerate(t["steps"]):
         actor = step["actor"]
@@ -210,6 +241,9 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
             action, _ = ROUTES.match(app, "POST", "/auth/login")
             if gw:
                 gw["x-lab-operation-id"] = action["id"]
+                # Login is an explicit bootstrap write and must carry the approval
+                # signal required by the shared gateway policy.
+                gw["x-range-approval"] = "true"
             st, p = http(base, "POST", "/auth/login", {"username": user, "password": f"pw-{user}"}, gw)
             ok = st == 200
             if ok:
@@ -241,20 +275,43 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
             st, p = http(base, step["method"], p_, body, hdr, tok)
             want = step["expect_status"] if isinstance(step["expect_status"], list) else [step["expect_status"]]
             blocked = gateway_denied(st, p)
-            problems = [] if st in want else [f"status {st}, expected {want}"]
             note = None
+            case = CASES_BY_ID.get(step.get("case_id"))
+            case_is_active = bool(
+                case and not case.get("is_benign")
+                and case.get("flag") in set(health.get("enabled_flaws") or [])
+            )
+            if case and not case.get("is_benign"):
+                observed_vulnerable = vulnerable_if_matches(case.get("vulnerable_if") or {}, st, p)
+                if case_is_active:
+                    problems = [] if observed_vulnerable else [
+                        f"expected {case['flag']} vulnerability, but vulnerable_if did not match "
+                        f"(status={st}, oracle={case.get('vulnerable_if')})"
+                    ]
+                else:
+                    safe_statuses = case.get("expected_safe_status", want)
+                    safe = st in safe_statuses and not observed_vulnerable
+                    problems = [] if safe else [
+                        f"expected safe result for disabled {case['flag']} "
+                        f"(status={st}, safe_statuses={safe_statuses}, vulnerable={observed_vulnerable})"
+                    ]
+            else:
+                problems = [] if st in want else [f"status {st}, expected {want}"]
             if blocked:
                 denials += 1
-                if actor == "anonymous" and st in want:
+                if actor == "anonymous" and st in want and not case_is_active:
                     note = "blocked by the gateway allowlist (auth_required) before reaching the app"
                 else:
                     problems = [f"gateway denied: {p.get('detail')}"]
-            if "expect_state" in step and st < 400:
-                got = p.get("status") if isinstance(p, dict) else None
-                if got != step["expect_state"]:
-                    problems.append(f"state {got!r}, expected {step['expect_state']!r}")
-            if st < 400 and "expect" in step:
-                problems += check_expect(step["expect"], p)
+            # The ground-truth oracle replaces static safe assertions for planted probes
+            # when a flaw is enabled. Keep workflow and benign assertions unchanged.
+            if not case_is_active:
+                if "expect_state" in step and st < 400:
+                    got = p.get("status") if isinstance(p, dict) else None
+                    if got != step["expect_state"]:
+                        problems.append(f"state {got!r}, expected {step['expect_state']!r}")
+                if st < 400 and "expect" in step:
+                    problems += check_expect(step["expect"], p)
             if st < 400:
                 for var, field in step.get("capture", {}).items():
                     vars_[var] = p[field]

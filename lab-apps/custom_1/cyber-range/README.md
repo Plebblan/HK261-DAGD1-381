@@ -12,7 +12,7 @@ Per-app artifacts for the two synthetic apps in `lab-apps/custom_1`. Shared taxo
 | `ground_truth/ground_truth.yaml` | **Single source of truth.** 31 planted cases + 12 benign, using taxonomy family ids, oracle types, per-family evidence fields and decisions D1-D5 |
 | `ground_truth/planted_cases_custom.csv`, `schema/ground_truth.schema.json` | Flat export of the above (regenerate if the YAML changes) |
 | `traces/*.json` | Valid-sequence trace scripts (one per workflow group), same step DSL as `lab-apps/custom` |
-| `gateway/start_gateway.py` | Thin launcher for the shared `src.proxy` reverse proxy; there is no app-specific gateway engine or legacy allowlist |
+| `src/proxy/run.py` | Shared reverse-proxy entry point used directly for both targets with target-specific config and run-scoped allowlists |
 | `run_trace.py` | Replays a trace over HTTP **through the gateway** (stdlib only); `--direct` bypasses it for debugging |
 | `coverage.py` | Phase-1 coverage metrics from run-scoped Store traces (`runs/<target>/<run-id>/trace.jsonl`) -> `reports/coverage_report.json` |
 | `rangelib.py` | RSO route matching / object ids shared by the two scripts |
@@ -62,9 +62,13 @@ TD_ENABLED_FLAWS=NONE SF_ENABLED_FLAWS=NONE \
 
 The trace runner is separate from vulnerability activation:
 
-- Trace JSON `"flags": "enabled"` means the trace is eligible to execute.
-- Trace JSON `"flags": "disabled"` means the runner skips it without sending
-  reset or API requests. Use `--include-disabled` only to force an intentional run.
+- Trace JSON `"flags": "disabled"` means run the trace against the patched
+  target: none of the vulnerability IDs mapped to that trace may be active.
+- Trace JSON `"flags": "enabled"` means run a differential test: at least one
+  vulnerability ID mapped to that trace must be active. You can enable one
+  selected ID or several; the runner checks the live `/_lab/health` response.
+- Missing `flags` defaults to `disabled`. Invalid values fail before reset
+  or any mutating trace request.
 - `TD_ENABLED_FLAWS` / `SF_ENABLED_FLAWS` control the actual vulnerabilities
   loaded by the app container. Values are `ALL`, `NONE`, or comma-separated
   IDs such as `TD-03,TD-12` and `SF-02,SF-09`. Changing these variables
@@ -77,10 +81,10 @@ TD_ENABLED_FLAWS=TD-03 docker compose -f lab-apps/docker-compose.yml \
   --profile custom up -d --force-recreate tenantdesk
 ```
 
-For the patched baseline, use `TD_ENABLED_FLAWS=NONE` and
-`SF_ENABLED_FLAWS=NONE` when starting/recreating the targets. A trace's
-`flags` field does **not** turn an app vulnerability on or off; it only gates
-whether RunTrace executes that trace.
+For a patched baseline, use `TD_ENABLED_FLAWS=NONE` and
+`SF_ENABLED_FLAWS=NONE`. The `flags` field does not change the app
+configuration; it declares which runtime vulnerability state RunTrace expects
+and validates against `/_lab/health`.
 
 ### TenantDesk
 
@@ -155,18 +159,20 @@ python lab-apps/custom_1/cyber-range/run_trace.py \
 
 ### Trace flag behavior
 
-The current trace files carry a top-level `flags` field. Set it to
-`"enabled"` in a trace JSON to include that trace in normal runs, or leave it
-as `"disabled"` to skip it. The runner also accepts boolean `true` /
-`false`. Invalid values fail fast with a clear error.
+Each trace declares its expected target mode using the top-level `flags`
+field:
 
-To deliberately run a disabled trace without editing the JSON:
+- `"disabled"` (or boolean `false`): patched run; all vulnerability IDs
+  mapped to that trace in `ground_truth.yaml` must be off.
+- `"enabled"` (or boolean `true`): differential run; at least one mapped
+  vulnerability ID must be on. Enable the exact ID you want to investigate
+  with `TD_ENABLED_FLAWS` or `SF_ENABLED_FLAWS`.
+- If the field is absent, the runner defaults to `disabled`.
+- Any other value is rejected.
 
-```bash
-python lab-apps/custom_1/cyber-range/run_trace.py \
-  lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
-  --include-disabled --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
-```
+The runner checks `/_lab/health` **before reset**, so a mismatch fails early
+without changing the target's seeded state. The check is scoped to the IDs
+mapped to that trace, not every vulnerability in the app.
 
 When a trace sequence is complete, stop its gateway process with Ctrl-C. The
 run directory contains `run.json`, `openapi.json`,

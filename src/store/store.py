@@ -126,6 +126,7 @@ class Store:
                     self._reader_lock.wait(timeout=remaining_time)
                 else:
                     self._reader_lock.wait()
+        return conn
 
     @contextmanager
     def _read_connection(self, timeout: float | None = None) -> Generator[sqlite3.Connection, None, None]:
