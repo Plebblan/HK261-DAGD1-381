@@ -91,24 +91,24 @@ and validates against `/_lab/health`.
 Terminal 1 — create the run and build the allowlist:
 
 ```bash
-export RUN_ID_TD="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
-export RUN_DIR_TD="runs/tenantdesk/$RUN_ID_TD"
-mkdir -p "$RUN_DIR_TD"
-curl -fsS http://127.0.0.1:8001/openapi.json -o "$RUN_DIR_TD/openapi.json"
+export RUN_ID="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
+export RUN_DIR="runs/tenantdesk/$RUN_ID"
+mkdir -p "$RUN_DIR"
+curl -fsS http://127.0.0.1:8001/openapi.json -o "$RUN_DIR/openapi.json"
 python -m src.allowlist.builder \
-  --openapi "$RUN_DIR_TD/openapi.json" \
+  --openapi "$RUN_DIR/openapi.json" \
   --config config/tenantdesk/gateway.yaml \
-  --output "$RUN_DIR_TD/allowlist.generated.json"
+  --output "$RUN_DIR/allowlist.generated.json"
 ```
 
 Terminal 1 — start the shared gateway directly (keep it running):
 
 ```bash
 python -m src.proxy.run \
-  --allowlist "$RUN_DIR_TD/allowlist.generated.json" \
+  --allowlist "$RUN_DIR/allowlist.generated.json" \
   --config config/tenantdesk/gateway.yaml \
-  --run-dir "$RUN_DIR_TD" --run-id "$RUN_ID_TD" \
-  --openapi "$RUN_DIR_TD/openapi.json" \
+  --run-dir "$RUN_DIR" --run-id "$RUN_ID" \
+  --openapi "$RUN_DIR/openapi.json" \
   --listen-host 127.0.0.1 --listen-port 8101
 ```
 
@@ -119,7 +119,7 @@ directory:
 python lab-apps/custom_1/cyber-range/run_trace.py \
   lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
   lab-apps/custom_1/cyber-range/traces/trace_td_02_document_review.json \
-  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
+  --run-id "$RUN_ID" --run-dir "$RUN_DIR"
 ```
 
 ### ShopFlow
