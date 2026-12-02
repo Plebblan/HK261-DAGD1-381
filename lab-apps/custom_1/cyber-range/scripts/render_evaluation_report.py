@@ -10,7 +10,7 @@ def read_jsonl(path):
     return [json.loads(x) for x in Path(path).read_text(encoding="utf-8").splitlines() if x.strip()]
 
 def render(metrics,findings,ground_truth,rso_rows,flow_rows):
-    gt={(x["app"],str(x["case_id"])):x for x in ground_truth};positive=[];negative=[];review=[]
+    gt={(x["app"],str(x["case_id"])):x for x in ground_truth};positive=[];negative=[];review=[];seen_positive=set()
     for f in findings:
         app=str(f.get("app") or "unknown");cid=str(f.get("case_id") or f.get("matched_case_id") or "")
         c=gt.get((app,cid),{});pred=bool(f.get("is_finding",True))
@@ -18,12 +18,21 @@ def render(metrics,findings,ground_truth,rso_rows,flow_rows):
              "scenario":c.get("scenario") or f.get("title") or f.get("summary") or "—",
              "confidence":f.get("confidence"),"evidence":f.get("evidence") or f.get("evidence_refs") or [],
              "reason":f.get("reason") or f.get("triage_reason") or "No explanation supplied","ground_truth":c.get("label","unmatched")}
-        if pred and c.get("label")=="positive":positive.append(row)
+        if pred and c.get("label")=="positive":
+            positive.append(row);seen_positive.add((app,cid))
         else:
             negative.append(row)
             review.append({"review_id":app+"::"+cid+"::"+str(f.get("run_id") or ""),
                 "status":"pending","evaluation":"negative" if not pred or c.get("label")=="negative" else "unmatched",
                 **row,"finding":pred,"run_id":f.get("run_id"),"source_finding":f})
+    for (app,cid),c in gt.items():
+        if c.get("label")=="positive" and (app,cid) not in seen_positive:
+            row={"app":app,"case_id":cid,"family":c.get("family"),"scenario":c.get("scenario"),
+                 "confidence":None,"evidence":[],"reason":"No matching detector finding; potential false negative",
+                 "ground_truth":"positive"}
+            negative.append(row)
+            review.append({"review_id":app+"::"+cid+"::missed","status":"pending",
+                           "evaluation":"missed_positive_fn",**row,"finding":False})
     existing={(x["app"],str(x["case_id"])) for x in negative}
     for (app,cid),c in gt.items():
         if c.get("label")=="negative" and (app,cid) not in existing:

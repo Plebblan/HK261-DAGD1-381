@@ -47,7 +47,9 @@ def relation(session,obj):
 
 def rule_match(rule,session,rel,obj):
     if rule.get("role") not in (None,"*",session["role"]): return False
-    if rule.get("relation") and rule["relation"]!=rel: return False
+    relation_alias={"self":"owner","not_owner":"same_tenant_non_owner"}
+    expected_relation=relation_alias.get(rule.get("relation"),rule.get("relation"))
+    if expected_relation and expected_relation!=rel: return False
     if rule.get("tenant_scope")=="self" and obj.get("TenantID")!=session["tenant_id"]: return False
     if rule.get("state") is not None and obj.get("State") not in (rule["state"] if isinstance(rule["state"],list) else [rule["state"]]): return False
     return True
@@ -58,7 +60,7 @@ def expected_access(policy_rule,session,rel,obj):
         if rule_match(rule,session,rel,obj): return False,"explicit_deny"
     for rule in policy_rule.get("allow",[]):
         if rule_match(rule,session,rel,obj):
-            unresolved=sorted(set(rule)-{"role","relation","tenant_scope","state"})
+            unresolved=sorted(set(rule)&{"when","edges","to","assignee_tenant","assignee_role","target_tenant","guard","price_source"})
             if unresolved: return None,"conditional_policy_requires_oracle:"+",".join(unresolved)
             return True,"explicit_allow"
     return False,"no_matching_allow_default_deny"
