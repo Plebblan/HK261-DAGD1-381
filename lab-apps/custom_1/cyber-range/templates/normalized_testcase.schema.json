@@ -1,0 +1,35 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "title":"Normalized runtime testcase",
+ "description":"Runtime-safe generated request step; exclude GT labels, planted flags, GT case IDs, private split and vulnerable_if.",
+ "type":"object",
+ "required":["schema_version","testcase_id","app","operation","actor","target","sequence","test_objective","assertions","provenance"],
+ "properties":{
+  "schema_version":{"const":"normalized-testcase/1.0"},"testcase_id":{"type":"string"},"app":{"type":"string"},
+  "operation":{"type":"object","required":["operation_id","method","path"],"properties":{
+   "operation_id":{"type":"string"},"method":{"type":"string"},"path":{"type":"string"},"path_parameters":{"type":"object"},
+   "query_parameters":{"type":"object"},"headers":{"type":"object"},"request_body":{"type":["object","array","string","number","boolean","null"]}}},
+  "actor":{"type":"object","required":["actor_id","role"],"properties":{"actor_id":{"type":"string"},"role":{"type":["string","null"]},
+   "tenant_id":{"type":["string","null"]},"session_ref":{"type":["string","null"]}}},
+  "target":{"type":"object","properties":{"object_id":{"type":["string","number","null"]},"object_type":{"type":["string","null"]},
+   "owner_id":{"type":["string","null"]},"tenant_id":{"type":["string","null"]},
+   "relation_to_actor":{"enum":["owner","same_tenant_non_owner","cross_tenant","unknown",null]},
+   "state_before":{"type":["object","string","number","null"]}}},
+  "sequence":{"type":"object","required":["sequence_id","step_index"],"properties":{"sequence_id":{"type":"string"},
+   "workflow_id":{"type":["string","null"]},"step_index":{"type":"integer","minimum":0},"preconditions":{"type":"array"},
+   "postconditions":{"type":"array"},"setup_actions":{"type":"array"}}},
+  "test_objective":{"type":"object","required":["dimension","hypothesis"],"properties":{
+   "dimension":{"enum":["BOLA","RSO","FLOW","BFLA","BOPLA","STATE_INVARIANT"]},"hypothesis":{"type":"string"},
+   "authorization_relation":{"type":["string","null"]},"property_under_test":{"type":["string","null"]},
+   "transition_under_test":{"type":["string","null"]}}},
+  "assertions":{"type":"array","items":{"type":"object","required":["assertion_type","expected_outcome"],"properties":{
+   "assertion_type":{"enum":["authorization","property_policy","state_transition","invariant","response_shape","side_effect"]},
+   "expected_outcome":{"enum":["allow","deny","no_forbidden_change","valid_transition","reject_transition","unknown"]},
+   "expected_status":{"type":"array"},"evidence_fields":{"type":"array"}}}},
+  "provenance":{"type":"object","required":["openapi_sha256","rso_model_sha256","workflow_model_sha256","seed_id","generator_version"],
+   "properties":{"openapi_sha256":{"type":"string"},"rso_model_sha256":{"type":"string"},"workflow_model_sha256":{"type":"string"},
+    "policy_sha256":{"type":["string","null"]},"seed_id":{"type":"string"},"generator_version":{"type":"string"},
+    "source_trace_ids":{"type":"array"}}},
+  "budget":{"type":"object","properties":{"max_requests":{"type":"integer","minimum":1},"max_retries":{"type":"integer","minimum":0}}}
+ },"additionalProperties":false
+}

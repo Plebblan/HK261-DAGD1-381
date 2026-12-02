@@ -28,3 +28,6 @@ runs/
 
 # Private lab certificates/keys; public lab-upstream.pem may be tracked
 config/*/certs/*.key
+
+# Offline benchmark labels and normalized ground truth
+evaluation/private/

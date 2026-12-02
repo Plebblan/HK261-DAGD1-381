@@ -1,0 +1,64 @@
+# Evaluation suite authoring template (YAML; JSON is also accepted)
+schema_version: evaluation-suite-template/1.0
+metadata:
+  suite_id: custom1-baseline-v1
+  description: Bounded RSO session and ordered Flow contracts
+  seed: 381
+  max_rso_cases: 5000
+  notes: Never put credentials, bearer tokens, cookies, or ground-truth labels in runtime session records.
+
+# Runtime session metadata supplied by the system/session manager, one JSON object per line.
+# This file is illustrative only. Use opaque session_id; never export token material.
+sessions:
+  - app: tenantdesk
+    session_id: opaque-session-ref-001
+    actor_id: actor-amy
+    active: true
+  - app: shopflow
+    session_id: opaque-session-ref-002
+    actor_id: actor-cathy
+    active: true
+
+# Source models are authoritative inputs, not duplicated in this template:
+inputs:
+  rso_model: model/rso_custom.yaml
+  objects: seed/objects_custom.json
+  access_policy: access_policy_custom.yaml
+  workflows: workflows/workflows_custom.yaml
+  state_graph: business_state_graph_custom.yaml
+
+# Runtime artifacts are scoped by run and app. Keep the HTML report and the
+# append-preserving negative review queue outside the authored truth source.
+outputs:
+  execution_jsonl: runs/<run_id>/results/<app>/execution.jsonl
+  metrics_json: evaluate/results/<run_id>/<app>/metrics.json
+  html_report: evaluate/results/<run_id>/<app>/report.html
+  negative_review_jsonl: evaluate/results/<run_id>/<app>/negative_review.jsonl
+
+# Optional authoring convention for future candidate cases. Official positive/negative
+# ground truth remains exclusively in ground_truth/ground_truth.yaml.
+candidate_case:
+  candidate_id: candidate-example-001
+  app: tenantdesk
+  operation_id: get_ticket
+  actor_id: actor-amy
+  session_id: opaque-session-ref-001
+  object_id: ticket-1002
+  hypothesis_family: F1
+  expected_access: false
+  oracle:
+    type: authorization_decision
+    evidence_required: [actor_identity, session_binding, object_owner, object_tenant, response_comparison]
+  result:
+    status: NOT_RUN # NOT_RUN | PASS | FAIL | ERROR | INCONCLUSIVE | REVIEW
+    observed_status: null
+    finding: null
+    evidence: []
+    human_review:
+      required: false
+      status: not_needed # not_needed | pending | accepted | rejected | needs_more_evidence
+      reviewer: null
+      decision: null
+      note: null
+  status: unverified
+  human_review: required

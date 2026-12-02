@@ -26,7 +26,7 @@ def test_coverage_accepts_shared_store_trace_jsonl(tmp_path):
         text=True,
     )
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["metrics_version"] == "1.1"
+    assert report["metrics_version"] == "1.2"
     assert report["n_events"] == 0
     assert report["forwarded_events"] == 0
     assert report["overall"]["gateway_denials"] == 0

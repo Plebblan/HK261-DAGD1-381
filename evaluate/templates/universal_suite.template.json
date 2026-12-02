@@ -1,0 +1,23 @@
+{
+  "schema_version": "universal-suite/1.0",
+  "metadata": {
+    "suite_id": "<suite-id>",
+    "run_id": "<run-id>",
+    "app_id": "custom_1",
+    "generator": "GenSuite"
+  },
+  "cases": [
+    {
+      "case_id": "<case-id>",
+      "app": "tenantdesk",
+      "flow_id": "workflow-ticket",
+      "step_id": "<step-id>",
+      "action_id": "get_ticket",
+      "actor_id": "actor-adam",
+      "object_id": "<object-id>",
+      "expected_behavior": "allow|deny|unknown",
+      "test_intent": "hypothetical security test",
+      "tags": []
+    }
+  ]
+}
