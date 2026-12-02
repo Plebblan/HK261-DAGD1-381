@@ -22,6 +22,7 @@ import yaml
 
 from src.common.types import GatewayRequest, VerdictRecord
 from src.gateway.engine import decide
+from src.gateway.kill_switch import KillSwitch
 from src.store.store import Store
 from src.proxy.har_export import export_har
 
@@ -80,6 +81,7 @@ class GatewayAddon:
         target_id: str | None = None,
         config_hash: str | None = None,
         openapi_path: str | Path | None = None,
+        kill_switch: KillSwitch | None = None,
     ):
         self.allowlist = allowlist
         self.config = dict(config or {})
@@ -87,6 +89,9 @@ class GatewayAddon:
             self.config["kill_switch"] = True
         if os.getenv("RUNTRACE_DRY_RUN", "").lower() == "true":
             self.config["dry_run"] = True
+        self.kill_switch = kill_switch or KillSwitch(enabled=bool(self.config.get("kill_switch", False)))
+        if bool(self.config.get("kill_switch", False)):
+            self.kill_switch.enable()
         self.config_hash = config_hash
         self.run_id = run_id or (uuid.uuid4().hex if allowlist is not None else None)
         self.target_id = target_id or str((allowlist or {}).get("target_id", "unknown"))
@@ -318,7 +323,9 @@ class GatewayAddon:
         budget_verdict = self._budget_verdict()
         flow.metadata["gateway_active"] = budget_verdict is None
         verdict = budget_verdict or decide(
-            normalized, allowlist=self.allowlist, config=self.config
+            normalized,
+            allowlist=self.allowlist,
+            config={**self.config, "kill_switch": self.kill_switch.is_enabled()},
         )
         event_id = uuid.uuid4().hex
         request_id = _header(headers, "x-request-id") or uuid.uuid4().hex
