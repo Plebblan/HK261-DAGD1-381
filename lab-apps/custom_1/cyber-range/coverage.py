@@ -36,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from rangelib import PARAM_TYPE, Routes, load_json  # noqa: E402
 
-METRICS_VERSION = "1.1"
+METRICS_VERSION = "1.2"
 KPI = {"operation_coverage": 0.70, "workflow_coverage": 0.70, "role_object_pair_coverage": 0.60, "provenance_rate": 0.95}
 PROFILE_APP = {"tenantdesk": "tenantdesk", "shopflow": "shopflow"}
 APPS = ("tenantdesk", "shopflow")
@@ -251,8 +251,9 @@ def main():
             "cross_tenant_pair_coverage": ratio(len(cross & touched), len(cross)),
             "pairs_uncovered_meaningful": sorted(f"{x} -> {y}" for x, y in meaningful - touched),
             "valid_sequence_rate": ratio(sum(all(x["valid"] for x in s) for s in seqs.values()), len(seqs)),
-            "provenance_rate": ratio(sum(bool(e["resp_hash"]) for e in ev), len(ev)),
-            "request_hash_rate": ratio(sum(bool(e["req_hash"]) for e in ev if e["has_req_body"]), sum(1 for e in ev if e["has_req_body"])),
+            # Hash completeness is measured only on requests that reached the target.
+            "provenance_rate": ratio(sum(bool(e["resp_hash"]) for e in run_ev), len(run_ev)),
+            "request_hash_rate": ratio(sum(bool(e["req_hash"]) for e in run_ev if e["has_req_body"]), sum(1 for e in run_ev if e["has_req_body"])),
             "planted_cases": {"total": len(planted), "probed": sum(c["case_id"] in seen for c in planted),
                               "by_family": {k: {"total": v[0], "probed": v[1]} for k, v in sorted(fam.items())},
                               "unprobed": sorted(c["case_id"] for c in planted if c["case_id"] not in seen),
@@ -285,7 +286,8 @@ def main():
     kpi["planted_cases_total>=20"] = "PASS" if overall["planted_cases_total"] >= 20 else "FAIL"
     kpi["safety_gate_violations=0"] = "PASS" if overall["safety_gate_violations"] == 0 else "FAIL"
     report["kpi_check"] = kpi
-    report["kpi_notes"] = ["Metrics v1.1 reads the shared proxy Store trace; sequence IDs, not process run IDs, define one workflow sequence.", "Planted cases are 'pending-human-review': probed is not the same as verified.",
+    report["kpi_notes"] = ["Metrics v1.2 reads the shared proxy Store trace; sequence IDs, not process run IDs, define one workflow sequence.",
+                           "Response and request-body hash rates use forwarded target requests only; gateway blocks are reported separately.", "Planted cases are 'pending-human-review': probed is not the same as verified.",
                            "Anonymous and denied steps remain in trace.jsonl with gateway_verdict=blocked; they are excluded from forwarded-operation coverage.",
                            "provenance_rate uses response_hash from the Store response record; raw_body_hash is computed before redaction and only exists when a body was sent."]
     if a.evidence_dir:
