@@ -133,9 +133,23 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
+# Stay comfortably below the shared gateway's default 10 requests/second
+# sliding-window budget. Override only when the target gateway config changes.
+_REQUEST_INTERVAL = max(0.0, float(os.getenv("RUNTRACE_REQUEST_INTERVAL", "0.15")))
+_LAST_REQUEST_AT = 0.0
+
+
+def _pace_request():
+    global _LAST_REQUEST_AT
+    now = time.monotonic()
+    wait = _REQUEST_INTERVAL - (now - _LAST_REQUEST_AT)
+    if wait > 0:
+        time.sleep(wait)
+    _LAST_REQUEST_AT = time.monotonic()
 
 
 def http(base, method, path, body=None, headers=None, token=None):
+    _pace_request()
     h = {"Content-Type": "application/json", **(headers or {})}
     if token:
         h["Authorization"] = f"Bearer {token}"
@@ -245,18 +259,36 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
                 # signal required by the shared gateway policy.
                 gw["x-range-approval"] = "true"
             st, p = http(base, "POST", "/auth/login", {"username": user, "password": f"pw-{user}"}, gw)
-            ok = st == 200
+            ok = st == 200 and isinstance(p, dict) and bool(p.get("token"))
             if ok:
                 tokens[actor] = p["token"]
             elif gateway_denied(st, p):
                 denials += 1
-            rec = {"step": i, "id": step["id"], "actor": actor, "status": st, "ok": ok, "kind": "login"}
+            rec = {
+                "step": i, "id": step["id"], "actor": actor, "status": st,
+                "ok": ok, "kind": "login",
+                **({} if ok else {"problems": [
+                    f"login failed: HTTP {st}, response={redact_payload(p)!r}"
+                ]}),
+            }
         else:
             body = subst(step.get("body"), vars_) if "body" in step else None
             p_ = subst(step["path"], vars_)
             tok = None if actor == "anonymous" else tokens.get(actor)
             if actor != "anonymous" and tok is None:
-                raise SystemExit(f"{t['id']}: step {step['id']} uses {actor} before login")
+                login = next(
+                    (item for item in reversed(evidence)
+                     if item.get("kind") == "login" and item.get("actor") == actor),
+                    None,
+                )
+                detail = (
+                    f"login for {actor} failed at step {login.get('id')} "
+                    f"(HTTP {login.get('status')}): {login.get('problems', [])}"
+                    if login else f"no successful login step exists for {actor}"
+                )
+                raise SystemExit(
+                    f"{t['id']}: step {step['id']} cannot run because {detail}"
+                )
             action, params = ROUTES.match(app, step["method"], p_)
             hdr = dict(step.get("headers") or {})
             if gw:

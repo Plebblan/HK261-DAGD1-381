@@ -253,3 +253,13 @@ The suite compiler, RSO/Flow schemas, runtime-session input contract, commands, 
 ## Redirect safety
 
 RunTrace's HTTP clients disable automatic `urllib` redirect following. A 3xx is returned to the caller; any follow-up must be validated and sent as a new request through the loopback gateway so it receives a fresh allowlist decision and audit record. See [redirect handling and test coverage](../../../docs/Normalized_Evaluation_Metrics_v2.md#redirect-handling-in-runtrace).
+
+
+### RunTrace pacing and login diagnostics
+
+RunTrace paces HTTP requests at 0.15 seconds by default to stay below the
+shared Gateway's sliding-window rate budget. Set `RUNTRACE_REQUEST_INTERVAL`
+(in seconds) if the target config uses a different `rate_per_second`. Failed
+logins include their HTTP status and redacted response payload; dependent actor
+steps stop with the original login failure instead of a misleading “uses actor
+before login” message.
