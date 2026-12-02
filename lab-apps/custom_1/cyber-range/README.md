@@ -199,3 +199,7 @@ Normalized GT contains private labels and must never be supplied to testcase gen
 planning, inference or execution. The current split is app-correlated (TenantDesk is
 development; ShopFlow is held-out), so interpret it as cross-app transfer, not
 stratified unseen-case evaluation.
+
+## Normalized evaluation suite
+
+The suite compiler, RSO/Flow schemas, runtime-session input contract, commands, metric priority and HTML human-review report are documented in [Normalized Evaluation Suite and Metrics](../../../docs/Normalized_Evaluation_Metrics_v2.md). Start from `templates/evaluation_suite.template.yaml`; never put credentials or ground-truth labels in runtime session input.

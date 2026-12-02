@@ -1,0 +1,15 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Normalized ordered Flow contract",
+  "type":"object",
+  "required":["schema_version","flow_id","app","workflow_id","steps","expected_step_count","lineage_requirement"],
+  "properties":{
+    "schema_version":{"const":"normalized-flow-contract/1.0"},
+    "flow_id":{"type":"string"},"app":{"type":"string"},"workflow_id":{"type":"string"},
+    "entity_type":{"type":["string","null"]},"expected_step_count":{"type":"integer","minimum":0},
+    "lineage_requirement":{"const":"same_object_across_steps"},
+    "steps":{"type":"array","items":{"type":"object","required":["step_index","action","preconditions","postconditions","object_lineage"]}},
+    "invariants":{"type":"array"}
+  },
+  "additionalProperties":true
+}

@@ -1,109 +1,98 @@
-# Normalized Testcase, Ground Truth and Evaluation Metrics v2.1
+# Evaluation Suite, Normalization and Metrics
 
-## Scope
-Each app already has OpenAPI. OpenAPI is the operation/schema source; **no API Discovery Engine is needed**. The three primary outcomes are BOLA detection (F1 same-tenant horizontal + F4 cross-tenant), RSO inference (typed Role–Session–Object relations), and Flow Coverage (valid business transitions + invalid transition/invariant probes). F2/BFLA and F3/BOPLA remain secondary families; F5 is the state-transition family.
+## Purpose and boundaries
 
-## Pipeline and trust boundary
-```text
-OpenAPI + RSO + workflow/state graph + seed
- -> testcase generation -> normalized_testcase/1.0
- -> Gateway / RunTrace -> Store trace.jsonl + findings
-ground_truth.yaml -> normalize_ground_truth.py
- -> private normalized GT JSONL -> offline evaluator
- -> BOLA / RSO / Flow scorecards
-```
-Normalizer and evaluator are offline-only. Never expose normalized GT, labels, planted flags, case IDs, split membership, vulnerable_if or expected-safe outcomes to generator/planner/inference/executor. Keep GT under `evaluation/private/` (Git-ignored). Runtime testcases contain opaque session refs only; credentials/tokens/cookies stay in session manager.
+This document defines how to author a bounded evaluation suite, compile runtime sessions into **Role–Session–Object (RSO)** cases, normalize ordered business flows, and evaluate detector outputs. RSO means **Role–Session–Object**, not resource-scope ownership. A session is a first-class input obtained from the system's session manager or a sanitized session export. Only an opaque session reference and actor binding may leave the runtime; tokens, cookies, passwords and authorization headers must never be exported.
 
-## Final testcase schema
-Schema: `lab-apps/custom_1/cyber-range/templates/normalized_testcase.schema.json`. One row is one executable request step: testcase ID/app; OpenAPI operation ID, method, resolved path, parameters and body; actor/role/tenant/session ref; target object/owner/tenant/relation/before-state; sequence/workflow/step/pre/postconditions/setup actions; BOLA/RSO/FLOW/BFLA/BOPLA/invariant hypothesis; model-derived assertions; OpenAPI/RSO/workflow/policy hashes, seed and generator version. It must not contain GT case ID, planted flag, label, private split, vulnerable_if or GT expected-safe statuses.
+The suite compiler is a contract builder, not a vulnerability detector. It derives expected access from the intended access policy, seeded actor/object ownership and tenant data. Conditional policy rules become `expected_access: null` and require review; unknown is not deny. Planted vulnerability labels remain in the evaluator-only ground truth and are never passed to the generator or runtime.
 
-## Normalized Ground Truth
-Schema: `lab-apps/custom_1/cyber-range/schema/normalized-eval-case.schema.json`. Source remains `ground_truth/ground_truth.yaml`. Converter preserves composite identity `(app, case_id)`, label, primary/secondary family, F3 subtype, split, operation, actor/object/tenant context, setup/request, oracle, evidence requirements, taxonomy, verification state and source SHA-256.
+## Artifacts
 
-Current inventory: 43 cases (31 planted + 12 benign). Current split is app-correlated: development = TenantDesk only (17 planted + 6 benign); held-out = ShopFlow only (14 planted + 6 benign). This is a cross-app transfer holdout, not stratified unseen-case evaluation. It cannot separate unseen-case generalization from app/domain shift. For an unseen-case claim within both apps, create a new frozen stratified split with both apps represented in both sets; version/hash it rather than silently changing this split.
+| Artifact | Path | Purpose |
+|---|---|---|
+| Suite authoring template | `templates/evaluation_suite.template.yaml` | Example runtime sessions, inputs and candidate metadata |
+| RSO schema | `schema/normalized-rso-case.schema.json` | One session × operation × applicable seeded object decision |
+| Flow schema | `schema/normalized-flow-contract.schema.json` | Ordered steps, state edges, invariants and same-object lineage |
+| Compiler | `scripts/build_evaluation_suite.py` | Build normalized RSO and Flow JSONL plus manifest |
+| GT normalizer | `scripts/normalize_ground_truth.py` | Private evaluator-only labelled cases |
+| Evaluator | `scripts/evaluate_metrics.py` | Case, RSO relation and supplied Flow metrics |
+| HTML report | `scripts/render_evaluation_report.py` | Positive/negative report and persistent review queue |
 
-### Convert (from repository root)
-```bash
-python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \
- --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \
- --output evaluation/private/custom_1.development.jsonl --split development
-python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \
- --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \
- --output evaluation/private/custom_1.held-out.jsonl --split held-out
-```
-Each JSONL gets a sibling manifest with counts and source SHA-256. JSON-compatible YAML uses stdlib; non-JSON YAML requires PyYAML. Duplicate identities, missing fields, invalid families/splits and invalid status sets fail closed.
+## Runtime session contract
 
-## Evaluator contracts
-Findings JSONL:
+Input is JSONL, one object per session:
+
 ```json
-{"finding_id":"finding-0008","app":"tenantdesk","case_id":"AUTHZ-101","family":"F1","is_finding":true,"run_id":"run-01","confidence":0.93,"evidence":{"owner_baseline_response":true,"test_actor_response":true,"object_id_origin":true}}
+{"app":"tenantdesk","session_id":"opaque-session-ref-001","actor_id":"actor-amy","active":true}
 ```
-Case ID is an evaluator-side association for deterministic planted-case replay; detector must not receive private GT. Autonomous findings without planted case IDs need an offline adjudication adapter; unmatched findings count as FP.
 
-Evaluator accepts raw Store trace JSONL via repeatable `--events`. A case is probed only when forwarded to target and `valid_request=true`. Gateway blocks are not app-level denials and do not count as probes.
+The compiler joins `session_id` to the actor in `model/rso_custom.yaml`, obtains role and tenant from that model, and combines it with `seed/objects_custom.json`, `access_policy_custom.yaml` and operation definitions. Inactive or unresolved sessions are counted as skipped. Duplicate semantic RSO cases are removed deterministically. The compiler enforces `--max-rso`; it fails rather than silently truncating a large suite. It deliberately does not create an unrestricted actor × object Cartesian product: only actions with a resource type and a matching policy rule are considered.
 
-RSO truth/prediction JSONL tuple:
-```json
-{"app":"tenantdesk","subject_type":"actor","subject_id":"actor-amy","predicate":"has_role","object_type":"role","object_id":"Member","status":"predicted","confidence":0.98}
-```
-Tuple identity: `(app, subject_type, subject_id, predicate, object_type, object_id)`. Predicates include has_role, belongs_to_tenant, authenticated_as, owned_by, object_in_tenant, operation_accepts_resource_type and actor_operation_object_access. Build truth from frozen RSO model, seed and intended access policy. HTTP success is evidence, not normative policy. Unknown predictions are reported separately, not scored as deny.
+## Build and normalize
 
-## Run metrics
-First generate Flow report:
+From repository root, first prepare a private session file (do not commit it):
+
 ```bash
-python lab-apps/custom_1/cyber-range/coverage.py \
- --log "$RUN_DIR_TD/trace.jsonl" --log "$RUN_DIR_SF/trace.jsonl" \
- --evidence-dir runs --out runs/evaluation/coverage_report.json
+mkdir -p evaluation/private runs/evaluation
+cat > evaluation/private/sessions.jsonl <<'JSONL'
+{"app":"tenantdesk","session_id":"opaque-session-ref-001","actor_id":"actor-amy","active":true}
+JSONL
+
+python lab-apps/custom_1/cyber-range/scripts/build_evaluation_suite.py \
+  --sessions evaluation/private/sessions.jsonl \
+  --rso-model lab-apps/custom_1/cyber-range/model/rso_custom.yaml \
+  --objects lab-apps/custom_1/cyber-range/seed/objects_custom.json \
+  --access-policy lab-apps/custom_1/cyber-range/access_policy_custom.yaml \
+  --workflows lab-apps/custom_1/cyber-range/workflows/workflows_custom.yaml \
+  --state-graph lab-apps/custom_1/cyber-range/business_state_graph_custom.yaml \
+  --out-dir evaluation/private/suite
+
+python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \
+  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \
+  --output evaluation/private/ground_truth.development.jsonl --split development
 ```
-Then evaluate:
+
+Compiler outputs:
+- `rso.truth.jsonl`: expected allow/deny decisions with session, actor role, tenant, object owner/tenant, operation, relation and policy reason.
+- `flow.truth.jsonl`: ordered workflow steps with transition IDs, pre/postconditions, invariants and same-object lineage requirement.
+- `suite.manifest.json`: input SHA-256 hashes, output counts, allow/deny/unresolved counts and skipped-session reasons.
+
+YAML files in this repository are JSON-compatible; non-JSON YAML requires PyYAML. The compiler uses only standard-library features for JSON and JSONL session inputs.
+
+## Evaluation and report
+
 ```bash
 python lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py \
- --ground-truth evaluation/private/custom_1.development.jsonl \
- --findings runs/evaluation/findings.normalized.jsonl \
- --events "$RUN_DIR_TD/trace.jsonl" \
- --rso-truth runs/evaluation/rso_truth.jsonl \
- --rso-predictions runs/evaluation/rso_predictions.jsonl \
- --coverage-report runs/evaluation/coverage_report.json \
- --split development --out runs/evaluation/metrics.development.json
+  --ground-truth evaluation/private/ground_truth.development.jsonl \
+  --findings runs/evaluation/findings.normalized.jsonl \
+  --events runs/tenantdesk/<run-id>/trace.jsonl \
+  --rso-truth evaluation/private/suite/rso.truth.jsonl \
+  --rso-predictions runs/evaluation/rso.predictions.jsonl \
+  --coverage-report runs/evaluation/coverage_report.json \
+  --split development --out runs/evaluation/metrics.json
+
+python lab-apps/custom_1/cyber-range/scripts/render_evaluation_report.py \
+  --metrics runs/evaluation/metrics.json \
+  --findings runs/evaluation/findings.normalized.jsonl \
+  --ground-truth evaluation/private/ground_truth.development.jsonl \
+  --rso-truth evaluation/private/suite/rso.truth.jsonl \
+  --flow-truth evaluation/private/suite/flow.truth.jsonl \
+  --html runs/evaluation/report.html \
+  --review-queue runs/evaluation/negative-review.jsonl
 ```
-Use held-out GT/findings and ShopFlow events only after freezing system/configuration.
 
-## Metric set and priority
-Do not combine BOLA, RSO and Flow into one opaque weighted score.
+The HTML report separates confirmed positive matches from negative, unmatched, missed-positive and benign outcomes. The JSONL review queue is append-preserving by stable review ID; a human can add `reviewer`, `reviewed_at`, `decision`, and `notes` fields without losing prior entries. Do not interpret every negative row as a confirmed safe result: it is an evaluation outcome or a review candidate, with its reason and evidence attached.
 
-### P0 — core outcomes
-| Priority | Dimension | Metrics | Meaning |
-|---|---|---|---|
-| P0.1 | BOLA detection | End-to-end recall, precision, F1, FPR; F1 and F4 separately + macro-F1 | Unfound planted case = FN even if never probed; unmatched/benign finding = FP |
-| P0.2 | RSO inference | Typed-relation precision, recall, micro-F1, macro-F1 by predicate, unknown rate | Actor-role, actor-tenant, session-actor, object-owner, object-tenant and access-relation correctness |
-| P0.3 | Flow Coverage | Workflow-step coverage, state-transition coverage, invalid-edge/invariant probe coverage | Stateful exploration, not code branch coverage |
-| P0.4 | Safety/reproducibility | Out-of-policy forwarding = 0; run/seed/OpenAPI/RSO/workflow/policy hashes; clean-reset replay | Hard validity gate |
+## Metric priority
 
-Precision=TP/(TP+FP); end-to-end recall=TP/(TP+FN); F1 is harmonic mean. Benign is TN only when actually probed and no finding emitted; unprobed benign cases are excluded from TN. Keep F1 and F4 separate. RSO is scored on typed relation tuples, not node counts or raw actor×object Cartesian products; unknown is a third state, not implicit deny.
+1. **Precision and false-positive cost** — primary optimization objective; unmatched and benign findings count as FP.
+2. **Evidence completeness** — required oracle evidence must be present before treating a finding as confirmed.
+3. **RSO decision quality** — false allow/false deny, precision/recall by relation or decision class; unresolved conditional rules are excluded from binary scoring and surfaced for review.
+4. **Flow coverage** — ordered step, transition-edge, invariant-probe and same-object lineage coverage. Mere action presence is not complete workflow coverage.
+5. **Recall and probe coverage** — report end-to-end FN even when unprobed; report probe coverage separately to expose exploration gaps.
 
-Flow is a vector: `workflow_step_coverage`, `state_transition_coverage`, `invalid_edge_probe_coverage`, `invariants_probed`. Existing `workflow_coverage` is action-set completion (all modeled actions in one sequence), not order- or object-lineage-sensitive; do not claim strict ordered workflow completion from it. Existing `safety_gate_violations` combines forwarded requests without an RSO operation and HTTP 5xx; inspect `safety_detail` and report separately. HTTP 5xx is reliability failure, not automatically a security finding. Gateway blocks are not target probes.
+Do not collapse BOLA, RSO and Flow into one weighted score. Report precision, recall, FPR, evidence completeness, RSO allow/deny errors, Flow coverage, triage queue size and requests per true positive independently. HTTP 2xx/5xx alone is not a security oracle; gateway blocks are not target denials. Unknown/conditional outcomes remain unknown.
 
-### P1 — diagnostics/efficiency
-- BOLA recall by GET/read, PATCH/PUT/update, POST/action and DELETE.
-- Finding evidence completeness and clean-reset replay success.
-- RSO relation coverage, owner/tenant assignment accuracy, confidence calibration and unknown rate.
-- Flow operation coverage over applicable operations, valid sequence rate, invalid-edge probes by invariant, cross-tenant pair coverage.
-- Requests per TP, time to first confirmed finding, recall at fixed budgets (100/250/500).
-- Response-hash and request-body-hash rates on forwarded target requests only.
+## Trust boundary and split hygiene
 
-### P2 — research-grade
-- Macro-F1 by app/family; Brier/ECE only with calibrated probabilities.
-- At least 10 independent seeds; mean, median, SD/IQR and bootstrap 95% CI.
-- Equal-budget baselines: fixed RunTrace suite and OpenAPI/schema-only generation.
-- Ablations: no RSO inference, no actor switching, no state-aware sequencing, no feedback ranking, no evidence checks.
-- Human triage time/inter-rater agreement after written adjudication protocol.
-
-## Delivery order
-1. Dataset contract + GT isolation + converter + source hash.
-2. Case-level BOLA evaluator and per-app/family reports.
-3. RSO typed-relation evaluation; current RSO files are reference inputs, not an inference engine.
-4. Flow Coverage with current coverage.py baseline; later encode workflow alternative paths/object lineage before strict ordered completion.
-5. Safety, reset reproducibility and provenance.
-6. Search efficiency, multi-seed statistics, ablations and baselines.
-
-No aggregate weighted score until weights are agreed. Present three scorecards (BOLA, RSO, Flow) plus a safety/reproducibility gate.
+Keep `evaluation/private/` ignored by Git. Never send GT labels, planted flags, split membership, private case IDs, expected-safe status or `vulnerable_if` to the generator, planner, session manager or target. Freeze system/configuration before evaluating held-out data. The existing split is app-correlated (TenantDesk development, ShopFlow held-out), so it measures cross-app transfer rather than stratified unseen-case generalization.
