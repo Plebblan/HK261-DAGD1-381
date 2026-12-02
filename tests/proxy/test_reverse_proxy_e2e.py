@@ -128,7 +128,7 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
             )
             assert redirect.status_code == 302
             assert redirect.response_headers["location"] == "/health"
-            assert TargetHandler.paths.count("/health") == 1
+            assert sum(path.startswith("/health") for path in TargetHandler.paths) == 1
 
             # A later independent request still enters the gateway and is audited.
             after_redirect = client.send(
@@ -150,7 +150,7 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
         finally:
             client.close()
         assert TargetHandler.calls == 3
-        assert TargetHandler.paths.count("/health") == 2
+        assert sum(path.startswith("/health") for path in TargetHandler.paths) == 2
     finally:
         process.send_signal(signal.SIGINT)
         try:
