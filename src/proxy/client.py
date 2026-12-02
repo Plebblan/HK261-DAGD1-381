@@ -304,6 +304,14 @@ class SafetyGateway:
             current_path = next_path
             # A redirect is a new policy decision: never carry approval implicitly.
             current_approval = False
+            # Do not let metadata from the original operation authorize or
+            # misclassify the redirected operation at the gateway.
+            current_headers = {
+                key: value for key, value in current_headers.items()
+                if key.lower() not in {
+                    "x-range-approval", "x-lab-operation-id", "x-lab-object-id",
+                }
+            }
             redirects += 1
 
     def issue_token(
