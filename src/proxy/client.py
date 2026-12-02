@@ -16,9 +16,18 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import yaml
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # A redirect is a new request and must not silently bypass the gateway.
+        return None
+
+
+_NO_REDIRECT_OPENER = build_opener(_NoRedirect)
 
 
 class GatewayDenied(RuntimeError):
@@ -145,7 +154,7 @@ class SafetyGateway:
         req = Request(url, data=data, headers=outgoing, method=method.upper())
         started = time.perf_counter()
         try:
-            response = urlopen(req, timeout=self.timeout)
+            response = _NO_REDIRECT_OPENER.open(req, timeout=self.timeout)
             status, raw = response.status, response.read()
             response_headers = {k.lower(): v for k, v in response.headers.items()}
         except HTTPError as exc:

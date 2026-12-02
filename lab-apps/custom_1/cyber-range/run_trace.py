@@ -45,6 +45,14 @@ def subst(value, vars_):
     return value
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def http(base, method, path, body=None, headers=None, token=None):
     h = {"Content-Type": "application/json", **(headers or {})}
     if token:
@@ -52,7 +60,7 @@ def http(base, method, path, body=None, headers=None, token=None):
     data = json.dumps(body).encode() if body is not None else None
     r = urllib.request.Request(base + path, data=data, method=method, headers=h)
     try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
+        with _NO_REDIRECT_OPENER.open(r, timeout=15) as resp:
             status, raw = resp.status, resp.read()
     except urllib.error.HTTPError as e:
         status, raw = e.code, e.read()
