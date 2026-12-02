@@ -48,10 +48,10 @@ patched twin (`ENABLED_FLAWS=NONE`) and expect every probe to be denied; run a s
 
 ## Running through the shared OpenAPI-driven proxy
 
-The request path is `run_trace.py -> shared reverse proxy (src.proxy) -> app`.
-RunTrace does not implement policy. The shared proxy applies the target-scoped
-OpenAPI allowlist, explicit write approval, budgets, kill switch, redaction,
-SQLite audit, JSONL trace, and HAR export.
+RunTrace sends traffic to the **shared gateway process** in `src.proxy.run`.
+There is no per-app gateway launcher or policy engine. Start one shared proxy
+process per target/run, using that target's config, generated allowlist, run
+directory and listener port.
 
 Start the patched lab twins from the repository root:
 
@@ -60,8 +60,31 @@ TD_ENABLED_FLAWS=NONE SF_ENABLED_FLAWS=NONE \
   docker compose -f lab-apps/docker-compose.yml --profile custom up --build -d tenantdesk shopflow
 ```
 
-For each app, create a separate run and generate its allowlist from the live
-OpenAPI document. TenantDesk example:
+The trace runner is separate from vulnerability activation:
+
+- Trace JSON `"flags": "enabled"` means the trace is eligible to execute.
+- Trace JSON `"flags": "disabled"` means the runner skips it without sending
+  reset or API requests. Use `--include-disabled` only to force an intentional run.
+- `TD_ENABLED_FLAWS` / `SF_ENABLED_FLAWS` control the actual vulnerabilities
+  loaded by the app container. Values are `ALL`, `NONE`, or comma-separated
+  IDs such as `TD-03,TD-12` and `SF-02,SF-09`. Changing these variables
+  requires recreating the corresponding container.
+
+To activate a specific flaw for a differential test, for example TD-03:
+
+```bash
+TD_ENABLED_FLAWS=TD-03 docker compose -f lab-apps/docker-compose.yml \
+  --profile custom up -d --force-recreate tenantdesk
+```
+
+For the patched baseline, use `TD_ENABLED_FLAWS=NONE` and
+`SF_ENABLED_FLAWS=NONE` when starting/recreating the targets. A trace's
+`flags` field does **not** turn an app vulnerability on or off; it only gates
+whether RunTrace executes that trace.
+
+### TenantDesk
+
+Terminal 1 — create the run and build the allowlist:
 
 ```bash
 export RUN_ID_TD="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
@@ -74,9 +97,30 @@ python -m src.allowlist.builder \
   --output "$RUN_DIR_TD/allowlist.generated.json"
 ```
 
-Start the proxy in terminal 1:
+Terminal 1 — start the shared gateway directly (keep it running):
 
-ShopFlow gets its own run ID and directory:
+```bash
+python -m src.proxy.run \
+  --allowlist "$RUN_DIR_TD/allowlist.generated.json" \
+  --config config/tenantdesk/gateway.yaml \
+  --run-dir "$RUN_DIR_TD" --run-id "$RUN_ID_TD" \
+  --openapi "$RUN_DIR_TD/openapi.json" \
+  --listen-host 127.0.0.1 --listen-port 8101
+```
+
+Terminal 2 — run the enabled TenantDesk traces using the same run ID and
+directory:
+
+```bash
+python lab-apps/custom_1/cyber-range/run_trace.py \
+  lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
+  lab-apps/custom_1/cyber-range/traces/trace_td_02_document_review.json \
+  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
+```
+
+### ShopFlow
+
+Terminal 1 — create a separate run and build its allowlist:
 
 ```bash
 export RUN_ID_SF="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
@@ -89,27 +133,18 @@ python -m src.allowlist.builder \
   --output "$RUN_DIR_SF/allowlist.generated.json"
 ```
 
-```bash
-python lab-apps/custom_1/cyber-range/gateway/start_gateway.py tenantdesk \
-  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD" \
-  --allowlist "$RUN_DIR_TD/allowlist.generated.json" \
-  --openapi "$RUN_DIR_TD/openapi.json"
-```
-
-Run the TenantDesk traces in terminal 2. The exact same run ID and run
-directory must be passed to the runner:
+Terminal 1 — start the shared gateway directly:
 
 ```bash
-python lab-apps/custom_1/cyber-range/run_trace.py \
-  lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
-  lab-apps/custom_1/cyber-range/traces/trace_td_02_document_review.json \
-  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
+python -m src.proxy.run \
+  --allowlist "$RUN_DIR_SF/allowlist.generated.json" \
+  --config config/shopflow/gateway.yaml \
+  --run-dir "$RUN_DIR_SF" --run-id "$RUN_ID_SF" \
+  --openapi "$RUN_DIR_SF/openapi.json" \
+  --listen-host 127.0.0.1 --listen-port 8102
 ```
 
-Repeat the same process for ShopFlow using port 8002, config
-`config/shopflow/gateway.yaml`, and `start_gateway.py shopflow`. Its proxy
-listens on 8102; TenantDesk listens on 8101. Run the ShopFlow traces with the
-matching run ID and directory:
+Terminal 2 — run the enabled ShopFlow traces:
 
 ```bash
 python lab-apps/custom_1/cyber-range/run_trace.py \
@@ -118,20 +153,26 @@ python lab-apps/custom_1/cyber-range/run_trace.py \
   --run-id "$RUN_ID_SF" --run-dir "$RUN_DIR_SF"
 ```
 
-When a trace sequence is complete, stop its proxy with Ctrl-C. The run
-directory contains:
+### Trace flag behavior
 
-```text
-runs/<target>/<run-id>/
-  run.json
-  openapi.json
-  allowlist.generated.json
-  evidence.sqlite3
-  trace.jsonl
-  trace.har
-  runtrace.json
-  runtrace/<trace-id>.json
+The current trace files carry a top-level `flags` field. Set it to
+`"enabled"` in a trace JSON to include that trace in normal runs, or leave it
+as `"disabled"` to skip it. The runner also accepts boolean `true` /
+`false`. Invalid values fail fast with a clear error.
+
+To deliberately run a disabled trace without editing the JSON:
+
+```bash
+python lab-apps/custom_1/cyber-range/run_trace.py \
+  lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
+  --include-disabled --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
 ```
+
+When a trace sequence is complete, stop its gateway process with Ctrl-C. The
+run directory contains `run.json`, `openapi.json`,
+`allowlist.generated.json`, `evidence.sqlite3`, `trace.jsonl`,
+`trace.har`, `runtrace.json`, and per-trace JSON evidence under
+`runtrace/`.
 
 Run coverage from the repository root, passing the two run-local trace logs:
 
@@ -159,11 +200,9 @@ bypass and must never be used for KPI runs.
 
 Non-read requests require the explicit `X-Range-Approval: true` header and a
 configured approval pattern. The approval signal does not authorize
-undocumented operations. The target configs keep reset as an explicit extra
-method and classify only the synthetic login bootstrap as non-destructive.
-All other writes stay disabled until a RunTrace step explicitly requests
-approval. The gateway is not the authorization oracle: ground truth and
-business-state invariants remain separate inputs used only by evaluation.
+undocumented operations. The gateway is not the authorization oracle:
+ground truth and business-state invariants remain separate inputs used only
+by evaluation.
 
 ## Coverage metrics
 

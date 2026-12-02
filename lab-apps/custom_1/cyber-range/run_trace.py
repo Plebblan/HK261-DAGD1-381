@@ -33,6 +33,61 @@ GATEWAY_DENIALS = ("Not allowlisted", "Kill switch", "Per-run request budget", "
 ROUTES = Routes(load_json(HERE / "model/rso_custom.yaml"))
 
 
+def trace_flag_mode(trace):
+    """Return the expected target vulnerability mode declared by this trace."""
+    value = trace.get("flags", "disabled")
+    if isinstance(value, bool):
+        return "enabled" if value else "disabled"
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"enabled", "enable", "on", "true", "1"}:
+            return "enabled"
+        if normalized in {"disabled", "disable", "off", "false", "0"}:
+            return "disabled"
+    raise ValueError(
+        f"trace {trace.get('id', '<unknown>')}: invalid 'flags' value {value!r}; "
+        "use 'enabled' or 'disabled'"
+    )
+
+
+GROUND_TRUTH = load_json(HERE / "ground_truth/ground_truth.yaml")
+
+
+def expected_flags_for_trace(trace):
+    trace_id = trace.get("id")
+    return {
+        case["flag"]
+        for case in GROUND_TRUTH.get("cases", [])
+        if case.get("trace_ref") == trace_id and not case.get("is_benign") and case.get("flag")
+    }
+
+
+def validate_target_flags(trace, health):
+    """Check that this trace's planted flags match the target's actual runtime mode."""
+    mode = trace_flag_mode(trace)
+    expected = expected_flags_for_trace(trace)
+    if not expected:
+        raise RuntimeError(
+            f"{trace.get('id')}: no planted vulnerability flags found in ground_truth.yaml; "
+            "cannot validate trace flag mode."
+        )
+    actual = set(health.get("enabled_flaws") or [])
+    active_for_trace = expected & actual
+    if mode == "disabled" and active_for_trace:
+        raise RuntimeError(
+            f"{trace['id']}: flags=disabled expects these trace vulnerabilities off, but found "
+            f"{sorted(active_for_trace)} enabled. Restart the matching app with its *_ENABLED_FLAWS=NONE "
+            "for a fully patched baseline, or remove these IDs from its enabled-flaw list."
+        )
+    if mode == "enabled" and expected - actual:
+        raise RuntimeError(
+            f"{trace['id']}: flags=enabled expects all trace vulnerability flags active; missing "
+            f"{sorted(expected - actual)}. Enable the listed IDs with TD_ENABLED_FLAWS or SF_ENABLED_FLAWS "
+            "and recreate the target container."
+        )
+    return {"mode": mode, "expected_flags": sorted(expected), "active_flags": sorted(active_for_trace)}
+
+
 def subst(value, vars_):
     if isinstance(value, str):
         for k, v in vars_.items():
@@ -119,6 +174,7 @@ def redact_payload(value):
 
 def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=None):
     t = load_json(path)
+    flag_mode = trace_flag_mode(t)
     app = t["app"]
     base = base or (DIRECT_URL if direct else GATEWAY_URL)[app]
     run_id = run_id or os.getenv("RUNTRACE_RUN_ID") or str(uuid.uuid4())
@@ -134,6 +190,10 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
         if st != 200:
             raise SystemExit(f"{t['id']}: reset failed ({st} {p}); are the app{'' if direct else ' and gateway'} up at {base}?")
     health = http(base, "GET", "/_lab/health", headers=ctl_headers())[1] or {}
+    try:
+        flag_state = validate_target_flags(t, health)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc))
     if health.get("enabled_flaws"):
         print(f"  WARNING: flaws enabled {health['enabled_flaws']} - valid-sequence baselines expect ENABLED_FLAWS=NONE")
     tokens, vars_, evidence, failures, denials = {}, {}, [], 0, 0
@@ -212,8 +272,8 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
             extra = f"  <- {'; '.join(rec.get('problems', []))}" if not rec["ok"] else (f"  ({rec['note']})" if rec.get("note") else "")
             print(f"  [{mark}] {i:02d} {step['id']}{' ('+step['case_id']+')' if step.get('case_id') else ''}{extra}")
     return {"trace_id": t["id"], "app": app, "base_url": base, "via_gateway": not direct, "run_id": run_id, "sequence_id": sequence_id,
-            "seed": health.get("seed"), "enabled_flaws": health.get("enabled_flaws"), "sequence_kind": t.get("sequence_kind"),
-            "steps_total": len(t["steps"]), "failures": failures, "gateway_denials": denials,
+            "seed": health.get("seed"), "enabled_flaws": health.get("enabled_flaws"), "sequence_kind": t.get("sequence_kind"), "flag_state": flag_state,
+            "steps_total": len(t["steps"]), "failures": failures, "gateway_denials": denials, "flags": flag_mode,
             "covers_cases": t.get("covers_cases", []), "steps": evidence}
 
 
