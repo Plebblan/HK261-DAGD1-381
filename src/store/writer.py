@@ -12,6 +12,8 @@ from collections import deque
 from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any, Mapping
 
+from src.common.redaction import redact_log_text
+
 from .store import Store
 
 logger = logging.getLogger(__name__)
@@ -206,6 +208,13 @@ class StoreWriter:
                 daemon=True,
             ).start()
 
+    @staticmethod
+    def _record_error(item: _Write, error: BaseException) -> str:
+        record_id = item.payload.get("event_id") if isinstance(item.payload, Mapping) else None
+        context = f" {item.kind} record {record_id}" if record_id else f" {item.kind} record"
+        message = redact_log_text(str(error)).strip() or type(error).__name__
+        return f"Store write failed after one retry:{context}: {type(error).__name__}: {message}"
+
     def _persist_degraded(self) -> None:
         try:
             self.store.mark_run_degraded(run_id=self.run_id)  # type: ignore[arg-type]
@@ -264,12 +273,16 @@ class StoreWriter:
                         batch_write([item.payload])
                         self._resolve(item)
                     except BaseException as exc:
+                        message = self._record_error(item, exc)
                         with self._condition:
                             self._write_failures += 1
                             if kind == "event":
                                 self._incomplete_events += 1
+                            self._last_error = message
                         if not self._is_data_error(exc):
-                            self._mark_unhealthy(str(exc))
+                            self._mark_unhealthy(message)
+                        else:
+                            logger.error("%s", message, extra={"run_id": self.run_id})
                         self._resolve(item, error=exc)
             else:
                 try:
