@@ -1,0 +1,16 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "title":"Normalized evaluator-only ground-truth case","type":"object",
+ "required":["schema_version","case_key","case_id","app","label","family","split","operation","test","oracle","ground_truth_private","provenance"],
+ "properties":{
+  "schema_version":{"const":"normalized-eval-case/1.0"},"case_key":{"type":"string"},"case_id":{"type":"string"},"app":{"type":"string"},
+  "label":{"enum":["positive","negative"]},"family":{"enum":["F1","F2","F3","F4","F5"]},
+  "secondary_families":{"type":"array"},"subtype":{"enum":["R","W",null]},"split":{"enum":["development","held-out"]},
+  "severity":{"type":["string","null"]},"scenario":{"type":"string"},"operation":{"type":"object"},
+  "context":{"type":"object"},"test":{"type":"object"},"oracle":{"type":"object"},
+  "taxonomy":{"type":"object"},"ground_truth_private":{"type":"object","required":["is_benign","is_vulnerable"],
+   "properties":{"is_benign":{"type":"boolean"},"is_vulnerable":{"type":"boolean"},"planted_flag":{"type":["string","null"]},
+    "verification_status":{"type":["string","null"]},"verified_by":{"type":["string","null"]},"verified_at":{"type":["string","null"]}}},
+  "provenance":{"type":"object","required":["source_path","source_sha256"],"properties":{"source_path":{"type":"string"},"source_sha256":{"type":"string"}}}
+ },"additionalProperties":false
+}

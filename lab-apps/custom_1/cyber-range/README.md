@@ -171,3 +171,40 @@ Defined in the `coverage.py` docstring (fixed before results; see `docs/GroundTr
 (every step valid, state-checked, in one sequence), state-transition, invalid-edge probe, role/object-pair (meaningful and raw
 universes), valid-sequence rate, provenance rate, planted/benign case coverage, safety-gate violations. Do not change a
 definition after looking at a report; bump `METRICS_VERSION` and record why.
+
+
+## Normalized testcase and evaluation metrics (v2.1)
+
+OpenAPI remains the operation/schema source for each app; no separate API Discovery Engine is added.
+
+- Runtime testcase schema: \`templates/normalized_testcase.schema.json\`
+- Private normalized GT schema: \`schema/normalized-eval-case.schema.json\`
+- Ground-truth converter: \`scripts/normalize_ground_truth.py\`
+- BOLA + RSO evaluator: \`scripts/evaluate_metrics.py\`
+- Metric definitions and priorities: [docs/Normalized_Evaluation_Metrics_v2.md](../../../docs/Normalized_Evaluation_Metrics_v2.md)
+
+Normalize the current splits separately from the repository root:
+
+\`\`\`bash
+python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \\
+  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \\
+  --output evaluation/private/custom_1.development.jsonl --split development
+
+python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \\
+  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \\
+  --output evaluation/private/custom_1.held-out.jsonl --split held-out
+\`\`\`
+
+Normalized GT contains private labels and must never be supplied to testcase generation,
+planning, inference or execution. The current split is app-correlated (TenantDesk is
+development; ShopFlow is held-out), so interpret it as cross-app transfer, not
+stratified unseen-case evaluation.
+
+## Normalized evaluation suite
+
+The suite compiler, RSO/Flow schemas, runtime-session input contract, commands, metric priority and HTML human-review report are documented in [Normalized Evaluation Suite and Metrics](../../../docs/Normalized_Evaluation_Metrics_v2.md). Start from `templates/evaluation_suite.template.yaml`; never put credentials or ground-truth labels in runtime session input.
+
+
+## Redirect safety
+
+RunTrace's HTTP clients disable automatic `urllib` redirect following. A 3xx is returned to the caller; any follow-up must be validated and sent as a new request through the loopback gateway so it receives a fresh allowlist decision and audit record. See [redirect handling and test coverage](../../../docs/Normalized_Evaluation_Metrics_v2.md#redirect-handling-in-runtrace).
