@@ -30,7 +30,9 @@ LAB_KEY = os.getenv("LAB_KEY", "lab-only-synthetic-key")
 GATEWAY_DENIALS = ("Not allowlisted", "Kill switch", "Per-run request budget", "Per-operation rate limit",
                    "Manual approval required", "Authenticated operation requires actor token", "Gateway accepts loopback",
                    "Upstream unavailable")
-ROUTES = Routes(load_json(HERE / "model/rso_custom.yaml"))
+RSO_MODEL = load_json(HERE / "model/rso_custom.yaml")
+ROUTES = Routes(RSO_MODEL)
+ACTORS = {(a["App"], a["ID"]): a for a in RSO_MODEL["actors"]}
 
 
 def subst(value, vars_):
@@ -128,7 +130,7 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
     health = http(base, "GET", "/_lab/health", headers=ctl_headers())[1] or {}
     if health.get("enabled_flaws"):
         print(f"  WARNING: flaws enabled {health['enabled_flaws']} - valid-sequence baselines expect ENABLED_FLAWS=NONE")
-    tokens, vars_, evidence, failures, denials = {}, {}, [], 0, 0
+    tokens, vars_, evidence, failures, denials, sessions = {}, {}, [], 0, 0, []
     for i, step in enumerate(t["steps"]):
         actor = step["actor"]
         gw = {}
@@ -146,6 +148,11 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
             ok = st == 200
             if ok:
                 tokens[actor] = p["token"]
+                model_actor = ACTORS.get((app, actor))
+                if model_actor:
+                    sessions.append({"app": app, "session_id": str(run_id) + ":" + model_actor["SessionID"],
+                        "actor_id": actor, "role": model_actor["Role"], "tenant_id": model_actor["TenantID"],
+                        "active": True, "source": "runtrace_login", "sequence_id": sequence_id})
             elif gateway_denied(st, p):
                 denials += 1
             rec = {"step": i, "id": step["id"], "actor": actor, "status": st, "ok": ok, "kind": "login"}
@@ -206,7 +213,7 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
     return {"trace_id": t["id"], "app": app, "base_url": base, "via_gateway": not direct, "run_id": run_id, "sequence_id": sequence_id,
             "seed": health.get("seed"), "enabled_flaws": health.get("enabled_flaws"), "sequence_kind": t.get("sequence_kind"),
             "steps_total": len(t["steps"]), "failures": failures, "gateway_denials": denials,
-            "covers_cases": t.get("covers_cases", []), "steps": evidence}
+            "covers_cases": t.get("covers_cases", []), "sessions": sessions, "steps": evidence}
 
 
 def main():

@@ -199,3 +199,36 @@ Normalized GT contains private labels and must never be supplied to testcase gen
 planning, inference or execution. The current split is app-correlated (TenantDesk is
 development; ShopFlow is held-out), so interpret it as cross-app transfer, not
 stratified unseen-case evaluation.
+
+
+## Normalized evaluation suite (Role–Session–Object + Flow)
+
+The compiler builds bounded RSO and Flow contracts from runtime sessions, the RSO model, object seed, access policy, workflows and business state graph. RSO means **Role–Session–Object**. RunTrace exports non-secret session metadata after successful login (session ID, actor, role, tenant and active state); bearer tokens are never persisted.
+
+```bash
+python lab-apps/custom_1/cyber-range/scripts/build_evaluation_suite.py \
+  --rso-model lab-apps/custom_1/cyber-range/model/rso_custom.yaml \
+  --objects lab-apps/custom_1/cyber-range/seed/objects_custom.json \
+  --access-policy lab-apps/custom_1/cyber-range/access_policy_custom.yaml \
+  --workflows lab-apps/custom_1/cyber-range/workflows/workflows_custom.yaml \
+  --state-graph lab-apps/custom_1/cyber-range/business_state_graph_custom.yaml \
+  --sessions runs/tenantdesk/<RUN_ID>/runtrace/runtrace.json \
+  --out-dir evaluation/private/suite --max-per-bucket 2
+```
+
+Omit `--sessions` only for a model-derived baseline. Conditional policy rows are marked `needs_review`, not guessed. Outputs are `rso.truth.jsonl`, `flow.truth.jsonl` and `suite.manifest.json`; keep them under the ignored private evaluation area.
+
+Render positive/negative results and persist a deduplicated negative review queue:
+
+```bash
+python lab-apps/custom_1/cyber-range/scripts/render_evaluation_report.py \
+  --metrics evaluation/private/metrics.json \
+  --findings evaluation/private/findings.normalized.jsonl \
+  --ground-truth evaluation/private/ground_truth.normalized.jsonl \
+  --rso-truth evaluation/private/suite/rso.truth.jsonl \
+  --flow-truth evaluation/private/suite/flow.truth.jsonl \
+  --html evaluation/private/report.html \
+  --review-queue evaluation/private/human_review.negative.jsonl
+```
+
+Negative, benign and unmatched outcomes are retained with evidence and reason for human adjudication. A negative evaluation is not silently discarded or treated as a confirmed false positive.
