@@ -8,10 +8,11 @@ import queue
 import sqlite3
 import threading
 import uuid
+import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator, Mapping
+from typing import Any, Callable, Iterator, Mapping, Generator
 from urllib.parse import quote
 
 from src.common.logging import log_context
@@ -99,26 +100,38 @@ class Store:
             conn.execute("PRAGMA query_only=ON")
         return conn
 
-    @contextmanager
-    def _read_connection(self) -> Iterator[sqlite3.Connection]:
-        with self._reader_lock:
-            while True:
-                if self._closed:
-                    raise RuntimeError("Store is closed")
-                try:
-                    conn = self._readers.get_nowait()
+    def _get_read_connection(self, timeout: float | None = None) -> sqlite3.Connection:
+        """
+            Get read connection function helper
+        """
+        end_time = time.monotonic() + timeout if timeout is not None else None
+        while True:
+            if self._closed:
+                raise RuntimeError("Store is closed")
+            try:
+                conn = self._readers.get_nowait()
+                break
+            except queue.Empty:
+                if self._reader_count < self._read_pool_size:
+                    self._reader_count += 1
+                    try:
+                        conn = self._connect(read_only=True)
+                    except BaseException:
+                        self._reader_count -= 1
+                        self._reader_lock.notify()
+                        raise
                     break
-                except queue.Empty:
-                    if self._reader_count < self._read_pool_size:
-                        self._reader_count += 1
-                        try:
-                            conn = self._connect(read_only=True)
-                        except BaseException:
-                            self._reader_count -= 1
-                            self._reader_lock.notify()
-                            raise
-                        break
+                if end_time is not None:
+                    remaining_time = end_time - time.monotonic()
+                    self._reader_lock.wait(timeout=remaining_time)
+                else:
                     self._reader_lock.wait()
+        return conn
+
+    @contextmanager
+    def _read_connection(self, timeout: float | None = None) -> Generator[sqlite3.Connection, None, None]:
+        conn = self._get_read_connection(timeout=timeout)
+        with self._reader_lock:
             self._reader_leases += 1
         try:
             yield conn

@@ -309,45 +309,85 @@ for wid, steps in wf_steps.items():
     for act in steps:
         if (wid, act) not in covered_actions: err(f"workflow action {wid}/{act} is not exercised by any valid-sequence trace")
 
-# ------------------------------------------------------------------ safety gateway profiles
+# ------------------------------------------------------------------ shared OpenAPI-driven gateway config
 compose = (REPO / "lab-apps/docker-compose.yml").read_text(encoding="utf-8") if (REPO / "lab-apps/docker-compose.yml").exists() else ""
-gw_ports, approval_ops = {}, set()
-for app in ("tenantdesk", "shopflow"):
+shared_configs = {}
+for app, port in (("tenantdesk", 8001), ("shopflow", 8002)):
+    config_path = REPO / "config" / app / "gateway.yaml"
+    if not config_path.is_file():
+        err(f"shared gateway: missing {config_path.relative_to(REPO)}")
+        continue
     try:
-        al, pr = load(R / f"gateway/{app}_allowlist.json"), load(R / f"gateway/{app}_profile.json")
-    except FileNotFoundError as ex:
-        err(f"gateway: missing {ex.filename}"); continue
-    if not al.get("default_deny") or al.get("allow_external_hosts"): err(f"gateway {app}: allowlist must be default-deny and local-only")
-    port = al["target"]["port"]
-    if al["target"]["base_url"] != f"http://localhost:{port}" or pr["upstream_base_url"] != al["target"]["base_url"]: err(f"gateway {app}: profile upstream != allowlist target")
-    if compose and f"127.0.0.1:{port}:{port}" not in compose: err(f"gateway {app}: app port {port} is not published in docker-compose.yml")
-    if pr["listen_host"] not in ("127.0.0.1", "::1", "localhost"): err(f"gateway {app}: listener must be loopback")
-    gw_ports[app] = pr["listen_port"]
-    for k in ("safety_allowlist", "actor_registry", "oracle_policy", "state_graph", "ground_truth"):
-        if not (ROOT.parent / pr[k]).exists(): err(f"gateway {app}: profile {k} -> {pr[k]} does not exist")
-    if not pr["event_log"].startswith("custom_1/cyber-range/logs/"): err(f"gateway {app}: event_log must live under custom_1/cyber-range/logs/")
-    ent = {e["id"]: e for e in al["entries"]}
-    model = {i: a for i, a in actions.items() if a.get("App") == app}
-    for i, a in model.items():
-        e = ent.get(i)
-        if not e: err(f"gateway {app}: action {i} missing from allowlist"); continue
-        if (e["method"], e["path"]) != (a["method"], a["path"]): err(f"gateway {app}: {i} is {e['method']} {e['path']} but RSO says {a['method']} {a['path']}")
-        if a["roles"] != ["*"] and e["required_roles"] != a["roles"]: err(f"gateway {app}: {i} required_roles differ from RSO")
-        if e["auth_required"] != (i not in ("login", "shopflow_login")): err(f"gateway {app}: {i} auth_required is wrong")
-        if a["method"] == "DELETE" and e["execution_mode"] != "approval_required": err(f"gateway {app}: destructive {i} must be approval_required")
-        if e["execution_mode"] == "approval_required": approval_ops.add((app, i))
-    for i in set(ent) - set(model) - {"lab_health", "lab_reset"}: err(f"gateway {app}: allowlist entry {i} has no RSO action")
-    if ent.get("lab_reset", {}).get("execution_mode") != "approval_required": err(f"gateway {app}: lab_reset must be approval_required")
-    if any(not e.get("allow") for e in al["entries"]): err(f"gateway {app}: every entry must be allow: true (default deny covers the rest)")
-if len(set(gw_ports.values())) != len(gw_ports): err("gateway: listener ports must differ")
-for tf in sorted((R / "traces").glob("*.json")):
-    t = load(tf)
-    for st in t["steps"]:
-        if st["dsl"] != "request": continue
-        a_, _ = (lambda m: (m, None))(next((x for x in actions.values() if x.get("App") == t["app"] and x["method"] == st["method"]
-                 and re.match("^" + re.sub(r"\{\w+\}", r"[^/]+", x["path"]) + "$", re.sub(r"\{\w+\}", "1", st["path"]))), None))
-        needs = bool(a_) and (t["app"], a_["id"]) in approval_ops
-        if needs != bool(st.get("approval")): err(f"{t['id']}:{st['id']}: approval flag {bool(st.get('approval'))} but operation requires approval = {needs}")
+        import yaml
+        cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    except ImportError:
+        warns.append("PyYAML missing: shared gateway config checks skipped")
+        continue
+    except Exception as ex:
+        err(f"shared gateway {app}: cannot parse config: {ex}")
+        continue
+    shared_configs[app] = cfg
+    expected_upstream = f"http://127.0.0.1:{port}"
+    if cfg.get("target_id") != app: err(f"shared gateway {app}: target_id must be {app}")
+    if (cfg.get("target") or {}).get("base_url") != expected_upstream:
+        err(f"shared gateway {app}: target.base_url must be {expected_upstream}")
+    if compose and f"127.0.0.1:{port}:{port}" not in compose:
+        err(f"shared gateway {app}: target port {port} is not published in docker-compose.yml")
+    scope = cfg.get("scope") or {}
+    if expected_upstream.split("//", 1)[1] not in scope.get("in_scope_hosts", []):
+        err(f"shared gateway {app}: target host missing from scope.in_scope_hosts")
+    if scope.get("out_of_scope_default") != "block":
+        err(f"shared gateway {app}: out_of_scope_default must be block")
+    if cfg.get("undocumented_policy") != "block":
+        err(f"shared gateway {app}: undocumented_policy must be block")
+    policy = cfg.get("destructiveness") or {}
+    enabled_tags, disabled_tags = set(policy.get("enabled_tags", [])), set(policy.get("disabled_tags", []))
+    if not enabled_tags or "unknown" not in disabled_tags:
+        err(f"shared gateway {app}: destructiveness must enable known tags and disable unknown")
+    overrides = cfg.get("operation_overrides") or {}
+    model = {i: action for i, action in actions.items() if action.get("App") == app}
+    for operation_id, action in model.items():
+        key = f"{action['method']} {action['path']}"
+        override = overrides.get(key)
+        if not override:
+            err(f"shared gateway {app}: missing operation_overrides for {key}")
+            continue
+        kind = override.get("destructiveness", "unknown")
+        if kind == "unknown" or kind not in enabled_tags | disabled_tags:
+            err(f"shared gateway {app}: {key} has unclassified destructiveness {kind}")
+    extras = {f"{item['method']} {item['path']}": item for item in cfg.get("extra_methods", [])}
+    for key in ("POST /_lab/reset", "GET /_lab/health"):
+        if key not in overrides and key not in extras:
+            err(f"shared gateway {app}: missing shared control operation {key}")
+    if "POST /_lab/reset" in overrides and overrides["POST /_lab/reset"].get("destructiveness") not in disabled_tags:
+        err(f"shared gateway {app}: reset must be disabled unless explicitly approved")
+    if "POST /_lab/reset" in extras and extras["POST /_lab/reset"].get("destructiveness") not in disabled_tags:
+        err(f"shared gateway {app}: extra reset method must be disabled unless explicitly approved")
+
+if len(shared_configs) == 2:
+    for app in ("tenantdesk", "shopflow"):
+        cfg = shared_configs.get(app, {})
+        overrides = cfg.get("operation_overrides") or {}
+        extras = {f"{item['method']} {item['path']}": item for item in cfg.get("extra_methods", [])}
+        disabled_tags = set((cfg.get("destructiveness") or {}).get("disabled_tags", []))
+        for tf in sorted((R / "traces").glob("*.json")):
+            trace = load(tf)
+            if trace.get("app") != app:
+                continue
+            for step in trace["steps"]:
+                if step.get("dsl") != "request":
+                    continue
+                method = step["method"].upper()
+                route = re.sub(r"\{\w+\}", "1", step["path"])
+                action = next((item for item in actions.values()
+                               if item.get("App") == app and item["method"] == method
+                               and re.match("^" + re.sub(r"\{\w+\}", r"[^/]+", item["path"]) + "$", route)), None)
+                if not action:
+                    continue
+                override = overrides.get(f"{method} {action['path']}")
+                kind = (override or {}).get("destructiveness", "unknown")
+                if kind in disabled_tags and not step.get("approval"):
+                    err(f"{trace['id']}:{step['id']}: {kind} operation needs explicit approval=true")
 
 print(f"checked {len(cases)} cases ({len(planted)} planted), {len(actions)} actions, {len(actors)} actors, "
       f"{len(objects)} objects, {len(wfs['workflows'])} workflows, {len(list((R / 'traces').glob('*.json')))} traces")

@@ -12,7 +12,7 @@ Per-app artifacts for the two synthetic apps in `lab-apps/custom_1`. Shared taxo
 | `ground_truth/ground_truth.yaml` | **Single source of truth.** 31 planted cases + 12 benign, using taxonomy family ids, oracle types, per-family evidence fields and decisions D1-D5 |
 | `ground_truth/planted_cases_custom.csv`, `schema/ground_truth.schema.json` | Flat export of the above (regenerate if the YAML changes) |
 | `traces/*.json` | Valid-sequence trace scripts (one per workflow group), same step DSL as `lab-apps/custom` |
-| `gateway/start_gateway.py` | Thin launcher for the shared `src.proxy` reverse proxy; there is no app-specific gateway engine or legacy allowlist |
+| `src/proxy/run.py` | Shared reverse-proxy entry point used directly for both targets with target-specific config and run-scoped allowlists |
 | `run_trace.py` | Replays a trace over HTTP **through the gateway** (stdlib only); `--direct` bypasses it for debugging |
 | `coverage.py` | Phase-1 coverage metrics from run-scoped Store traces (`runs/<target>/<run-id>/trace.jsonl`) -> `reports/coverage_report.json` |
 | `rangelib.py` | RSO route matching / object ids shared by the two scripts |
@@ -48,10 +48,10 @@ patched twin (`ENABLED_FLAWS=NONE`) and expect every probe to be denied; run a s
 
 ## Running through the shared OpenAPI-driven proxy
 
-The request path is `run_trace.py -> shared reverse proxy (src.proxy) -> app`.
-RunTrace does not implement policy. The shared proxy applies the target-scoped
-OpenAPI allowlist, explicit write approval, budgets, kill switch, redaction,
-SQLite audit, JSONL trace, and HAR export.
+RunTrace sends traffic to the **shared gateway process** in `src.proxy.run`.
+There is no per-app gateway launcher or policy engine. Start one shared proxy
+process per target/run, using that target's config, generated allowlist, run
+directory and listener port.
 
 Start the patched lab twins from the repository root:
 
@@ -60,8 +60,35 @@ TD_ENABLED_FLAWS=NONE SF_ENABLED_FLAWS=NONE \
   docker compose -f lab-apps/docker-compose.yml --profile custom up --build -d tenantdesk shopflow
 ```
 
-For each app, create a separate run and generate its allowlist from the live
-OpenAPI document. TenantDesk example:
+The trace runner is separate from vulnerability activation:
+
+- Trace JSON `"flags": "disabled"` means run the trace against the patched
+  target: none of the vulnerability IDs mapped to that trace may be active.
+- Trace JSON `"flags": "enabled"` means run a differential test: at least one
+  vulnerability ID mapped to that trace must be active. You can enable one
+  selected ID or several; the runner checks the live `/_lab/health` response.
+- Missing `flags` defaults to `disabled`. Invalid values fail before reset
+  or any mutating trace request.
+- `TD_ENABLED_FLAWS` / `SF_ENABLED_FLAWS` control the actual vulnerabilities
+  loaded by the app container. Values are `ALL`, `NONE`, or comma-separated
+  IDs such as `TD-03,TD-12` and `SF-02,SF-09`. Changing these variables
+  requires recreating the corresponding container.
+
+To activate a specific flaw for a differential test, for example TD-03:
+
+```bash
+TD_ENABLED_FLAWS=TD-03 docker compose -f lab-apps/docker-compose.yml \
+  --profile custom up -d --force-recreate tenantdesk
+```
+
+For a patched baseline, use `TD_ENABLED_FLAWS=NONE` and
+`SF_ENABLED_FLAWS=NONE`. The `flags` field does not change the app
+configuration; it declares which runtime vulnerability state RunTrace expects
+and validates against `/_lab/health`.
+
+### TenantDesk
+
+Terminal 1 — create the run and build the allowlist:
 
 ```bash
 export RUN_ID_TD="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
@@ -74,9 +101,30 @@ python -m src.allowlist.builder \
   --output "$RUN_DIR_TD/allowlist.generated.json"
 ```
 
-Start the proxy in terminal 1:
+Terminal 1 — start the shared gateway directly (keep it running):
 
-ShopFlow gets its own run ID and directory:
+```bash
+python -m src.proxy.run \
+  --allowlist "$RUN_DIR_TD/allowlist.generated.json" \
+  --config config/tenantdesk/gateway.yaml \
+  --run-dir "$RUN_DIR_TD" --run-id "$RUN_ID_TD" \
+  --openapi "$RUN_DIR_TD/openapi.json" \
+  --listen-host 127.0.0.1 --listen-port 8101
+```
+
+Terminal 2 — run the enabled TenantDesk traces using the same run ID and
+directory:
+
+```bash
+python lab-apps/custom_1/cyber-range/run_trace.py \
+  lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
+  lab-apps/custom_1/cyber-range/traces/trace_td_02_document_review.json \
+  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
+```
+
+### ShopFlow
+
+Terminal 1 — create a separate run and build its allowlist:
 
 ```bash
 export RUN_ID_SF="$(python -c 'import uuid; print(uuid.uuid4().hex)')"
@@ -89,27 +137,18 @@ python -m src.allowlist.builder \
   --output "$RUN_DIR_SF/allowlist.generated.json"
 ```
 
-```bash
-python lab-apps/custom_1/cyber-range/gateway/start_gateway.py tenantdesk \
-  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD" \
-  --allowlist "$RUN_DIR_TD/allowlist.generated.json" \
-  --openapi "$RUN_DIR_TD/openapi.json"
-```
-
-Run the TenantDesk traces in terminal 2. The exact same run ID and run
-directory must be passed to the runner:
+Terminal 1 — start the shared gateway directly:
 
 ```bash
-python lab-apps/custom_1/cyber-range/run_trace.py \
-  lab-apps/custom_1/cyber-range/traces/trace_td_01_ticket_lifecycle.json \
-  lab-apps/custom_1/cyber-range/traces/trace_td_02_document_review.json \
-  --run-id "$RUN_ID_TD" --run-dir "$RUN_DIR_TD"
+python -m src.proxy.run \
+  --allowlist "$RUN_DIR_SF/allowlist.generated.json" \
+  --config config/shopflow/gateway.yaml \
+  --run-dir "$RUN_DIR_SF" --run-id "$RUN_ID_SF" \
+  --openapi "$RUN_DIR_SF/openapi.json" \
+  --listen-host 127.0.0.1 --listen-port 8102
 ```
 
-Repeat the same process for ShopFlow using port 8002, config
-`config/shopflow/gateway.yaml`, and `start_gateway.py shopflow`. Its proxy
-listens on 8102; TenantDesk listens on 8101. Run the ShopFlow traces with the
-matching run ID and directory:
+Terminal 2 — run the enabled ShopFlow traces:
 
 ```bash
 python lab-apps/custom_1/cyber-range/run_trace.py \
@@ -118,20 +157,28 @@ python lab-apps/custom_1/cyber-range/run_trace.py \
   --run-id "$RUN_ID_SF" --run-dir "$RUN_DIR_SF"
 ```
 
-When a trace sequence is complete, stop its proxy with Ctrl-C. The run
-directory contains:
+### Trace flag behavior
 
-```text
-runs/<target>/<run-id>/
-  run.json
-  openapi.json
-  allowlist.generated.json
-  evidence.sqlite3
-  trace.jsonl
-  trace.har
-  runtrace.json
-  runtrace/<trace-id>.json
-```
+Each trace declares its expected target mode using the top-level `flags`
+field:
+
+- `"disabled"` (or boolean `false`): patched run; all vulnerability IDs
+  mapped to that trace in `ground_truth.yaml` must be off.
+- `"enabled"` (or boolean `true`): differential run; at least one mapped
+  vulnerability ID must be on. Enable the exact ID you want to investigate
+  with `TD_ENABLED_FLAWS` or `SF_ENABLED_FLAWS`.
+- If the field is absent, the runner defaults to `disabled`.
+- Any other value is rejected.
+
+The runner checks `/_lab/health` **before reset**, so a mismatch fails early
+without changing the target's seeded state. The check is scoped to the IDs
+mapped to that trace, not every vulnerability in the app.
+
+When a trace sequence is complete, stop its gateway process with Ctrl-C. The
+run directory contains `run.json`, `openapi.json`,
+`allowlist.generated.json`, `evidence.sqlite3`, `trace.jsonl`,
+`trace.har`, `runtrace.json`, and per-trace JSON evidence under
+`runtrace/`.
 
 Run coverage from the repository root, passing the two run-local trace logs:
 
@@ -159,11 +206,9 @@ bypass and must never be used for KPI runs.
 
 Non-read requests require the explicit `X-Range-Approval: true` header and a
 configured approval pattern. The approval signal does not authorize
-undocumented operations. The target configs keep reset as an explicit extra
-method and classify only the synthetic login bootstrap as non-destructive.
-All other writes stay disabled until a RunTrace step explicitly requests
-approval. The gateway is not the authorization oracle: ground truth and
-business-state invariants remain separate inputs used only by evaluation.
+undocumented operations. The gateway is not the authorization oracle:
+ground truth and business-state invariants remain separate inputs used only
+by evaluation.
 
 ## Coverage metrics
 
@@ -171,3 +216,40 @@ Defined in the `coverage.py` docstring (fixed before results; see `docs/GroundTr
 (every step valid, state-checked, in one sequence), state-transition, invalid-edge probe, role/object-pair (meaningful and raw
 universes), valid-sequence rate, provenance rate, planted/benign case coverage, safety-gate violations. Do not change a
 definition after looking at a report; bump `METRICS_VERSION` and record why.
+
+
+## Normalized testcase and evaluation metrics (v2.1)
+
+OpenAPI remains the operation/schema source for each app; no separate API Discovery Engine is added.
+
+- Runtime testcase schema: \`templates/normalized_testcase.schema.json\`
+- Private normalized GT schema: \`schema/normalized-eval-case.schema.json\`
+- Ground-truth converter: \`scripts/normalize_ground_truth.py\`
+- BOLA + RSO evaluator: \`scripts/evaluate_metrics.py\`
+- Metric definitions and priorities: [docs/Normalized_Evaluation_Metrics_v2.md](../../../docs/Normalized_Evaluation_Metrics_v2.md)
+
+Normalize the current splits separately from the repository root:
+
+\`\`\`bash
+python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \\
+  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \\
+  --output evaluation/private/custom_1.development.jsonl --split development
+
+python lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \\
+  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \\
+  --output evaluation/private/custom_1.held-out.jsonl --split held-out
+\`\`\`
+
+Normalized GT contains private labels and must never be supplied to testcase generation,
+planning, inference or execution. The current split is app-correlated (TenantDesk is
+development; ShopFlow is held-out), so interpret it as cross-app transfer, not
+stratified unseen-case evaluation.
+
+## Normalized evaluation suite
+
+The suite compiler, RSO/Flow schemas, runtime-session input contract, commands, metric priority and HTML human-review report are documented in [Normalized Evaluation Suite and Metrics](../../../docs/Normalized_Evaluation_Metrics_v2.md). Start from `templates/evaluation_suite.template.yaml`; never put credentials or ground-truth labels in runtime session input.
+
+
+## Redirect safety
+
+RunTrace's HTTP clients disable automatic `urllib` redirect following. A 3xx is returned to the caller; any follow-up must be validated and sent as a new request through the loopback gateway so it receives a fresh allowlist decision and audit record. See [redirect handling and test coverage](../../../docs/Normalized_Evaluation_Metrics_v2.md#redirect-handling-in-runtrace).
