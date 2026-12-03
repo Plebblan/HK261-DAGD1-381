@@ -1,0 +1,10 @@
+{
+  "run_id": "audit-20261202-custom1",
+  "app": "custom_1",
+  "generated_at": "2026-12-02T13:46:08.892546+00:00",
+  "model_bundle_sha256": "57baa340665b8837381b8b2a61b97a4f7653d683ef5b037b88246977c7ffeb58",
+  "session_count": 2,
+  "rso_truth_count": 173,
+  "flow_truth_count": 20,
+  "truth_kind": "whitebox_inferred"
+}

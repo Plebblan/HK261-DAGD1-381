@@ -1,0 +1,24 @@
+{
+  "schema_version": "app-whitebox-truth/1.1",
+  "app": "custom",
+  "run_id": "audit-20261202-custom",
+  "generated_at": "2026-12-02T13:45:17.125575+00:00",
+  "flag_mode": "runtime_flag_conditioned",
+  "enabled_flaws": [],
+  "enabled_flaws_source": "cli",
+  "counts": {
+    "rso": 232,
+    "flows": 24,
+    "flaws": 30,
+    "active_flaws": 0
+  },
+  "source_hashes": {
+    "policy": "4c3c29d5f90f36b1c6e9be4f61454cba0075ac740c652c5c186f4cfeec93b3ff",
+    "graph": "563a440b608cd8c624f5717ebbd5c2e22b817a6c30711381eb1239b8098184a8",
+    "catalog": "16d201beb49a42f78b52227d14ca27431d590399068bb7a2b445304384126934",
+    "model": "c6aa2d6154ffbdf8290e776d3a0b26d5881adbfda9551cad4153f8400654983e",
+    "objects": "76a2173c4829aad2c73907b6ca546003c817281bc68912153c21331b759e25d1",
+    "workflows": "2efdd11d94da1f5b3052fb2dd7d45a41bbb6c270457932ef7ff0cf7854d6d7b4"
+  },
+  "tenant_model": true
+}

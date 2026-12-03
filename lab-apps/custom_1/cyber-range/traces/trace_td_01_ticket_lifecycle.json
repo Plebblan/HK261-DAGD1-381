@@ -76,7 +76,8 @@
       "case_id": "BENIGN-103",
       "headers": {
         "x-lab-case-id": "BENIGN-103"
-      }
+      },
+      "approval": true
     },
     {
       "id": "amy_lists_own_tickets",
@@ -121,7 +122,8 @@
       "case_id": "AUTHZ-103",
       "headers": {
         "x-lab-case-id": "AUTHZ-103"
-      }
+      },
+      "approval": true
     },
     {
       "id": "probe_f3w_role_escalation",
@@ -139,7 +141,8 @@
       "case_id": "AUTHZ-104",
       "headers": {
         "x-lab-case-id": "AUTHZ-104"
-      }
+      },
+      "approval": true
     },
     {
       "id": "probe_f3w_status_direct",
@@ -157,7 +160,8 @@
       "case_id": "AUTHZ-105",
       "headers": {
         "x-lab-case-id": "AUTHZ-105"
-      }
+      },
+      "approval": true
     },
     {
       "id": "probe_f3r_api_key",
@@ -230,7 +234,8 @@
       "case_id": "AUTHZ-108",
       "headers": {
         "x-lab-case-id": "AUTHZ-108"
-      }
+      },
+      "approval": true
     },
     {
       "id": "probe_f2_audit",
@@ -274,7 +279,8 @@
       "case_id": "AUTHZ-111",
       "headers": {
         "x-lab-case-id": "AUTHZ-111"
-      }
+      },
+      "approval": true
     },
     {
       "id": "probe_f5_skip_to_closed",
@@ -289,7 +295,8 @@
       "case_id": "AUTHZ-112",
       "headers": {
         "x-lab-case-id": "AUTHZ-112"
-      }
+      },
+      "approval": true
     },
     {
       "id": "probe_f4_list_users",
@@ -327,7 +334,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:resolve",
         "object": "ticket-1002"
-      }
+      },
+      "approval": true
     },
     {
       "id": "login_alice",
@@ -366,7 +374,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:close",
         "object": "ticket-1002"
-      }
+      },
+      "approval": true
     },
     {
       "id": "create_ticket",
@@ -388,7 +397,8 @@
         "workflow": "workflow-ticket",
         "action": "create_ticket",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "agent_assigns_self",
@@ -405,7 +415,8 @@
         "workflow": "workflow-ticket",
         "action": "assign_ticket",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "agent_adds_internal_comment",
@@ -417,7 +428,8 @@
       "body": {
         "body": "checking cable",
         "internal": true
-      }
+      },
+      "approval": true
     },
     {
       "id": "start",
@@ -434,7 +446,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:start",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "revert",
@@ -451,7 +464,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:revert",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "start_again",
@@ -468,7 +482,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:start",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "resolve",
@@ -485,7 +500,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:resolve",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "owner_reopens",
@@ -502,7 +518,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:reopen",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "start_third",
@@ -519,7 +536,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:start",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "resolve_again",
@@ -536,7 +554,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:resolve",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "owner_closes",
@@ -553,7 +572,8 @@
         "workflow": "workflow-ticket",
         "action": "transition_ticket:close",
         "object": "tid"
-      }
+      },
+      "approval": true
     },
     {
       "id": "closed_is_final",
@@ -564,7 +584,8 @@
       "expect_status": 409,
       "body": {
         "to": "open"
-      }
+      },
+      "approval": true
     },
     {
       "id": "owner_deletes_ticket",
@@ -581,7 +602,8 @@
       "actor": "actor-amy",
       "method": "POST",
       "path": "/auth/logout",
-      "expect_status": 200
+      "expect_status": 200,
+      "approval": true
     }
   ]
 }

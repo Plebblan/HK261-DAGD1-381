@@ -3,6 +3,7 @@ name: Gateway tests
 on:
   push:
     branches:
+      - main
       - feat/openapi-driven-gateway
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "tests/test_custom_1_gateway.py"
       - "tests/test_coverage_proxy_trace.py"
       - "tests/test_runtrace_run_id.py"
+      - "tests/test_custom_1_trace_flags.py"
       - "pyproject.toml"
       - "config/**"
       - "lab-apps/custom/app/**"
@@ -35,4 +37,4 @@ jobs:
       - name: Compile gateway, RunTrace, and coverage modules
         run: python -m compileall -q src lab-apps/custom/app lab-apps/custom_1/cyber-range
       - name: Run gateway, allowlist, and run-trace tests
-        run: python -m pytest tests/gateway tests/allowlist tests/proxy tests/test_custom_1_gateway.py tests/test_coverage_proxy_trace.py tests/test_runtrace_run_id.py -q
+        run: python -m pytest tests/gateway tests/allowlist tests/proxy tests/test_custom_1_gateway.py tests/test_coverage_proxy_trace.py tests/test_runtrace_run_id.py tests/test_custom_1_trace_flags.py -q

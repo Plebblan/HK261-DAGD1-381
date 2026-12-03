@@ -126,6 +126,7 @@ class Store:
                     self._reader_lock.wait(timeout=remaining_time)
                 else:
                     self._reader_lock.wait()
+        return conn
 
         return conn
 

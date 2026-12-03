@@ -86,10 +86,12 @@ Start one proxy process per target/run. TenantDesk uses port 8101, ShopFlow
 TenantDesk:
 
 ```bash
-python lab-apps/custom_1/cyber-range/gateway/start_gateway.py tenantdesk \
-  --run-id "$RUN_ID" --run-dir "$RUN_DIR" \
+python -m src.proxy.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
-  --openapi "$RUN_DIR/openapi.json"
+  --config config/tenantdesk/gateway.yaml \
+  --run-dir "$RUN_DIR" --run-id "$RUN_ID" \
+  --openapi "$RUN_DIR/openapi.json" \
+  --listen-host 127.0.0.1 --listen-port 8101
 ```
 
 ShopFlow: change `tenantdesk` to `shopflow`. For the Custom mock:
@@ -144,6 +146,9 @@ In Terminal 2, you can automatically discover the single active Custom run
 from its proxy-owned `run.json` and export both variables. Run this from the
 repository root while the Custom proxy is still running:
 
+***Run before any trace***
+Cus in second terminal there no information for RUN_ID and RUN_DIR
+
 ```bash
 eval "$(python - <<'PY'
 import json, shlex, sys
@@ -173,6 +178,9 @@ PY
 echo "RUN_ID=$RUN_ID"
 echo "RUN_DIR=$RUN_DIR"
 ```
+Change Path("runs/custom") to Path("runs/<app_name>")
+
+
 
 The command intentionally stops if it finds zero or more than one active run;
 in that case, check that the proxy is running and that only one Custom run is

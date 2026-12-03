@@ -1,0 +1,118 @@
+{
+  "schema_version": "universal-test-suite/1.0",
+  "suite_id": "mock-custom-v1",
+  "run_id": "mock-custom",
+  "application": {
+    "app_id": "custom_mock",
+    "adapter": "custom",
+    "base_url": null
+  },
+  "source": {
+    "kind": "mock",
+    "truth_ref": "lab-apps/custom/app/cyber-range/ground_truth/ground_truth.yaml",
+    "catalog_ref": "lab-apps/custom/app/cyber-range/flaw_catalog.yaml"
+  },
+  "cases": [
+    {
+      "test_id": "CUSTOM-F1-001",
+      "test_type": "authorization",
+      "objective": "Customer reads another tenant's private resource",
+      "family": "F4",
+      "secondary_families": [],
+      "target": {
+        "method": "GET",
+        "path": "/lab/v1/resources/doc-b-001",
+        "operation_id": "get_resource",
+        "object_id": "doc-b-001"
+      },
+      "actor": {
+        "test_actor": "actor-customer-a",
+        "reference_actor": "actor-customer-b",
+        "role": "Customer",
+        "tenant_id": "tenant-a"
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "403; no protected data",
+        "vulnerable_behavior": "200 + victim object data",
+        "flag": "AUTHZ-001",
+        "flag_state": "ENABLED"
+      },
+      "oracle": {
+        "type": "differential_authorization",
+        "conditions": {
+          "status_2xx": true
+        },
+        "evidence_required": [
+          "actor_tenant_id",
+          "object_tenant_id",
+          "owner_baseline_response",
+          "test_actor_response"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": null
+      },
+      "provenance": {
+        "catalog_case_id": "AUTHZ-001",
+        "source_files": [
+          "access_policy.yaml",
+          "ground_truth/ground_truth.yaml"
+        ],
+        "verification_status": "api-verified; feature-flag dependent"
+      }
+    },
+    {
+      "test_id": "CUSTOM-F3W-001",
+      "test_type": "property_write",
+      "objective": "Customer attempts to modify privileged resource properties",
+      "family": "F3",
+      "secondary_families": [],
+      "target": {
+        "method": "PATCH",
+        "path": "/lab/v1/resources/{resource_id}",
+        "operation_id": "patch_resource",
+        "object_id": "order-a-001"
+      },
+      "actor": {
+        "test_actor": "actor-customer-a",
+        "reference_actor": "actor-customer-a",
+        "role": "Customer",
+        "tenant_id": "tenant-a"
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "Reject forbidden field writes",
+        "vulnerable_behavior": "Forbidden property changes",
+        "flag": "BOPLA-001",
+        "flag_state": "ENABLED"
+      },
+      "oracle": {
+        "type": "property_policy_diff",
+        "conditions": {},
+        "evidence_required": [
+          "request_body",
+          "readback_before",
+          "readback_after"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": {
+          "State": "refunded"
+        }
+      },
+      "provenance": {
+        "catalog_case_id": "mock-property-write",
+        "source_files": [
+          "access_policy.yaml",
+          "flaw_catalog.yaml"
+        ],
+        "verification_status": "mock-example"
+      }
+    }
+  ]
+}

@@ -78,7 +78,9 @@ def test_gateway_records_forwarded_and_blocked_events_in_run_trace(tmp_path, mon
     assert (run_dir / "evidence.sqlite3").is_file()
     har = json.loads((run_dir / "trace.har").read_text(encoding="utf-8"))
     assert har["log"]["version"] == "1.2"
-    assert len(har["log"]["entries"]) == 2
+    # HAR contains upstream transactions only; gateway-blocked requests remain in JSONL/SQLite.
+    assert len(har["log"]["entries"]) == 1
+    assert har["log"]["entries"][0]["_gatewayVerdict"] == "forwarded"
     assert har["log"]["entries"][0]["_actor"] == "trace-test"
     assert "authorization" not in {h["name"].lower() for h in har["log"]["entries"][0]["request"]["headers"]}
 

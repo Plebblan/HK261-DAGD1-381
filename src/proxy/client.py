@@ -15,10 +15,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import urlencode, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import yaml
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # A redirect is a new request and must not silently bypass the gateway.
+        return None
+
+
+_NO_REDIRECT_OPENER = build_opener(_NoRedirect)
 
 
 class GatewayDenied(RuntimeError):
@@ -145,7 +154,7 @@ class SafetyGateway:
         req = Request(url, data=data, headers=outgoing, method=method.upper())
         started = time.perf_counter()
         try:
-            response = urlopen(req, timeout=self.timeout)
+            response = _NO_REDIRECT_OPENER.open(req, timeout=self.timeout)
             status, raw = response.status, response.read()
             response_headers = {k.lower(): v for k, v in response.headers.items()}
         except HTTPError as exc:
@@ -156,59 +165,162 @@ class SafetyGateway:
         elapsed = (time.perf_counter() - started) * 1000
         return status, raw, response_headers, round(elapsed, 3)
 
+    @staticmethod
+    def _origin(parts):
+        scheme = parts.scheme.lower()
+        host = (parts.hostname or "").lower()
+        try:
+            port = parts.port
+        except ValueError as exc:
+            raise GatewayDenied("Redirect URL has an invalid port.") from exc
+        if port is None:
+            port = 443 if scheme == "https" else 80 if scheme == "http" else None
+        return scheme, host, port
+
+    def _resolve_redirect(self, location: str, current_path: str) -> str:
+        """Resolve Location while pinning it to the configured target origin."""
+        if not location or any(ord(char) < 32 for char in location):
+            raise GatewayDenied("Redirect Location is empty or contains control characters.")
+        if "\\\\" in location:
+            raise GatewayDenied("Redirect Location contains a backslash.")
+        if self.base_url:
+            base = self.base_url + (current_path if current_path.startswith("/") else "/" + current_path)
+        else:
+            base = "http://gateway-relative.invalid/" + current_path.lstrip("/")
+        resolved = urljoin(base, location)
+        parts = urlsplit(resolved)
+        if parts.username is not None or parts.password is not None:
+            raise GatewayDenied("Redirect URLs containing user-info are not permitted.")
+        if parts.fragment:
+            raise GatewayDenied("Redirect URLs containing fragments are not permitted.")
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise GatewayDenied("Redirect Location must resolve to an HTTP(S) target.")
+        if self.base_url:
+            target = urlsplit(self.base_url)
+            if self._origin(parts) != self._origin(target):
+                raise GatewayDenied("Cross-origin redirects are not permitted.")
+            if parts.scheme != target.scheme:
+                raise GatewayDenied("Redirect scheme changes and HTTPS downgrade are not permitted.")
+        elif parts.netloc != "gateway-relative.invalid":
+            raise GatewayDenied("Absolute redirects require a configured target base_url.")
+        path = parts.path or "/"
+        if not path.startswith("/") or path.startswith("//"):
+            raise GatewayDenied("Redirect path is not a valid origin-relative path.")
+        return path + (("?" + parts.query) if parts.query else "")
+
     def send(
         self, *, actor: str, method: str, path: str, token: str | None = None,
         params: dict | None = None, json_body: Any = None, content: bytes | None = None,
         headers: dict | None = None, run_id: str | None = None,
         sequence_id: str | None = None, approval: bool = False,
         workflow_id: str | None = None, step_idx: int | None = None,
+        follow_redirects: bool = False, max_redirects: int = 5,
     ) -> GatewayResult | dict:
+        if max_redirects < 0 or max_redirects > 10:
+            raise ValueError("max_redirects must be between 0 and 10")
         run_id = run_id or self.run_id
         sequence_id = sequence_id or f"{run_id}-sequence-001"
-        status, raw, response_headers, elapsed = self._request(
-            method, path, actor=actor, token=token, params=params,
-            json_body=json_body, content=content, headers=headers,
-            run_id=run_id, sequence_id=sequence_id, approval=approval,
-            workflow_id=workflow_id, step_idx=step_idx,
-        )
-        try:
-            payload = json.loads(raw) if raw else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            payload = {"text": raw[:8192].decode("utf-8", "replace")}
-        request_material = json.dumps({
-            "method": method.upper(), "path": path, "params": params or {},
-            "body": self.redact(json_body),
-        }, sort_keys=True, separators=(",", ":"), default=str).encode()
-        request_hash = hashlib.sha256(request_material).hexdigest()
-        response_hash = hashlib.sha256(raw).hexdigest()
-        if self.dry_run or response_headers.get("x-gateway-verdict") == "dry_run":
-            return {
-                "dry_run": True, "method": method.upper(), "path": path,
-                "run_id": run_id, "sequence_id": sequence_id,
-                "request_sha256": request_hash,
-            }
-        request_id = response_headers.get("x-request-id", str(uuid.uuid4()))
-        return GatewayResult(
-            run_id=run_id, sequence_id=sequence_id, actor=actor,
-            method=method.upper(), path=path, query_params=params or None,
-            request_headers=self.redact(headers or {}), status_code=status,
-            elapsed_ms=elapsed, request_sha256=request_hash,
-            response_sha256=response_hash, response=payload,
-            allowlist_id=response_headers.get("x-gateway-rule"),
-            request_id=request_id, response_body=raw,
-            response_headers={
-                key: value for key, value in response_headers.items()
-                if key in {
-                    "content-type", "content-encoding", "content-disposition", "content-language",
-                    "location", "set-cookie", "www-authenticate", "x-request-id",
-                    "x-gateway-verdict", "x-gateway-rule", "cache-control", "date", "etag",
-                    "expires", "last-modified", "pragma", "vary",
-                    "access-control-allow-origin", "access-control-allow-credentials",
-                    "access-control-allow-headers", "access-control-allow-methods",
-                    "access-control-expose-headers", "access-control-max-age",
+        current_method = method.upper()
+        current_path = path
+        current_params = params
+        current_json = json_body
+        current_content = content
+        current_headers = dict(headers or {})
+        current_token = token
+        current_approval = approval
+        visited: set[tuple[str, str]] = set()
+        redirects = 0
+
+        while True:
+            normalized_path = current_path
+            if current_params:
+                normalized_path += "?" + urlencode(current_params, doseq=True)
+            fingerprint = (current_method, normalized_path)
+            if fingerprint in visited:
+                raise GatewayDenied("Redirect loop detected; request was stopped.")
+            visited.add(fingerprint)
+
+            status, raw, response_headers, elapsed = self._request(
+                current_method, current_path, actor=actor, token=current_token,
+                params=current_params, json_body=current_json, content=current_content,
+                headers=current_headers, run_id=run_id, sequence_id=sequence_id,
+                approval=current_approval, workflow_id=workflow_id, step_idx=step_idx,
+            )
+            try:
+                payload = json.loads(raw) if raw else None
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                payload = {"text": raw[:8192].decode("utf-8", "replace")}
+            request_material = json.dumps({
+                "method": current_method, "path": current_path, "params": current_params or {},
+                "body": self.redact(current_json),
+            }, sort_keys=True, separators=(",", ":"), default=str).encode()
+            request_hash = hashlib.sha256(request_material).hexdigest()
+            response_hash = hashlib.sha256(raw).hexdigest()
+            result = GatewayResult(
+                run_id=run_id, sequence_id=sequence_id, actor=actor,
+                method=current_method, path=current_path, query_params=current_params or None,
+                request_headers=self.redact(current_headers), status_code=status,
+                elapsed_ms=elapsed, request_sha256=request_hash,
+                response_sha256=response_hash, response=payload,
+                allowlist_id=response_headers.get("x-gateway-rule"),
+                request_id=response_headers.get("x-request-id", str(uuid.uuid4())),
+                response_body=raw,
+                response_headers={
+                    key: value for key, value in response_headers.items()
+                    if key in {
+                        "content-type", "content-encoding", "content-disposition", "content-language",
+                        "location", "set-cookie", "www-authenticate", "x-request-id",
+                        "x-gateway-verdict", "x-gateway-rule", "cache-control", "date", "etag",
+                        "expires", "last-modified", "pragma", "vary",
+                        "access-control-allow-origin", "access-control-allow-credentials",
+                        "access-control-allow-headers", "access-control-allow-methods",
+                        "access-control-expose-headers", "access-control-max-age",
+                    }
+                },
+            )
+            if self.dry_run or response_headers.get("x-gateway-verdict") == "dry_run":
+                return {
+                    "dry_run": True, "method": current_method, "path": current_path,
+                    "run_id": run_id, "sequence_id": sequence_id,
+                    "request_sha256": request_hash,
                 }
-            },
-        )
+
+            location = response_headers.get("location")
+            if not follow_redirects or status not in {301, 302, 303, 307, 308} or not location:
+                return result
+            if redirects >= max_redirects:
+                raise GatewayDenied(f"Redirect limit exceeded ({max_redirects}).")
+            next_path = self._resolve_redirect(location, current_path)
+            if status == 303 and current_method != "HEAD":
+                current_method = "GET"
+                current_json = None
+                current_content = None
+                current_params = None
+                current_headers = {
+                    key: value for key, value in current_headers.items()
+                    if key.lower() not in {"content-length", "content-type", "transfer-encoding"}
+                }
+            elif status in {301, 302} and current_method == "POST":
+                current_method = "GET"
+                current_json = None
+                current_content = None
+                current_params = None
+                current_headers = {
+                    key: value for key, value in current_headers.items()
+                    if key.lower() not in {"content-length", "content-type", "transfer-encoding"}
+                }
+            current_path = next_path
+            # A redirect is a new policy decision: never carry approval implicitly.
+            current_approval = False
+            # Do not let metadata from the original operation authorize or
+            # misclassify the redirected operation at the gateway.
+            current_headers = {
+                key: value for key, value in current_headers.items()
+                if key.lower() not in {
+                    "x-range-approval", "x-lab-operation-id", "x-lab-object-id",
+                }
+            }
+            redirects += 1
 
     def issue_token(
         self, actor: str, email: str, password: str, run_id: str | None = None,

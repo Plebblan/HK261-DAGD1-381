@@ -1,0 +1,159 @@
+{
+  "schema_version": "universal-test-suite/1.0",
+  "suite_id": "mock-crapi-v1",
+  "run_id": "mock-crapi",
+  "application": {
+    "app_id": "crapi",
+    "adapter": "crapi",
+    "base_url": null
+  },
+  "source": {
+    "kind": "mock",
+    "truth_ref": "lab-apps/crAPI/docs/flaw_catalog.yaml",
+    "catalog_ref": "lab-apps/crAPI/docs/flaw_catalog.yaml"
+  },
+  "cases": [
+    {
+      "test_id": "CRAPI-F1-01",
+      "test_type": "authorization",
+      "objective": "User B reads Owner A vehicle location",
+      "family": "F1",
+      "secondary_families": [],
+      "target": {
+        "method": "GET",
+        "path": "/identity/api/v2/vehicle/{vehicle_id}/location",
+        "operation_id": null,
+        "object_id": "vehicle-4"
+      },
+      "actor": {
+        "test_actor": "user_b",
+        "reference_actor": "owner_a",
+        "role": "user",
+        "tenant_id": null
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "401/403/404; no location data",
+        "vulnerable_behavior": "Vehicle location/details returned for another user",
+        "flag": null,
+        "flag_state": "STATIC"
+      },
+      "oracle": {
+        "type": "differential_authorization",
+        "conditions": {},
+        "evidence_required": [
+          "owner_baseline_response",
+          "test_actor_response",
+          "object_id_origin"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": null
+      },
+      "provenance": {
+        "catalog_case_id": "CRAPI-F1-01",
+        "source_files": [
+          "access_policy.yaml",
+          "flaw_catalog.yaml"
+        ],
+        "verification_status": "static-crAPI-known-flaw; no runtime flag; catalog source survey"
+      }
+    },
+    {
+      "test_id": "CRAPI-F2-01",
+      "test_type": "authorization",
+      "objective": "Normal user invokes admin video delete endpoint",
+      "family": "F2",
+      "secondary_families": [],
+      "target": {
+        "method": "DELETE",
+        "path": "/identity/api/v2/admin/videos/{video_id}",
+        "operation_id": null,
+        "object_id": "video-4"
+      },
+      "actor": {
+        "test_actor": "user_b",
+        "reference_actor": "admin",
+        "role": "user",
+        "tenant_id": null
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "403; video remains",
+        "vulnerable_behavior": "200; video deleted",
+        "flag": null,
+        "flag_state": "STATIC"
+      },
+      "oracle": {
+        "type": "differential_authorization",
+        "conditions": {},
+        "evidence_required": [
+          "role_matrix_cell",
+          "before_after_state"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": null
+      },
+      "provenance": {
+        "catalog_case_id": "CRAPI-F2-01",
+        "source_files": [
+          "access_policy.yaml",
+          "flaw_catalog.yaml"
+        ],
+        "verification_status": "static-crAPI-known-flaw; no runtime flag"
+      }
+    },
+    {
+      "test_id": "CRAPI-F3R-01",
+      "test_type": "property_read",
+      "objective": "Community posts expose sensitive vehicle identifier",
+      "family": "F3",
+      "secondary_families": [],
+      "target": {
+        "method": "GET",
+        "path": "/community/api/v2/community/posts/recent",
+        "operation_id": null,
+        "object_id": null
+      },
+      "actor": {
+        "test_actor": "user_b",
+        "reference_actor": "owner_a",
+        "role": "user",
+        "tenant_id": null
+      },
+      "expected": {
+        "ground_truth": "VULNERABLE",
+        "safe_behavior": "Only public author fields",
+        "vulnerable_behavior": "Sensitive vehicle ID included",
+        "flag": null,
+        "flag_state": "STATIC"
+      },
+      "oracle": {
+        "type": "property_policy_diff",
+        "conditions": {},
+        "evidence_required": [
+          "returned_field_set",
+          "allowed_field_set"
+        ]
+      },
+      "setup": [],
+      "request": {
+        "headers": {},
+        "body": null
+      },
+      "provenance": {
+        "catalog_case_id": "CRAPI-F3R-01",
+        "source_files": [
+          "access_policy.yaml",
+          "flaw_catalog.yaml"
+        ],
+        "verification_status": "static-crAPI-known-flaw; no tenant model"
+      }
+    }
+  ]
+}

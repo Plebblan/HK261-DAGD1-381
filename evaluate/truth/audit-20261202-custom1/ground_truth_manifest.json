@@ -1,0 +1,34 @@
+{
+  "schema_version": "whitebox-ground-truth-manifest/1.0",
+  "run_id": "audit-20261202-custom1",
+  "generated_at": "2026-12-02T13:46:08.812681+00:00",
+  "truth_kind": "whitebox_policy_business_flaw_compilation",
+  "enabled_flaws": [],
+  "enabled_flaws_source": "cli",
+  "case_count": 43,
+  "planted_cases": 31,
+  "active_planted_cases": 0,
+  "disabled_planted_cases": 31,
+  "benign_cases": 12,
+  "policy_unmatched": 0,
+  "state_invariant_unmatched": 0,
+  "sources": {
+    "policy": {
+      "path": "lab-apps/custom_1/cyber-range/access_policy_custom.yaml",
+      "sha256": "d6c481179a95a4684e2a3913441f826bb56cd250ddd72d1cb4dc2c38b2565882"
+    },
+    "business_state_graph": {
+      "path": "lab-apps/custom_1/cyber-range/business_state_graph_custom.yaml",
+      "sha256": "75f1fde3241eff91bd446acd91be382a608cbbea42febd2005a2937ff04abdaf"
+    },
+    "flaw_catalog": {
+      "path": "lab-apps/custom_1/cyber-range/flaw_catalog_custom.yaml",
+      "sha256": "21d271bcf9aa37a6b66a1e724718ae8790f2e5468b6173a53cddaeb7d3bc2544"
+    },
+    "ground_truth": {
+      "path": "lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml",
+      "sha256": "957058ff7781f8ef89591da96c1d766fffc2587a3fc89e12361cf5535f091b4c"
+    }
+  },
+  "output": "evaluate/truth/audit-20261202-custom1/ground_truth.jsonl"
+}

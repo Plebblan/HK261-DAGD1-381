@@ -1,0 +1,18 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Normalized Role Session Object case",
+  "type":"object",
+  "required":["schema_version","rso_id","app","session_id","actor","object","operation","relation","expected_access","review_required","provenance"],
+  "properties":{
+    "schema_version":{"const":"normalized-rso-case/1.0"},
+    "rso_id":{"type":"string"},"app":{"type":"string"},"session_id":{"type":"string"},
+    "actor":{"type":"object","required":["actor_id","role","tenant_id"]},
+    "object":{"type":"object","required":["object_type","object_id","owner_id","tenant_id"]},
+    "operation":{"type":"object","required":["operation_id","method","path"]},
+    "relation":{"enum":["owner","same_tenant_non_owner","cross_tenant"]},
+    "expected_access":{"type":["boolean","null"]},
+    "policy_reason":{"type":"string"},"review_required":{"type":"boolean"},
+    "provenance":{"type":"object"}
+  },
+  "additionalProperties":true
+}

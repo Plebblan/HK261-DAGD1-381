@@ -18,9 +18,17 @@ import yaml
 
 class TargetHandler(BaseHTTPRequestHandler):
     calls = 0
+    paths = []
 
     def do_GET(self):
         type(self).calls += 1
+        type(self).paths.append(self.path)
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/health")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         body = json.dumps({"ok": True}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -41,6 +49,7 @@ def free_port():
 @pytest.mark.skipif(shutil.which("mitmdump") is None, reason="mitmdump is not installed")
 def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_path):
     TargetHandler.calls = 0
+    TargetHandler.paths = []
     target = ThreadingHTTPServer(("127.0.0.1", 0), TargetHandler)
     target_port = target.server_address[1]
     target_thread = threading.Thread(target=target.serve_forever, daemon=True)
@@ -59,6 +68,8 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
         "approved_patterns": [{"method": "*", "path": "*"}],
         "entries": [
             {"id": "health", "method": "GET", "path": "/health",
+             "allow": True, "destructiveness": "read", "tags": ["read"]},
+            {"id": "redirect", "method": "GET", "path": "/redirect",
              "allow": True, "destructiveness": "read", "tags": ["read"]},
         ],
         "budgets": {"max_requests_per_run": 10, "rate_per_second": 10, "max_concurrency": 2},
@@ -109,17 +120,37 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
             assert forwarded.response_headers["x-gateway-verdict"] == "forwarded"
             assert forwarded.request_id
 
+            # Return 302 without silently issuing a second request to /health.
+            redirect = client.send(
+                actor="actor-e2e", method="GET", path="/redirect",
+                run_id=run_id, sequence_id="sequence-e2e",
+                workflow_id="workflow-e2e", step_idx=2,
+            )
+            assert redirect.status_code == 302
+            assert redirect.response_headers["location"] == "/health"
+            assert sum(path.startswith("/health") for path in TargetHandler.paths) == 1
+
+            # A later independent request still enters the gateway and is audited.
+            after_redirect = client.send(
+                actor="actor-e2e", method="GET", path="/health",
+                run_id=run_id, sequence_id="sequence-e2e",
+                workflow_id="workflow-e2e", step_idx=3,
+            )
+            assert after_redirect.status_code == 200
+            assert after_redirect.response_headers["x-gateway-verdict"] == "forwarded"
+
             blocked = client.send(
                 actor="actor-e2e", method="GET", path="/not-allowlisted",
                 run_id=run_id, sequence_id="sequence-e2e",
-                workflow_id="workflow-e2e", step_idx=2,
+                workflow_id="workflow-e2e", step_idx=4,
             )
             assert blocked.status_code == 403
             assert blocked.response["gateway_verdict"] == "blocked"
             assert blocked.response_headers["x-gateway-verdict"] == "blocked"
         finally:
             client.close()
-        assert TargetHandler.calls == 1
+        assert TargetHandler.calls == 3
+        assert sum(path.startswith("/health") for path in TargetHandler.paths) == 2
     finally:
         process.send_signal(signal.SIGINT)
         try:
@@ -132,7 +163,7 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
         target_thread.join(timeout=2)
 
     trace = [json.loads(line) for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert [event["gateway_verdict"] for event in trace] == ["forwarded", "blocked"]
+    assert [event["gateway_verdict"] for event in trace] == ["forwarded", "forwarded", "forwarded", "blocked"]
     assert "do-not-log-this" not in (run_dir / "trace.jsonl").read_text(encoding="utf-8")
     assert trace[0]["query"] == "access_token=%5BREDACTED%5D"
     assert all(event["run_id"] == run_id for event in trace)
@@ -146,7 +177,7 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
     ).fetchall()
     connection.close()
     assert [row[0] for row in rows] == [event["event_id"] for event in trace]
-    assert [row[1] for row in rows] == ["forwarded", "blocked"]
+    assert [row[1] for row in rows] == ["forwarded", "forwarded", "forwarded", "blocked"]
     connection = sqlite3.connect(run_dir / "evidence.sqlite3")
     metadata = json.loads(connection.execute(
         "SELECT metadata FROM events WHERE event_id=?", (trace[0]["event_id"],)

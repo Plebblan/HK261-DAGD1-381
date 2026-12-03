@@ -1,0 +1,28 @@
+{
+  "schema_version": "universal-test-suite/1.0",
+  "suite_id": "<app>-<run_id>",
+  "run_id": "<run_id>",
+  "application": {"app_id": "<app>", "adapter": "<app-adapter>", "base_url": null},
+  "source": {"kind": "mock", "truth_ref": "evaluate/truth/<run_id>/<app>/", "catalog_ref": "<catalog-path>"},
+  "outputs": {
+    "execution_jsonl": "runs/<run_id>/results/<app>/execution.jsonl",
+    "metrics_json": "evaluate/results/<run_id>/<app>/metrics.json",
+    "html_report": "evaluate/results/<run_id>/<app>/report.html",
+    "negative_review_jsonl": "evaluate/results/<run_id>/<app>/negative_review.jsonl"
+  },
+  "cases": [{
+    "test_id": "<case-id>",
+    "test_type": "authorization",
+    "objective": "<what the test proves>",
+    "family": "F1",
+    "secondary_families": [],
+    "target": {"method": "GET", "path": "/resource/{id}", "operation_id": null, "object_id": "<object-id>"},
+    "actor": {"test_actor": "<actor-under-test>", "reference_actor": "<authorized-baseline>", "role": null, "tenant_id": null},
+    "expected": {"ground_truth": "VULNERABLE", "safe_behavior": "403/404; no protected data or mutation", "vulnerable_behavior": "200 with protected data or unauthorized mutation", "flag": "<flag-id-or-null>", "flag_state": "STATIC"},
+    "oracle": {"type": "differential_authorization", "conditions": {}, "evidence_required": ["request", "response", "status", "before_after_state", "raw_hash"]},
+    "setup": [],
+    "request": {"headers": {}, "body": null},
+    "provenance": {"catalog_case_id": "<catalog-id>", "source_files": [], "verification_status": "catalog_declared_not_runtime_replayed"},
+    "result": {"status": "NOT_RUN", "observed_status": null, "finding": null, "evidence": [], "human_review": {"required": false, "status": "not_needed", "reviewer": null, "decision": null, "note": null}}
+  }]
+}
