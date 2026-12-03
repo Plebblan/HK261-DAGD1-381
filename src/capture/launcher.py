@@ -8,7 +8,7 @@ import logging
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any, AsyncGenerator
 
 from src.common.logging import log_context
 
@@ -33,7 +33,7 @@ async def launch_capture(
     gateway_sender: GatewaySender,
     on_exchange: ExchangeObserver | None = None,
     headless: bool = True,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any, None]:
     """Start a persistent Chromium session routed through ``gateway_sender``.
 
     The sender must forward requests through the shared gateway and return a
