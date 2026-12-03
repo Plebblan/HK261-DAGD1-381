@@ -16,6 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+capture = [
+    "playwright>=1.50,<2",
+]
 test = [
     "pytest>=8,<9",
 ]

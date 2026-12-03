@@ -198,7 +198,15 @@ class SafetyGateway:
             request_id=request_id, response_body=raw,
             response_headers={
                 key: value for key, value in response_headers.items()
-                if key in {"content-type", "location", "content-disposition", "x-request-id", "x-gateway-verdict", "x-gateway-rule"}
+                if key in {
+                    "content-type", "content-encoding", "content-disposition", "content-language",
+                    "location", "set-cookie", "www-authenticate", "x-request-id",
+                    "x-gateway-verdict", "x-gateway-rule", "cache-control", "date", "etag",
+                    "expires", "last-modified", "pragma", "vary",
+                    "access-control-allow-origin", "access-control-allow-credentials",
+                    "access-control-allow-headers", "access-control-allow-methods",
+                    "access-control-expose-headers", "access-control-max-age",
+                }
             },
         )
 
