@@ -1,0 +1,73 @@
+# Environment inventory for the custom app (lab-apps/custom). No secrets: credentials are named by env var.
+# Tokens are random ('lab.<random>') and carry no identity, so there are no token_patterns:
+# ingest learns token -> actor from POST /__lab/auth/token responses (ActorID) at import time.
+target_id: custom
+hosts:
+  - base_url: http://127.0.0.1:8000
+    allowed_paths: ["/"]
+actors:
+  - label: anonymous
+  - label: customer-a
+    role: customer
+    tenant: tenant-a
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-customer-a
+      email: customer-a@lab.test
+    credential_env:
+      password: CUSTOM_CUSTOMER_A_PASSWORD
+  - label: customer-a2
+    role: customer
+    tenant: tenant-a
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-customer-a2
+      email: customer-a2@lab.test
+    credential_env:
+      password: CUSTOM_CUSTOMER_A2_PASSWORD
+  - label: customer-b
+    role: customer
+    tenant: tenant-b
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-customer-b
+      email: customer-b@lab.test
+    credential_env:
+      password: CUSTOM_CUSTOMER_B_PASSWORD
+  - label: support-a
+    role: support
+    tenant: tenant-a
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-support-a
+      email: support-a@lab.test
+    credential_env:
+      password: CUSTOM_SUPPORT_A_PASSWORD
+  - label: admin-a
+    role: admin
+    tenant: tenant-a
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-admin-a
+      email: admin-a@lab.test
+    credential_env:
+      password: CUSTOM_ADMIN_A_PASSWORD
+  - label: supplier-a
+    role: supplier
+    tenant: tenant-a
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-supplier-a
+      email: supplier-a@lab.test
+    credential_env:
+      password: CUSTOM_SUPPLIER_A_PASSWORD
+  - label: supplier-b
+    role: supplier
+    tenant: tenant-b
+    credential_source: login_flow
+    identifiers:
+      actor_id: actor-supplier-b
+      email: supplier-b@lab.test
+    credential_env:
+      password: CUSTOM_SUPPLIER_B_PASSWORD
+seed_objects: []

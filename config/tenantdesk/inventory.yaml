@@ -1,0 +1,85 @@
+# Environment inventory for tenantdesk. No secrets: credentials are named by env var.
+target_id: tenantdesk
+hosts:
+  - base_url: http://127.0.0.1:8001
+    allowed_paths: ["/"]
+actors:
+  - label: anonymous
+  - label: alice
+    role: admin
+    tenant: acme
+    credential_source: login_flow
+    identifiers:
+      username: alice
+      user_id: "1"
+    token_patterns:
+      - '^tok_alice_\d+_\d+$'
+    credential_env:
+      password: TD_ALICE_PASSWORD
+  - label: adam
+    role: agent
+    tenant: acme
+    credential_source: login_flow
+    identifiers:
+      username: adam
+      user_id: "2"
+    token_patterns:
+      - '^tok_adam_\d+_\d+$'
+    credential_env:
+      password: TD_ADAM_PASSWORD
+  - label: amy
+    role: member
+    tenant: acme
+    credential_source: login_flow
+    identifiers:
+      username: amy
+      user_id: "3"
+    token_patterns:
+      - '^tok_amy_\d+_\d+$'
+    credential_env:
+      password: TD_AMY_PASSWORD
+  - label: ann
+    role: member
+    tenant: acme
+    credential_source: login_flow
+    identifiers:
+      username: ann
+      user_id: "4"
+    token_patterns:
+      - '^tok_ann_\d+_\d+$'
+    credential_env:
+      password: TD_ANN_PASSWORD
+  - label: gina
+    role: admin
+    tenant: globex
+    credential_source: login_flow
+    identifiers:
+      username: gina
+      user_id: "5"
+    token_patterns:
+      - '^tok_gina_\d+_\d+$'
+    credential_env:
+      password: TD_GINA_PASSWORD
+  - label: greg
+    role: agent
+    tenant: globex
+    credential_source: login_flow
+    identifiers:
+      username: greg
+      user_id: "6"
+    token_patterns:
+      - '^tok_greg_\d+_\d+$'
+    credential_env:
+      password: TD_GREG_PASSWORD
+  - label: gus
+    role: member
+    tenant: globex
+    credential_source: login_flow
+    identifiers:
+      username: gus
+      user_id: "7"
+    token_patterns:
+      - '^tok_gus_\d+_\d+$'
+    credential_env:
+      password: TD_GUS_PASSWORD
+seed_objects: []

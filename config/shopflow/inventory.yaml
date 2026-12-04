@@ -1,0 +1,85 @@
+# Environment inventory for shopflow. No secrets: credentials are named by env var.
+target_id: shopflow
+hosts:
+  - base_url: http://127.0.0.1:8002
+    allowed_paths: ["/"]
+actors:
+  - label: anonymous
+  - label: olga
+    role: merchant_admin
+    tenant: acme-shop
+    credential_source: login_flow
+    identifiers:
+      username: olga
+      user_id: "1"
+    token_patterns:
+      - '^tok_olga_\d+_\d+$'
+    credential_env:
+      password: SF_OLGA_PASSWORD
+  - label: sam
+    role: staff
+    tenant: acme-shop
+    credential_source: login_flow
+    identifiers:
+      username: sam
+      user_id: "2"
+    token_patterns:
+      - '^tok_sam_\d+_\d+$'
+    credential_env:
+      password: SF_SAM_PASSWORD
+  - label: cathy
+    role: customer
+    tenant: acme-shop
+    credential_source: login_flow
+    identifiers:
+      username: cathy
+      user_id: "3"
+    token_patterns:
+      - '^tok_cathy_\d+_\d+$'
+    credential_env:
+      password: SF_CATHY_PASSWORD
+  - label: carl
+    role: customer
+    tenant: acme-shop
+    credential_source: login_flow
+    identifiers:
+      username: carl
+      user_id: "4"
+    token_patterns:
+      - '^tok_carl_\d+_\d+$'
+    credential_env:
+      password: SF_CARL_PASSWORD
+  - label: greta
+    role: merchant_admin
+    tenant: globex-shop
+    credential_source: login_flow
+    identifiers:
+      username: greta
+      user_id: "5"
+    token_patterns:
+      - '^tok_greta_\d+_\d+$'
+    credential_env:
+      password: SF_GRETA_PASSWORD
+  - label: steve
+    role: staff
+    tenant: globex-shop
+    credential_source: login_flow
+    identifiers:
+      username: steve
+      user_id: "6"
+    token_patterns:
+      - '^tok_steve_\d+_\d+$'
+    credential_env:
+      password: SF_STEVE_PASSWORD
+  - label: chris
+    role: customer
+    tenant: globex-shop
+    credential_source: login_flow
+    identifiers:
+      username: chris
+      user_id: "7"
+    token_patterns:
+      - '^tok_chris_\d+_\d+$'
+    credential_env:
+      password: SF_CHRIS_PASSWORD
+seed_objects: []

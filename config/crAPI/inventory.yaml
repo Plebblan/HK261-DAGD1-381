@@ -1,0 +1,25 @@
+# Environment inventory for crAPI. No secrets: credentials are named by env var.
+# crAPI issues JWTs whose 'sub' claim is the account email; resolve_actor decodes it in memory.
+target_id: crAPI
+hosts:
+  - base_url: https://127.0.0.1:8443
+    allowed_paths: ["/"]
+actors:
+  - label: anonymous
+  - label: owner_a
+    role: user
+    credential_source: login_flow
+    identifiers:
+      email: test@example.com
+      jwt_sub: test@example.com
+    credential_env:
+      password: CRAPI_OWNER_A_PASSWORD
+  - label: user_b
+    role: user
+    credential_source: login_flow
+    identifiers:
+      email: crapi-seed-user-b@example.com
+      jwt_sub: crapi-seed-user-b@example.com
+    credential_env:
+      password: CRAPI_USER_B_PASSWORD
+seed_objects: []
