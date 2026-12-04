@@ -209,9 +209,11 @@ def _safe_url_parts(url: str) -> tuple[str, list[dict[str, str]]]:
         for key, value in pairs
     ]
     query = urlencode(safe_pairs, doseq=True)
-    safe_url = urlunsplit((parsed.scheme, netloc, parsed.path, query, parsed.fragment))
+    safe_path = redact_log_text(parsed.path)
+    safe_fragment = redact_log_text(parsed.fragment)
+    safe_url = urlunsplit((parsed.scheme, netloc, safe_path, query, safe_fragment))
     query_fields = [{"name": key, "value": value} for key, value in safe_pairs]
-    return redact_log_text(safe_url), query_fields
+    return safe_url, query_fields
 
 
 def _har_entry(exchange: CaptureExchange, *, actor: str, field_access: list[str]) -> dict[str, Any]:
