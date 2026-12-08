@@ -75,7 +75,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 7 | `client` + `egress_guard` | only HTTP client of the system (admission, write-ahead, response commit) plus a process-level runtime guard that denies any other socket or subprocess | 2, 5, 6 | CORE | next |
 | 8 | `inventory` | actors, hosts, credential sources, token→actor map | 1 | CORE | next |
 | 9 | `ingest` | HAR → events `origin=import` (Burp and other formats deferred) | 2, 6, 8 | CORE | next |
-| 10 | `spec/analyzer` | operation classes, field classes, dependency graph, flows | 3, 9 | CORE | next |
+| 10 | `spec/analyzer` | operation classes, field classes, dependency graph, observed flows and on-demand prefix chains | 3, 9 | CORE | next |
 | 11 | `model` | RSO, evidence tiers, observed state graph, freeze/versioning | 2, 10 | CORE | later |
 | 12 | `planting` | objects with known owner via flows and HAR templates | 7, 10, 11 | CORE | later |
 | 13 | `inference` | GET-first, footprints (object GET + collection endpoint), normalized hashing + flat path diff, destructiveness tags | 7, 12 | CORE | later |
@@ -84,7 +84,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 16 | `pipeline` | stage registry, runner, run lifecycle | all | CORE | thin first |
 | 17 | `control` | file-based review queue and kill-switch control file (no web UI in Phase 1) | 2, 5 | CORE | later |
 | 18 | `restoration` | opaque per-app state-restoration trigger | 7 | OPTIONAL | not built; config key reserved (DR11) |
-| 19 | `capture` (crawler, field-access) | HAR capture assistant; scope-only gateway profile (DR23) | 5 | OPTIONAL | later |
+| 19 | `capture` (crawler, field-access) | optional HAR capture assistant; every browser request is fulfilled through `client` with the scope-only profile; runs only when `crawler.enabled` (DR23) | 7 | OPTIONAL | later |
 | 20 | ~~DB read adapter~~ | dropped (Q-8): readback only through the API; fallback is response-based evidence levels | none | none | dropped |
 | 21 | AI planner / ranker, ML ranking | Phase 2 | 11, 15 | DEFERRED | — |
 | L1 | `lab/runtrace` + mitmproxy recorder | HAR emitter for apps without a frontend | lab only | lab | exists, relocate |
@@ -110,6 +110,7 @@ Build order: 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 
 
 | Stage | Needs traffic | Gate |
 |---|---|---|
+| S0 crawl (optional, runs before S1, `crawler.enabled`) | yes, via `client` (scope-only profile) | kill switch, budgets, host scope |
 | S1 ingest, S2 analyze, S3 allowlist | no | deterministic, hash recorded |
 | S4 plant, S5 infer, S7 probe | yes, via `client` only | allowlist, budgets, egress guard, per-stage approval scope, isolation mode (reset optional) |
 | S6 freeze, S8 oracle, S9 report | no | oracle reads only the frozen model and `forwarded` events |
@@ -123,7 +124,7 @@ Build order: 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 
 3. **Build phase and probe phase are separate.** The model is frozen before probing; probes never write to it.
 4. **A violation needs effect evidence**, not only a status code.
 5. **Unknown is not deny.** Missing knowledge yields `needs_review`.
-6. **One outbound path.** Every request the system sends passes `normalize → decide → admission → write-ahead → send → response commit` in `client`. No other module imports an HTTP library, and a runtime egress guard denies any connection or subprocess that does not come from an admitted `client` request. The optional crawler is the one exception: its browser sends after a scope-only decision (DR23).
+6. **One outbound path.** Every request the system sends passes `normalize → decide → admission → write-ahead → send → response commit` in `client`. No other module imports an HTTP library, and a runtime egress guard denies any connection or subprocess that does not come from an admitted `client` request. The optional crawler is no exception: its browser requests are fulfilled through `client` with the scope-only profile (DR23).
 7. **Gateway verdicts are not target verdicts.** The oracle and coverage ignore events whose `gateway_verdict` is not `forwarded`.
 8. **Gateway is client-agnostic.** No client-specific headers are parsed; actor comes from the credential via the inventory, operation from the allowlist match, approval from run configuration.
 9. **Imported traffic is evidence, not forwarded traffic.** It feeds inference and HAR coverage and is excluded from oracle verdicts and the safety KPI.

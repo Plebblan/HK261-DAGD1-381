@@ -95,7 +95,7 @@ The only HTTP client in the codebase; fixed in-scope base URL; acts as a TLS **c
 4. send; the send function accepts only a request carrying an admission token;
 5. commit the response side, then return the response.
 
-Rules: at most one request in flight (serial execution, DR28); no automatic redirects; assert the prepared URL equals the canonical URL (some libraries re-encode); a boundary test fails if any module outside `src/client/` imports `requests`, `httpx` or `urllib`; actor, run, sequence and step identity are attached by the caller's run context, never taken from request headers; approval comes from run configuration.
+Rules: at most one request in flight (serial execution, DR28); a `profile` argument selects `strict` (default) or `scope_only` (crawler only, DR23); no automatic redirects; assert the prepared URL equals the canonical URL (some libraries re-encode); a boundary test fails if any module outside `src/client/` imports `requests`, `httpx` or `urllib`; actor, run, sequence and step identity are attached by the caller's run context, never taken from request headers; approval comes from run configuration.
 
 Tests: redirect to an out-of-scope host is blocked at the next hop; spoofed approval ignored; audit failure means no request sent; prepared URL equals canonical URL.
 
@@ -150,7 +150,7 @@ All stages read the `NormalizedSpec` and imported events only. They read no poli
 | a. Operation inventory | `operations.json` | operation, auth requirement, params, schema refs, class `auth` vs `business`, `observed_in_har` |
 | b. Field classifier | `fields.json` | per resource schema: `user_writable`, `server_controlled`, `ownership_bearing`, `sensitive_candidate`, each with its signals; also the mass-assignment candidate list |
 | c. Dependency graph | `deps.json` | edges `producer.op.field → consumer.op.param`, `source` (`openapi_link`, `name_type`, `har_observed`), `confidence` |
-| d. Flow enumerator | `flows.json` | root→terminal paths, deduplicated by operation sequence, `observed` or `candidate`, path-count cap |
+| d. Flows and prefix chains | `flows.json` | observed flows from HAR (deduplicated by operation sequence) and declared workflows; plus `prefix(op)`, computed on demand: the shortest dependency-satisfying chain that reaches an operation, preferring higher-tier edges, deterministic tie-breaks (DR30) |
 
 **Field-classification signals** (workflow §6.2 and C2.5): response-only fields; `readOnly`/`writeOnly`; undeclared fields seen in HAR; `additionalProperties` open; name patterns (`role`, `is_admin`, `owner_id`, `tenant_id`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`); per-actor presence differences; write-only asymmetry.
 
@@ -170,7 +170,7 @@ Order: confirmed, then har, then spec; ties broken by observation count and basi
 - **When:** only in the build phase (HAR analysis in S2, runtime feedback in S4 and S5). The graph is frozen at S6; probes never update it.
 - **Audit:** refuted edges stay in `deps.json` with a reason and are retested in the next run. The report lists pruned edges and the flows lost, because over-pruning causes false negatives.
 
-Tests: recursive schema stays finite; cycles handled; identical inputs give identical bytes; HAR edge beats a name-match edge; path cap enforced.
+Tests: recursive schema stays finite; cycles handled; identical inputs give identical bytes; HAR edge beats a name-match edge; prefix chains are deterministic; observed flows are deduplicated.
 
 Planning: stage a is mostly the loader plus a classifier; start with c (highest dependency on `ingest`), then b, then d.
 
@@ -190,12 +190,12 @@ Planning: stage a is mostly the loader plus a classifier; start with c (highest 
 
 | Module | Summary | Key rule |
 |---|---|---|
-| `planting` | HAR-template replay per actor; producer-consumer chains from analyzer flows; runtime-feedback expansion; report `unplanted` operations | do not guess; planting counts toward budgets |
+| `planting` | HAR-template replay per actor; producer-consumer chains from `prefix(op)`; runtime-feedback expansion; report `unplanted` operations | do not guess; planting counts toward budgets |
 | `inference` | GET-first classification; effect footprints (the object's own GET and its collection endpoint; the generic relation module is deferred, DR26); normalized hashing and a flat path-level JSON diff (DR25); destructiveness tags (`read, create, mutate, advance, terminal, session_affecting, unknown`) | unknown operations classified on sacrificial objects, reset not required (§10.1); never mask ownership, tenant or state fields |
 | `probes` | F1–F5 template mutation; every probe sequence starts with the owner's own request, which gives the allow baseline (§10.4) | every mutating probe on fresh objects; no free-form payloads |
 | `oracle` | differential, property-policy, state-invariant verdicts using effect evidence and the per-probe owner baseline | skip non-`forwarded` events; every verdict carries an evidence level (§10.2); 2xx without effect is the secondary class `ineffective_attempt` (§10.3) |
 | `control` | file-based review queue (`review_queue.json`; decisions stored as reusable per-endpoint or per-resource-type policy) and a kill-switch control file the gateway reads at runtime | no FastAPI or web UI in Phase 1; interactive approvals deferred |
-| `capture` (crawler) | optional HAR capture assistant for apps with a frontend | scope-only profile (§10.5); capture evidence only |
+| `capture` (crawler) | optional HAR capture assistant for apps with a frontend | every request fulfilled through `client`, scope-only profile, runs only when `crawler.enabled` (§10.5); capture evidence only |
 
 ---
 
@@ -255,13 +255,16 @@ There is no calibration stage. Evidence compares status and body against a basel
 
 ## 10.5 Crawler (optional capture assistant, DR23)
 
-- **Purpose:** produce HAR with `_actor` and `_fieldAccess` extensions from a live UI; used only where an app has a frontend.
-- **Policy:** the `scope_only` profile. Host and port must match `scope.in_scope_hosts`; every redirect hop is re-checked; request budget, rate limit, kill switch and audit apply. No operation allowlist, destructiveness gate or approval.
-- **Enforcement:** a Playwright route handler calls `decide(profile="scope_only")` for every browser request and aborts out-of-scope ones. The browser is also launched with a host restriction as defense in depth (for Chromium, host-resolver rules mapping every host except the lab to not-found; verify the flag). The browser sends after the check, so the request actually sent can differ from the one checked and the response is seen before it is committed. Record this weaker guarantee in the threat model.
-- **Events:** stored with `origin=crawler`. They are capture evidence like imports, used for inference and coverage, never as probe evidence.
-- **Safety KPI:** for crawler traffic, zero requests to out-of-scope hosts. The operation-level KPI applies to `client` traffic only.
+- **Purpose:** produce HAR with `_actor` and `_fieldAccess` extensions from a live UI. The field-access trace feeds the frontend-derived allowed-field-set oracle for excessive data exposure (F3-R). Used only where an app has a frontend.
+- **Switch:** `crawler.enabled` (default false). When false the crawl stage is skipped and recorded as `skipped_by_config`.
+- **Design: a producer, not a network client.** The crawler lives in `src/capture/` and depends on `client`. A Playwright route handler, registered for every request, normalizes the browser request, sends it with `client` under the `scope_only` profile, and fulfils the browser with the response. The browser never opens its own connection to the target, so every crawler request is guarded before it is made. The gateway engine stays pure (DR3); merging the crawler into it is not needed.
+- **Policy:** `scope_only`, the least strict profile (Q-13): host and port must match `scope.in_scope_hosts`, every redirect hop re-enters the handler (redirects are returned to the browser as 3xx), budgets, kill switch and audit apply. No operation allowlist, destructiveness gate or approval.
+- **Backstop:** the browser is launched with every host blocked (Chromium host-resolver rules mapping all hosts to not-found), since nothing should need a real connection. Verify in the spike (Q-29) that fulfilled navigation and XHR still work under that rule.
+- **Limits:** the browser's parallel requests are serialized through the client (DR28), so page loads are slower. WebSockets, server-sent events and streaming are unsupported and blocked or recorded as failures. Service workers are blocked. CORS preflights are answered through the same handler. Whether `Set-Cookie` from fulfilled responses is applied by the browser must be confirmed in the spike. If the approach proves unworkable, fall back to decide-and-continue (the browser sends after a check) and record the weaker guarantee in the threat model.
+- **Events:** written by `client` with `origin=crawler`. They are capture evidence like imports, used for inference and coverage, never as probe evidence.
+- **Safety KPI (Q-23):** 100% of crawler requests pass through `client`; zero requests to out-of-scope hosts. The operation-level KPI applies to strict-profile traffic only.
 - **Accepted risk:** UI actions can mutate state without a destructiveness gate. Mitigations: dedicated crawl identities, fresh objects, request cap, kill switch, crawl before classification and probes, isolation mode recorded.
-- **Not covered:** the egress guard does not cover the browser process.
+- **Egress guard:** crawler requests are admitted by `client`. The browser process is outside the in-process guard, which is why the host-block backstop exists.
 
 ---
 
@@ -273,6 +276,7 @@ There is no calibration stage. Evidence compares status and body against a basel
 
 | Stage | Reads | Writes | Traffic |
 |---|---|---|---|
+| crawl (optional) | config, inventory | events (`origin=crawler`), HAR export | yes |
 | ingest | HAR, inventory | events (import), actor map | no |
 | analyze | spec, events | operations, fields, deps, flows | no |
 | allowlist | spec, config | allowlist | no |
@@ -322,7 +326,12 @@ approval_scopes:                 # DR15, DR21: approval granted by run config, p
 isolation:                       # DR18
   egress_guard: required
   mode: fresh_objects            # restoration | fresh_objects | read_only
+flows:                           # DR30
+  max_prefix_depth: 8
+  spec_candidate_report: false   # optional capped report of spec-only flows
+  spec_candidate_cap: 500
 crawler:                         # DR23
+  enabled: false                 # Q-28: run the crawl stage only when true
   policy_profile: scope_only
   budgets: {max_requests_per_run: 2000, rate_per_second: 5}
 logging: {level: INFO, max_bytes_per_file: 10485760}
@@ -367,6 +376,7 @@ Workflow, operation, role/object-pair coverage; valid-sequence rate; provenance 
 | `test_pipeline_without_reset` | the pipeline completes on a target with reset disabled |
 | `test_tags_not_in_allowlist` | classification leaves the allowlist hash unchanged; tags are read from the overlay |
 | `test_crawler_scope_only` | the `scope_only` profile blocks a foreign host and a redirect to one, and does not apply the operation allowlist |
+| `test_crawler_via_client` | every crawler request appears as a `client` event with `origin=crawler`; `src/capture` imports no network library; a request routed around the handler fails (host-block backstop) |
 | `test_hash_before_redact` | raw-body hash equals the hash of unredacted bytes |
 | `test_deterministic_analyzer` | same inputs give byte-identical artifacts |
 | `test_freeze_immutable` | `model_vN` cannot change; probes never write to it |
