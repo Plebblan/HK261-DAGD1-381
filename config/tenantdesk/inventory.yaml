@@ -1,0 +1,61 @@
+# Inventory schema: hosts, actors, optional seed_objects.
+# Credentials are environment variable names only; values are resolved at runtime.
+hosts:
+  - "127.0.0.1:8001"
+actors:
+  - label: actor-alice
+    role: admin
+    tenant: acme
+    credential_source: LAB_TENANTDESK_ALICE_PASSWORD
+    identifiers:
+      username: alice
+      user_id: 1
+      sub: actor-alice
+  - label: actor-adam
+    role: agent
+    tenant: acme
+    credential_source: LAB_TENANTDESK_ADAM_PASSWORD
+    identifiers:
+      username: adam
+      user_id: 2
+      sub: actor-adam
+  - label: actor-amy
+    role: member
+    tenant: acme
+    credential_source: LAB_TENANTDESK_AMY_PASSWORD
+    identifiers:
+      username: amy
+      user_id: 3
+      sub: actor-amy
+  - label: actor-ann
+    role: member
+    tenant: acme
+    credential_source: LAB_TENANTDESK_ANN_PASSWORD
+    identifiers:
+      username: ann
+      user_id: 4
+      sub: actor-ann
+  - label: actor-gina
+    role: admin
+    tenant: globex
+    credential_source: LAB_TENANTDESK_GINA_PASSWORD
+    identifiers:
+      username: gina
+      user_id: 5
+      sub: actor-gina
+  - label: actor-greg
+    role: agent
+    tenant: globex
+    credential_source: LAB_TENANTDESK_GREG_PASSWORD
+    identifiers:
+      username: greg
+      user_id: 6
+      sub: actor-greg
+  - label: actor-gus
+    role: member
+    tenant: globex
+    credential_source: LAB_TENANTDESK_GUS_PASSWORD
+    identifiers:
+      username: gus
+      user_id: 7
+      sub: actor-gus

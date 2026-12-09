@@ -1,0 +1,25 @@
+# Inventory schema: hosts, actors, optional seed_objects.
+# Credentials are environment variable names only; values are resolved at runtime.
+hosts:
+  - "127.0.0.1:8000"
+actors:
+  - label: actor-customer-a
+    role: customer
+    credential_source: LAB_CUSTOMER_A_PASSWORD
+    identifiers:
+      sub: actor-customer-a
+  - label: actor-admin-a
+    role: admin
+    credential_source: LAB_ADMIN_PASSWORD
+    identifiers:
+      sub: actor-admin-a
+  - label: actor-support-a
+    role: support
+    credential_source: LAB_SUPPORT_A_PASSWORD
+    identifiers:
+      sub: actor-support-a
+  - label: actor-supplier-a
+    role: supplier
+    credential_source: LAB_SUPPLIER_A_PASSWORD
+    identifiers:
+      sub: actor-supplier-a
