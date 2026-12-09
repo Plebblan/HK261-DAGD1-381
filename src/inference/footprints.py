@@ -1,27 +1,27 @@
-"""Effect footprint computation, normalized hashing, and block hashing."""
+"""Effect footprint computation and normalized whole-response hashing."""
 
 from __future__ import annotations
 
-import hashlib
-import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
 @dataclass(frozen=True)
 class EffectFootprint:
-    """Before/after effect evidence summary for an operation execution."""
+    """Before/after effect evidence summary for an operation execution.
+
+    Uses a normalized whole-response hash plus a flat path-level JSON diff.
+    Ownership, tenant, and state fields are never masked.
+    """
 
     operation_id: str
     before_hash: str | None = None
     after_hash: str | None = None
-    normalized_hash: str | None = None
-    block_hashes: dict[str, str] = field(default_factory=dict)
-    changed_fields: tuple[str, ...] = ()
+    changed_paths: tuple[str, ...] = ()
 
 
 def normalized_hash(payload: Any, *, version: str = "v1") -> str:
-    """Compute a deterministic hash after normalizing volatile fields (preserving ownership/tenant/state)."""
+    """Compute a normalized whole-response hash without masking ownership, tenant, or state fields."""
     raise NotImplementedError("normalized_hash is not implemented yet.")
 
 

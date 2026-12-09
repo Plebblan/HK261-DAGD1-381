@@ -38,3 +38,41 @@ def validate_config(config: dict[str, Any]) -> None:
     pass_hosts = scope.get("pass_hosts", [])
     if not isinstance(pass_hosts, list) or not all(isinstance(host, str) and host for host in pass_hosts):
         raise ValueError("scope.pass_hosts must be a list of exact host[:port] values")
+
+    approved_patterns = config.get("approved_patterns") or []
+    if not isinstance(approved_patterns, list):
+        raise ValueError("approved_patterns must be a list")
+    for idx, pattern in enumerate(approved_patterns):
+        if not isinstance(pattern, dict):
+            raise ValueError(f"approved_patterns[{idx}] must be a mapping")
+        method = str(pattern.get("method", "")).strip()
+        path = str(pattern.get("path", "")).strip()
+        if not method or method == "*":
+            raise ValueError(f"approved_patterns[{idx}].method must not be empty or '*'")
+        if not path or path == "*":
+            raise ValueError(f"approved_patterns[{idx}].path must not be empty or '*'")
+
+    approval_scopes = config.get("approval_scopes")
+    if approval_scopes is not None:
+        if not isinstance(approval_scopes, dict):
+            raise ValueError("approval_scopes must be a mapping")
+        destructiveness_cfg = config.get("destructiveness") or {}
+        enabled_tags = set(destructiveness_cfg.get("enabled_tags", []))
+        probe_scope = approval_scopes.get("probe")
+        if probe_scope is not None:
+            if not isinstance(probe_scope, list):
+                raise ValueError("approval_scopes.probe must be a list")
+            extra_tags = set(probe_scope) - enabled_tags
+            if extra_tags:
+                raise ValueError(
+                    f"approval_scopes.probe contains tags outside destructiveness.enabled_tags: {sorted(extra_tags)}"
+                )
+
+    crawler = config.get("crawler")
+    if crawler is not None:
+        if not isinstance(crawler, dict):
+            raise ValueError("crawler must be a mapping")
+        if not isinstance(crawler.get("enabled"), bool):
+            raise ValueError("crawler.enabled must be a boolean")
+        if crawler.get("policy_profile") != "scope_only":
+            raise ValueError("crawler.policy_profile must be 'scope_only'")

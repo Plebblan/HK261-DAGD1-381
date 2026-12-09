@@ -64,6 +64,11 @@ def _headers(value: Any) -> list[dict[str, str]]:
     return result
 
 
+def _reject_lab_headers(headers: list[dict[str, str]], *, index: int, section: str) -> None:
+    if any(header["name"].lower().startswith("x-lab-") for header in headers):
+        raise HarImportError(f"HAR entry {index} contains a reserved x-lab- {section} header")
+
+
 def _cookies(value: Any) -> list[dict[str, Any]]:
     if value is None:
         return []
@@ -175,6 +180,7 @@ def _entry_event(
     run_id: str,
     fallback_actor: str,
     max_body_bytes: int,
+    operations: list[Mapping[str, Any]] | None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     request = entry.get("request")
     if not isinstance(request, dict):
@@ -188,6 +194,7 @@ def _entry_event(
     if not isinstance(method, str) or not method.strip():
         raise HarImportError(f"HAR entry {index} has no request method")
     request_headers = _headers(request.get("headers"))
+    _reject_lab_headers(request_headers, index=index, section="request")
     request_cookies = _cookies(request.get("cookies"))
     request_content = request.get("postData")
     if request_content is not None and not isinstance(request_content, dict):
@@ -225,16 +232,20 @@ def _entry_event(
         "headers": redacted_request_headers,
         "body_sha256": sha256_hex(request_bytes),
     })
+    operation_id = undocumented = None
+    if operations is not None:
+        operation_id = _match_operation(method, path, operations)
+        undocumented = operation_id is None
     event = {
         "event_id": entry_id,
         "run_id": run_id,
-        "workflow_id": _optional_text(entry.get("_workflowId")),
-        "sequence_id": _optional_text(entry.get("_sequenceId")),
-        "step_idx": _optional_int(entry.get("_stepIndex")),
+        "workflow_id": None,
+        "sequence_id": None,
+        "step_idx": None,
         "ts": _optional_text(entry.get("startedDateTime")),
         "origin": "import",
         "actor": actor,
-        "operation_id": _optional_text(entry.get("_operationId")),
+        "operation_id": operation_id,
         "method": method.upper(),
         "host": host,
         "path": path,
@@ -253,9 +264,9 @@ def _entry_event(
         "normalization_version": None,
         "before_state_hash": None,
         "after_state_hash": None,
-        "case_id": _optional_text(entry.get("_caseId")),
+        "case_id": None,
         "tag": None,
-        "undocumented": False,
+        "undocumented": bool(undocumented),
         "source_file": source_file,
         "metadata": metadata,
     }
@@ -263,6 +274,7 @@ def _entry_event(
         return event, None
 
     response_headers = _headers(response.get("headers"))
+    _reject_lab_headers(response_headers, index=index, section="response")
     response_cookies = _cookies(response.get("cookies"))
     response_content = response.get("content")
     response_bytes, response_body = _content_bytes(response_content, max_body_bytes=max_body_bytes)
@@ -292,6 +304,36 @@ def _entry_event(
 
 def _optional_text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+def _match_operation(method: str, path: str, operations: list[Mapping[str, Any]]) -> str | None:
+    path_segments = path.strip("/").split("/") if path.strip("/") else []
+    matches: list[tuple[int, str]] = []
+    for operation in operations:
+        if not isinstance(operation, Mapping):
+            continue
+        op_method = operation.get("method")
+        template = operation.get("route_template")
+        op_id = operation.get("operation_id")
+        if not all(isinstance(value, str) for value in (op_method, template, op_id)):
+            continue
+        if op_method.upper() != method.upper():
+            continue
+        template_segments = template.strip("/").split("/") if template.strip("/") else []
+        if len(template_segments) != len(path_segments):
+            continue
+        literal_count = 0
+        for expected, actual in zip(template_segments, path_segments):
+            if expected.startswith("{") and expected.endswith("}"):
+                if not actual:
+                    break
+            elif expected == actual:
+                literal_count += 1
+            else:
+                break
+        else:
+            matches.append((literal_count, op_id))
+    return max(matches, key=lambda item: item[0])[1] if matches else None
 
 
 def _optional_int(value: Any) -> int | None:
@@ -330,6 +372,7 @@ def import_har(
     *,
     run_id: str,
     actor: str | None = None,
+    operations: list[Mapping[str, Any]] | None = None,
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
     max_entries: int = DEFAULT_MAX_ENTRIES,
     max_body_bytes: int = DEFAULT_MAX_BODY_BYTES,
@@ -387,6 +430,7 @@ def import_har(
                 run_id=run_id,
                 fallback_actor=fallback_actor,
                 max_body_bytes=max_body_bytes,
+                operations=operations,
             )
             events.append(event)
             if response is not None:

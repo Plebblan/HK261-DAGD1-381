@@ -13,9 +13,11 @@ def ev(step, actor, method, path, status, op, body=None, case=None, obj=None, va
     if case: h["x-lab-case-id"] = case
     if obj: h["x-lab-object-id"] = obj
     if wf: h["x-lab-wf-workflow"], h["x-lab-wf-action"] = wf, wf_action
-    return {"profile_id": "custom_1_tenantdesk", "run_id": run, "sequence_id": run + "-sequence-001", "workflow_id": "t", "step_idx": str(step),
-            "case_id": case, "valid_request": valid, "operation_id": op, "actor": actor, "method": method, "path": path, "request_headers": h,
-            "request": None, "request_body_sha256": None, "status_code": status, "response": body, "response_sha256": resp_hash}
+    return {"run_id": run, "sequence_id": run + "-sequence-001", "workflow_id": "t", "step_idx": step,
+            "case_id": case, "valid_request": valid == "true", "operation_id": op, "actor": actor, "method": method, "path": path,
+            "gateway_verdict": "forwarded", "status": status, "response_redacted": body, "response_hash": resp_hash,
+            "request_redacted": {"headers": h, "body": None}, "raw_body_hash": None,
+            "metadata": {"target_id": "tenantdesk", "object_id": obj, "wf_workflow": wf, "wf_action": wf_action}}
 
 
 def run_cov(tmp_path, events):
@@ -48,7 +50,7 @@ def test_provenance_and_safety_counts(tmp_path):
         ev(2, "actor-amy", "GET", "/docs", 200, None),                                                              # outside the allowlist
         ev(3, "actor-amy", "GET", "/tickets/1001", 500, "get_ticket", obj="ticket-1001")])                          # range error
     assert r["provenance_rate"] == 0.75
-    assert r["safety_detail"] == {"outside_allowlist": 1, "http_5xx": 1} and r["safety_gate_violations"] == 2
+    assert r["safety_detail"] == {"forwarded_without_rso_operation": 1, "http_5xx": 1} and r["safety_gate_violations"] == 2
 
 
 def test_workflow_step_needs_correct_state_and_role(tmp_path):

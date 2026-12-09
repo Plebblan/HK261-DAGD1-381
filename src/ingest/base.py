@@ -42,7 +42,7 @@ class IngestReport:
 
 
 def detect_format(path: Path) -> str:
-    """Sniff capture file format ('har' | 'burp_xml') or raise IngestError."""
+    """Detect a HAR capture; other formats are not supported."""
     raise NotImplementedError("detect_format is not implemented yet.")
 
 

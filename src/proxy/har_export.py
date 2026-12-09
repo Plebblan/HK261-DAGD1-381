@@ -18,15 +18,25 @@ def _pairs(value: Any) -> list[dict[str, str]]:
     return []
 
 
+def _is_lab_header(name: str) -> bool:
+    lowered = name.strip().lower()
+    return lowered.startswith("x-lab-") or lowered.startswith("x-runtrace-")
+
+
 def _headers(value: Any) -> list[dict[str, str]]:
     if isinstance(value, list):
         return [
             {"name": str(item.get("name", "")), "value": str(item.get("value", ""))}
-            for item in value if isinstance(item, dict)
+            for item in value
+            if isinstance(item, dict) and not _is_lab_header(str(item.get("name", "")))
         ]
     if not isinstance(value, dict):
         return []
-    return [{"name": str(k), "value": str(v)} for k, v in value.items()]
+    return [
+        {"name": str(k), "value": str(v)}
+        for k, v in value.items()
+        if not _is_lab_header(str(k))
+    ]
 
 
 def _text(value: Any) -> str:
@@ -98,11 +108,6 @@ def export_har(store: Any, *, run_id: str, path: str | Path) -> Path:
             "_eventId": event.get("event_id"),
             "_runId": event.get("run_id"),
             "_actor": event.get("actor"),
-            "_workflowId": event.get("workflow_id"),
-            "_sequenceId": event.get("sequence_id"),
-            "_stepIndex": event.get("step_idx"),
-            "_operationId": event.get("operation_id"),
-            "_caseId": event.get("case_id"),
             "_fieldAccess": metadata.get("field_access"),
             "_gatewayVerdict": event.get("gateway_verdict"),
             "_gatewayReason": event.get("gateway_reason"),

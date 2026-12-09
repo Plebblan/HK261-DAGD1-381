@@ -2,9 +2,74 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from collections import deque
+from typing import Any, Callable, Mapping
+
+from src.common.types import VerdictRecord
 
 DEFAULT_BUDGETS = {
     "max_requests_per_run": 5000,
     "rate_per_second": 10,
-    "max_concurrency": 2,
 }
+
+
+class RuntimeBudget:
+    """Thread-safe request cap and rate limiter counting only forwarded requests."""
+
+    def __init__(
+        self,
+        *,
+        max_requests_per_run: int = 0,
+        rate_per_second: float = 0.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._max_requests = max(0, int(max_requests_per_run or 0))
+        self._rate_per_second = max(0.0, float(rate_per_second or 0.0))
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._forwarded_count = 0
+        self._rate_events: deque[float] = deque()
+
+    @classmethod
+    def from_config(
+        cls,
+        budgets: Mapping[str, Any] | None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> "RuntimeBudget":
+        cfg = budgets or {}
+        return cls(
+            max_requests_per_run=int(cfg.get("max_requests_per_run", 0) or 0),
+            rate_per_second=float(cfg.get("rate_per_second", 0) or 0.0),
+            clock=clock,
+        )
+
+    @property
+    def forwarded_count(self) -> int:
+        with self._lock:
+            return self._forwarded_count
+
+    def check(self) -> VerdictRecord | None:
+        """Return a blocking VerdictRecord if budget is exhausted, else None."""
+        now = self._clock()
+        with self._lock:
+            if self._max_requests and self._forwarded_count >= self._max_requests:
+                return VerdictRecord("blocked", "budget_max_requests_per_run")
+            if self._rate_per_second > 0:
+                while self._rate_events and now - self._rate_events[0] >= 1.0:
+                    self._rate_events.popleft()
+                if len(self._rate_events) >= self._rate_per_second:
+                    return VerdictRecord("blocked", "budget_rate_per_second")
+        return None
+
+    def record_forwarded(self) -> None:
+        """Count a request that was actually forwarded."""
+        now = self._clock()
+        with self._lock:
+            self._forwarded_count += 1
+            if self._rate_per_second > 0:
+                while self._rate_events and now - self._rate_events[0] >= 1.0:
+                    self._rate_events.popleft()
+                self._rate_events.append(now)

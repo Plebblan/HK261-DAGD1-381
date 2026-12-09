@@ -1,9 +1,9 @@
-"""Oracle verdict logic using frozen model, calibration signatures, and forwarded events."""
+"""Oracle verdict logic using the frozen model and forwarded events."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Literal, Sequence
 
 
 @dataclass(frozen=True)
@@ -16,13 +16,14 @@ class OracleVerdict:
     reason_code: str
     event_ids: tuple[str, ...] = ()
     summary: str = ""
+    evidence_level: Literal["E0", "E1", "E2", "E3"] = "E0"
+    finding_class: Literal["primary", "secondary"] = "primary"
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def evaluate_probes(
     *,
     model: Any,
-    signatures: dict[str, Any],
     events: Sequence[Any],
 ) -> list[OracleVerdict]:
     """Evaluate forwarded probe events against frozen model; ignores non-forwarded and imported events."""

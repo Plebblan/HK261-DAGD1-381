@@ -12,10 +12,12 @@ from typing import Any
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+TOOLS_ROOT = REPO_ROOT / "lab-apps" / "tools"
+for _path in (REPO_ROOT, TOOLS_ROOT):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
-from src.proxy.client import SafetyGateway, GatewayResult
+from recorder.client import SafetyGateway, GatewayResult
 
 
 def _public_result(value: Any) -> Any:
@@ -265,7 +267,7 @@ def _resolve_run_id(run_id: str | None, run_dir: str | Path | None, *, dry_run: 
         if not dry_run:
             raise RuntimeError(
                 "A shared proxy run ID is required. Pass --run-id with the exact ID used "
-                "to start src.proxy.run, or pass --run-dir pointing to that proxy run's "
+                "to start lab-apps/tools/recorder/run.py, or pass --run-dir pointing to that proxy run's "
                 "directory containing run.json. Do not generate a new UUID in the runner."
             )
         resolved = str(uuid.uuid4())

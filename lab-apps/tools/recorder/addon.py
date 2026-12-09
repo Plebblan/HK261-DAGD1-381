@@ -20,7 +20,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import yaml
 
+from src.common.config import load_config
 from src.common.types import GatewayRequest, VerdictRecord
+from src.gateway.budgets import RuntimeBudget
 from src.gateway.engine import decide
 from src.gateway.kill_switch import KillSwitch
 from src.store.store import Store
@@ -85,11 +87,16 @@ class GatewayAddon:
     ):
         self.allowlist = allowlist
         self.config = dict(config or {})
+        self.config.setdefault("approval_stage", "lab_capture")
         if os.getenv("RUNTRACE_KILL_SWITCH", "").lower() == "true":
             self.config["kill_switch"] = True
         if os.getenv("RUNTRACE_DRY_RUN", "").lower() == "true":
             self.config["dry_run"] = True
-        self.kill_switch = kill_switch or KillSwitch(enabled=bool(self.config.get("kill_switch", False)))
+        kill_switch_file = self.config.get("kill_switch_file") or os.getenv("RUNTRACE_KILL_SWITCH_FILE")
+        self.kill_switch = kill_switch or KillSwitch(
+            enabled=bool(self.config.get("kill_switch", False)),
+            file_path=kill_switch_file,
+        )
         if bool(self.config.get("kill_switch", False)):
             self.kill_switch.enable()
         self.config_hash = config_hash
@@ -105,8 +112,7 @@ class GatewayAddon:
         self._lock = threading.RLock()
         self._request_count = 0
         self._actors_seen: set[str] = set()
-        self._active_requests = 0
-        self._rate_events: deque[float] = deque()
+        self._budget = RuntimeBudget.from_config((self.allowlist or {}).get("budgets"))
         self._started_at = _now()
         if allowlist is not None:
             self.run_dir.mkdir(parents=True, exist_ok=True)
@@ -178,10 +184,7 @@ class GatewayAddon:
         config_hash = None
         if config_path is not None:
             config_file = Path(config_path)
-            loaded = yaml.safe_load(config_file.read_text(encoding="utf-8"))
-            if not isinstance(loaded, dict):
-                raise ValueError("gateway config must be a YAML mapping")
-            config = loaded
+            config = load_config(config_file)
             config_hash = _hash(config_file.read_bytes())
         if not generated.get("allowlist_hash") or not generated.get("target_id"):
             raise ValueError("allowlist is not a generated target-scoped artifact")
@@ -226,31 +229,7 @@ class GatewayAddon:
             return None
 
     def _budget_verdict(self) -> VerdictRecord | None:
-        budgets = (self.allowlist or {}).get("budgets", {})
-        now = time.monotonic()
-        with self._lock:
-            self._request_count += 1
-            max_requests = int(budgets.get("max_requests_per_run", 0) or 0)
-            if max_requests and self._request_count > max_requests:
-                return VerdictRecord("blocked", "budget_max_requests_per_run")
-            rate = float(budgets.get("rate_per_second", 0) or 0)
-            if rate > 0:
-                while self._rate_events and now - self._rate_events[0] >= 1.0:
-                    self._rate_events.popleft()
-                if len(self._rate_events) >= rate:
-                    return VerdictRecord("blocked", "budget_rate_per_second")
-                self._rate_events.append(now)
-            concurrency = int(budgets.get("max_concurrency", 0) or 0)
-            if concurrency and self._active_requests >= concurrency:
-                return VerdictRecord("blocked", "budget_max_concurrency")
-            self._active_requests += 1
-        return None
-
-    def _release_request(self, flow: Any) -> None:
-        if flow.metadata.get("gateway_active"):
-            with self._lock:
-                self._active_requests = max(0, self._active_requests - 1)
-            flow.metadata["gateway_active"] = False
+        return self._budget.check()
 
     def _persist_response(self, event_id: str, response: Any, *, elapsed_ms: float | None) -> None:
         raw = response.raw_content or b""
@@ -276,10 +255,10 @@ class GatewayAddon:
             flow.response = http.Response.make(503, b"gateway_not_configured")
             return
         request = flow.request
-        raw_path = request.path
-        parsed = urlsplit(raw_path)
-        path = parsed.path or "/"
-        raw_query = parsed.query or None
+        raw_path = request.path or "/"
+        path, sep, raw_query = raw_path.partition("?")
+        path = path or "/"
+        raw_query = raw_query if sep and raw_query else None
         query = _redact_query(raw_query)
         host = f"{request.host}:{request.port}"
         headers = request.headers
@@ -320,8 +299,9 @@ class GatewayAddon:
             origin="runtrace",
             run_id=self.run_id,
         )
+        with self._lock:
+            self._request_count += 1
         budget_verdict = self._budget_verdict()
-        flow.metadata["gateway_active"] = budget_verdict is None
         verdict = budget_verdict or decide(
             normalized,
             allowlist=self.allowlist,
@@ -376,11 +356,9 @@ class GatewayAddon:
                     "usecase_step": _header(headers, "x-lab-usecase-step"),
                     "content_type": content_type,
                     "content_length": len(raw_body),
-                    "approval_requested": _header(headers, "x-range-approval") == "true",
                 },
             )
         except Exception:
-            self._release_request(flow)
             logger.exception("gateway audit write failed; blocking request")
             flow.response = http.Response.make(503, b"gateway_audit_unavailable")
             return
@@ -395,10 +373,9 @@ class GatewayAddon:
             verdict.action, verdict.reason, host, path, self.run_id, event_id,
         )
         if verdict.action == "forwarded":
+            self._budget.record_forwarded()
             request.headers["X-Request-Id"] = request_id
             return
-
-        self._release_request(flow)
         status = 200 if verdict.action == "dry_run" else 403
         payload = {
             "gateway_verdict": verdict.action,
@@ -422,7 +399,6 @@ class GatewayAddon:
     def response(self, flow: Any) -> None:
         event_id = flow.metadata.get("gateway_event_id")
         if not event_id or flow.response is None or self.store is None:
-            self._release_request(flow)
             return
         response = flow.response
         request_id = flow.metadata.get("gateway_request_id")
@@ -442,14 +418,11 @@ class GatewayAddon:
             logger.exception("gateway response audit write failed for event %s", event_id)
             from mitmproxy import http
             flow.response = http.Response.make(503, b"gateway_audit_unavailable")
-        finally:
-            self._release_request(flow)
 
     def error(self, flow: Any) -> None:
         """Persist upstream connection failures against the committed request event."""
         event_id = flow.metadata.get("gateway_event_id")
         if not event_id or self.store is None:
-            self._release_request(flow)
             return
         error = getattr(flow, "error", None)
         message = getattr(error, "msg", None) or str(error or "upstream_error")
@@ -462,8 +435,6 @@ class GatewayAddon:
             }])
         except Exception:
             logger.exception("failed to persist upstream error for event %s", event_id)
-        finally:
-            self._release_request(flow)
 
     def export_trace(self) -> Path:
         if self.store is None or self.run_dir is None:
@@ -491,7 +462,7 @@ class GatewayAddon:
             self._write_run_metadata(status="completed", trace_hash=trace_hash, har_hash=har_hash)
             self.store.finish_run(run_id=self.run_id, status="completed", stats={
                 "requests_seen": self._request_count,
-                "active_at_shutdown": self._active_requests,
+                "requests_forwarded": self._budget.forwarded_count,
                 "incomplete_forwarded_events": self.store.count_incomplete_events(run_id=self.run_id),
             })
         except Exception:

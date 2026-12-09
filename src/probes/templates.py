@@ -25,8 +25,11 @@ class ProbeCase:
 def generate_probes(
     *,
     model: Any,
-    signatures: dict[str, Any],
     families: tuple[str, ...] = ("F1", "F2", "F3", "F4", "F5"),
 ) -> list[ProbeCase]:
-    """Generate deterministic F1-F5 probes from frozen model and calibration signatures."""
+    """Generate deterministic F1-F5 probes from the frozen model.
+
+    Every probe sequence starts with the owner's own request, which is the
+    allow baseline.
+    """
     raise NotImplementedError("generate_probes is not implemented yet.")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Literal, Sequence
 
 from src.spec.loader import NormalizedSpec
 
@@ -16,9 +16,10 @@ class DependencyEdge:
     producer_field: str
     consumer_op: str
     consumer_param: str
-    source: str
-    confidence: float = 0.0
-    status: str = "inferred"
+    tier: Literal["spec", "har", "confirmed", "refuted"]
+    basis: str = ""
+    observation_count: int = 0
+    reason: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

@@ -141,8 +141,6 @@ class SafetyGateway:
         })
         if step_idx is not None:
             outgoing["X-Lab-Step-Index"] = str(step_idx)
-        if approval:
-            outgoing["X-Range-Approval"] = "true"
         if token:
             outgoing["Authorization"] = "Bearer " + token
         data = content if content is not None else (
@@ -317,7 +315,7 @@ class SafetyGateway:
             current_headers = {
                 key: value for key, value in current_headers.items()
                 if key.lower() not in {
-                    "x-range-approval", "x-lab-operation-id", "x-lab-object-id",
+                    "x-lab-operation-id", "x-lab-object-id",
                 }
             }
             redirects += 1
