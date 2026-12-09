@@ -31,3 +31,4 @@ config/*/certs/*.key
 
 # Offline benchmark labels and normalized ground truth
 evaluation/private/
+.agent/
