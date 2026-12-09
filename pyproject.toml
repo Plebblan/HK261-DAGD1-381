@@ -36,3 +36,4 @@ include = ["src", "src.*"]
 testpaths = ["tests"]
 pythonpath = [".", "lab-apps/tools"]
 addopts = "-ra"
+markers = ["browser: browser-backed crawler behavior tests"]

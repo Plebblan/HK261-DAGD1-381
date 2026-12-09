@@ -1,0 +1,61 @@
+# Inventory schema: hosts, actors, optional seed_objects.
+# Credentials are environment variable names only; values are resolved at runtime.
+hosts:
+  - "127.0.0.1:8002"
+actors:
+  - label: actor-olga
+    role: merchant_admin
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_OLGA_PASSWORD
+    identifiers:
+      username: olga
+      user_id: 1
+      sub: actor-olga
+  - label: actor-sam
+    role: staff
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_SAM_PASSWORD
+    identifiers:
+      username: sam
+      user_id: 2
+      sub: actor-sam
+  - label: actor-cathy
+    role: customer
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_CATHY_PASSWORD
+    identifiers:
+      username: cathy
+      user_id: 3
+      sub: actor-cathy
+  - label: actor-carl
+    role: customer
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_CARL_PASSWORD
+    identifiers:
+      username: carl
+      user_id: 4
+      sub: actor-carl
+  - label: actor-greta
+    role: merchant_admin
+    tenant: tenant-globex-shop
+    credential_source: LAB_SHOPFLOW_GRETA_PASSWORD
+    identifiers:
+      username: greta
+      user_id: 5
+      sub: actor-greta
+  - label: actor-steve
+    role: staff
+    tenant: tenant-globex-shop
+    credential_source: LAB_SHOPFLOW_STEVE_PASSWORD
+    identifiers:
+      username: steve
+      user_id: 6
+      sub: actor-steve
+  - label: actor-chris
+    role: customer
+    tenant: tenant-globex-shop
+    credential_source: LAB_SHOPFLOW_CHRIS_PASSWORD
+    identifiers:
+      username: chris
+      user_id: 7
+      sub: actor-chris
