@@ -10,7 +10,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from src.proxy.client import SafetyGateway
+from recorder.client import SafetyGateway
 
 import pytest
 import yaml
@@ -65,27 +65,30 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
         "allowlist_hash": "e2e-hash",
         "scope": {"in_scope_hosts": [host], "pass_hosts": []},
         "undocumented_policy": "block",
-        "approved_patterns": [{"method": "*", "path": "*"}],
+        "approved_patterns": [{"method": "GET", "path": "/health"}],
         "entries": [
             {"id": "health", "method": "GET", "path": "/health",
              "allow": True, "destructiveness": "read", "tags": ["read"]},
             {"id": "redirect", "method": "GET", "path": "/redirect",
              "allow": True, "destructiveness": "read", "tags": ["read"]},
         ],
-        "budgets": {"max_requests_per_run": 10, "rate_per_second": 10, "max_concurrency": 2},
+        "budgets": {"max_requests_per_run": 10, "rate_per_second": 10},
     }
     allowlist_path = run_dir / "allowlist.generated.json"
     allowlist_path.write_text(json.dumps(allowlist), encoding="utf-8")
     config_path = run_dir / "gateway.yaml"
     config_path.write_text(yaml.safe_dump({
+        "target_id": "e2e",
         "target": {"base_url": f"http://127.0.0.1:{target_port}"},
+        "scope": {"in_scope_hosts": [host], "pass_hosts": []},
+        "undocumented_policy": "block",
         "dry_run": False,
     }), encoding="utf-8")
 
     command = [
         "mitmdump", "--mode", f"reverse:http://127.0.0.1:{target_port}",
         "--listen-host", "127.0.0.1", "--listen-port", str(proxy_port),
-        "-s", str(Path(__file__).resolve().parents[2] / "src" / "proxy" / "addon.py"),
+        "-s", str(Path(__file__).resolve().parents[2] / "lab-apps" / "tools" / "recorder" / "addon.py"),
         "--set", f"gateway_allowlist={allowlist_path}",
         "--set", f"gateway_config={config_path}",
         "--set", f"gateway_run_dir={run_dir}",

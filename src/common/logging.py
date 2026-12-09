@@ -18,6 +18,10 @@ _event_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("log_even
 _operation_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "log_operation_id", default=None
 )
+_component: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "log_component", default=None
+)
+_actor: contextvars.ContextVar[str | None] = contextvars.ContextVar("log_actor", default=None)
 _handlers: dict[tuple[str, str], RotatingFileHandler] = {}
 _lock = threading.RLock()
 _COMPONENT_NAME = re.compile(r"[A-Za-z0-9_-]+\Z")
@@ -34,6 +38,10 @@ class _RedactionContextFilter(logging.Filter):
         record.operation_id = (
             getattr(record, "operation_id", None) or _operation_id.get() or "-"
         )
+        record.component = redact_log_text(
+            getattr(record, "component", None) or _component.get() or record.name.rsplit(".", 1)[-1]
+        )
+        record.actor = redact_log_text(getattr(record, "actor", None) or _actor.get() or "-")
 
         record.msg = redact_log_text(record.getMessage())
         record.args = ()
@@ -51,13 +59,17 @@ def log_context(
     run_id: str | None = None,
     event_id: str | None = None,
     operation_id: str | None = None,
+    component: str | None = None,
+    actor: str | None = None,
 ) -> Iterator[None]:
-    """Attach identifiers to log records emitted within the context."""
+    """Attach identifiers and capture context to log records within the context."""
     tokens = []
     for variable, value in (
         (_run_id, run_id),
         (_event_id, event_id),
         (_operation_id, operation_id),
+        (_component, component),
+        (_actor, actor),
     ):
         if value is not None:
             tokens.append((variable, variable.set(value)))
@@ -152,7 +164,8 @@ def configure_component_logging(
             )
             handler.setFormatter(
                 logging.Formatter(
-                    "%(asctime)s %(levelname)s run_id=%(run_id)s "
+                    "%(asctime)s %(levelname)s component=%(component)s actor=%(actor)s "
+                    "run_id=%(run_id)s "
                     "event_id=%(event_id)s operation_id=%(operation_id)s %(message)s"
                 )
             )

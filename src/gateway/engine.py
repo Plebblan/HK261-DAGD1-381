@@ -7,13 +7,51 @@ from typing import Any, Mapping
 from src.common.types import GatewayRequest, VerdictRecord
 
 
+_HEX_RE = re.compile(r"%([0-9a-fA-F]{2})")
+
+
+def _decode_percent_segment(segment: str) -> str:
+    return _HEX_RE.sub(lambda m: chr(int(m.group(1), 16)), segment)
+
+
 def canonical_path(path: str) -> str:
-    """Normalize URL path shape while rejecting traversal."""
-    value = "/" + str(path).split("?", 1)[0].strip("/")
-    if chr(92) in value:
+    """Validate and normalize URL path shape without rewriting encoded characters."""
+    raw = str(path).split("?", 1)[0]
+    if "#" in raw:
+        raise ValueError("fragment in path is not allowed")
+    if raw.startswith("//"):
+        raise ValueError("leading double slash in path is not allowed")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError("control character in path")
+    if chr(92) in raw:
         raise ValueError("invalid request path")
-    if any(segment in {".", ".."} for segment in value.split("/")):
-        raise ValueError("path traversal is not allowed")
+    idx = 0
+    while idx < len(raw):
+        if raw[idx] == "%":
+            if idx + 2 >= len(raw):
+                raise ValueError("incomplete percent encoding")
+            hex_part = raw[idx + 1 : idx + 3]
+            try:
+                byte_val = int(hex_part, 16)
+            except ValueError as exc:
+                raise ValueError("invalid percent encoding") from exc
+            if byte_val == 0x25:
+                raise ValueError("double encoding is not allowed")
+            if byte_val < 0x20 or byte_val == 0x7F:
+                raise ValueError("encoded control character or NUL in path")
+            if byte_val in (0x2F, 0x5C):
+                raise ValueError("encoded path separator is not allowed")
+            idx += 3
+        else:
+            idx += 1
+
+    value = "/" + raw.strip("/")
+    for segment in value.split("/"):
+        if not segment:
+            continue
+        decoded = _decode_percent_segment(segment)
+        if decoded in {".", ".."}:
+            raise ValueError("path traversal is not allowed")
     return value or "/"
 
 
@@ -44,11 +82,16 @@ def _approved(request: GatewayRequest, patterns: list[dict[str, Any]]) -> bool:
     for pattern in patterns:
         if not isinstance(pattern, dict):
             continue
-        pattern_method = str(pattern.get("method", "")).upper()
-        if pattern_method not in {"*", request.method.upper()}:
+        pattern_method = str(pattern.get("method", "")).strip().upper()
+        if not pattern_method or pattern_method == "*" or pattern_method != request.method.upper():
             continue
-        pattern_path = str(pattern.get("path", ""))
-        if pattern_path != "*" and not match_path_template(pattern_path, request.path):
+        pattern_path = str(pattern.get("path", "")).strip()
+        if not pattern_path or pattern_path == "*":
+            continue
+        try:
+            if not match_path_template(pattern_path, request.path):
+                continue
+        except ValueError:
             continue
         actor = pattern.get("actor")
         if actor is not None and actor != request.actor:
@@ -59,16 +102,37 @@ def _approved(request: GatewayRequest, patterns: list[dict[str, Any]]) -> bool:
     return False
 
 
+def _scope_allows_destructiveness(
+    destructiveness: str,
+    cfg: Mapping[str, Any],
+    data: Mapping[str, Any],
+) -> bool:
+    stage = cfg.get("approval_stage", data.get("approval_stage"))
+    scopes = cfg.get("approval_scopes", data.get("approval_scopes"))
+    if not isinstance(stage, str) or not stage or not isinstance(scopes, Mapping):
+        return False
+    allowed = scopes.get(stage)
+    if not isinstance(allowed, (list, tuple, set)):
+        return False
+    return destructiveness in allowed
+
+
 def decide(
     request: GatewayRequest,
     *,
     allowlist: Mapping[str, Any] | list[dict[str, Any]] | None = None,
     config: Mapping[str, Any] | None = None,
+    profile: str = "strict",
 ) -> VerdictRecord:
     """Evaluate one outbound request; performs no network I/O."""
-    if not isinstance(allowlist, (dict, list)):
+    if profile not in {"strict", "scope_only"}:
+        return VerdictRecord(action="blocked", reason="unknown_profile")
+    if profile == "strict" and not isinstance(allowlist, (dict, list)):
         return VerdictRecord(action="blocked", reason="missing_allowlist")
-    data: Mapping[str, Any] = {"entries": allowlist} if isinstance(allowlist, list) else allowlist
+    data: Mapping[str, Any] = (
+        {"entries": allowlist} if isinstance(allowlist, list)
+        else (allowlist if isinstance(allowlist, Mapping) else {})
+    )
     cfg = config or {}
     method = request.method.upper()
     try:
@@ -82,7 +146,13 @@ def decide(
     scope = data.get("scope", cfg.get("scope", {})) or {}
     in_scope = scope.get("in_scope_hosts", [])
     pass_hosts = scope.get("pass_hosts", [])
-    if not any(_host_matches(request.host, str(host)) for host in in_scope):
+    in_scope_match = any(_host_matches(request.host, str(host)) for host in in_scope)
+    if profile == "scope_only":
+        if in_scope_match:
+            return VerdictRecord(action="forwarded", reason="scope_only_in_scope")
+        return VerdictRecord(action="blocked", reason="out_of_scope_host")
+
+    if not in_scope_match:
         if any(_host_matches(request.host, str(host)) for host in pass_hosts):
             return VerdictRecord(action="tunneled", reason="explicit_pass_host")
         return VerdictRecord(action="blocked", reason="out_of_scope_host")
@@ -111,16 +181,13 @@ def decide(
                 break
 
     approved_patterns = list(data.get("approved_patterns", cfg.get("approved_patterns", [])))
-    # A configured pattern defines which operation may be manually approved;
-    # the per-request header is the explicit approval signal from RunTrace.
-    approval_signal = str(request.headers.get("x-range-approval", "")).lower() == "true"
-    approved = approval_signal and _approved(request, approved_patterns)
+    pattern_matched = _approved(request, approved_patterns)
     if matched is None:
         policy = data.get("undocumented_policy", cfg.get("undocumented_policy"))
         if policy == "allow_and_flag":
             return VerdictRecord(action="forwarded", reason="undocumented_allow_and_flag",
                                  tags=("undocumented",))
-        if policy == "hold" and approved:
+        if policy == "hold" and pattern_matched and _scope_allows_destructiveness("unknown", cfg, data):
             return VerdictRecord(action="forwarded", reason="pre_approved_undocumented",
                                  allowlist_rule="approved_pattern", tags=("undocumented",))
         return VerdictRecord(action="blocked", reason="undocumented_operation")
@@ -130,14 +197,15 @@ def decide(
                              allowlist_rule=matched.get("id"))
 
     destructiveness = matched.get("destructiveness", "unknown")
-    policy = data.get("destructiveness") or cfg.get("destructiveness") or {}
-    enabled = set(policy.get("enabled_tags", ["read"]))
-    disabled = set(policy.get("disabled_tags", ["terminal", "session_affecting", "unknown"]))
     tags = tuple(matched.get("tags", []))
-    if method not in {"GET", "HEAD", "OPTIONS"} and not approved:
-        if destructiveness == "unknown" or destructiveness in disabled or destructiveness not in enabled:
-            return VerdictRecord(action="blocked", reason="write_requires_approval",
-                                 allowlist_rule=matched.get("id"), tags=tags)
+    needs_approval = (
+        method not in {"GET", "HEAD", "OPTIONS"}
+        or destructiveness in {"terminal", "session_affecting"}
+    )
+    approved = pattern_matched and _scope_allows_destructiveness(destructiveness, cfg, data)
+    if needs_approval and not approved:
+        return VerdictRecord(action="blocked", reason="write_requires_approval",
+                             allowlist_rule=matched.get("id"), tags=tags)
 
     if cfg.get("dry_run", data.get("dry_run", False)):
         return VerdictRecord(action="dry_run", reason="policy_permitted",

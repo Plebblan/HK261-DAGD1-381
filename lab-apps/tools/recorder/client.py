@@ -141,8 +141,6 @@ class SafetyGateway:
         })
         if step_idx is not None:
             outgoing["X-Lab-Step-Index"] = str(step_idx)
-        if approval:
-            outgoing["X-Range-Approval"] = "true"
         if token:
             outgoing["Authorization"] = "Bearer " + token
         data = content if content is not None else (
@@ -267,7 +265,15 @@ class SafetyGateway:
                 response_body=raw,
                 response_headers={
                     key: value for key, value in response_headers.items()
-                    if key in {"content-type", "location", "content-disposition", "x-request-id", "x-gateway-verdict", "x-gateway-rule"}
+                    if key in {
+                        "content-type", "content-encoding", "content-disposition", "content-language",
+                        "location", "set-cookie", "www-authenticate", "x-request-id",
+                        "x-gateway-verdict", "x-gateway-rule", "cache-control", "date", "etag",
+                        "expires", "last-modified", "pragma", "vary",
+                        "access-control-allow-origin", "access-control-allow-credentials",
+                        "access-control-allow-headers", "access-control-allow-methods",
+                        "access-control-expose-headers", "access-control-max-age",
+                    }
                 },
             )
             if self.dry_run or response_headers.get("x-gateway-verdict") == "dry_run":
@@ -309,7 +315,7 @@ class SafetyGateway:
             current_headers = {
                 key: value for key, value in current_headers.items()
                 if key.lower() not in {
-                    "x-range-approval", "x-lab-operation-id", "x-lab-object-id",
+                    "x-lab-operation-id", "x-lab-object-id",
                 }
             }
             redirects += 1

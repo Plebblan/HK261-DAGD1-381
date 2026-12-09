@@ -83,13 +83,13 @@ def build_allowlist(spec: Any, config: Mapping[str, Any]) -> dict[str, Any]:
         "scope": {
             "in_scope_hosts": list(hosts),
             "out_of_scope_default": "block",
-            "pass_hosts": list(scope.get("pass_hosts", [])),
+            "pass_hosts": list(scope.get("pass_hosts") or []),
         },
         "undocumented_policy": undocumented_policy,
-        "approved_patterns": list(config.get("approved_patterns", [])),
-        "extra_methods": list(config.get("extra_methods", [])),
-        "budgets": dict(config.get("budgets", {})),
-        "destructiveness": dict(config.get("destructiveness", {})),
+        "approved_patterns": list(config.get("approved_patterns") or []),
+        "extra_methods": list(config.get("extra_methods") or []),
+        "budgets": dict(config.get("budgets") or {}),
+        "destructiveness": dict(config.get("destructiveness") or {}),
         "entries": entries,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

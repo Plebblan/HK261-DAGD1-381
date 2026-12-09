@@ -8,8 +8,29 @@ scope:
   out_of_scope_default: block
   pass_hosts: []
 undocumented_policy: block
+approval_scopes:
+  classify: [unknown, create, mutate, advance]
+  probe: [create, mutate, advance]
+  lab_capture: [unknown, create, mutate, advance, terminal]
 approved_patterns:
-  - {method: "*", path: "*"}
+  - {method: POST, path: /auth/login}
+  - {method: POST, path: /auth/logout}
+  - {method: PATCH, path: /users/me}
+  - {method: POST, path: /users}
+  - {method: DELETE, path: "/users/{user_id}"}
+  - {method: POST, path: /tickets}
+  - {method: PATCH, path: "/tickets/{ticket_id}"}
+  - {method: DELETE, path: "/tickets/{ticket_id}"}
+  - {method: POST, path: "/tickets/{ticket_id}/comments"}
+  - {method: POST, path: "/tickets/{ticket_id}/assign"}
+  - {method: POST, path: "/tickets/{ticket_id}/transition"}
+  - {method: POST, path: /documents}
+  - {method: PUT, path: "/documents/{doc_id}"}
+  - {method: DELETE, path: "/documents/{doc_id}"}
+  - {method: POST, path: "/documents/{doc_id}/share"}
+  - {method: POST, path: "/documents/{doc_id}/submit"}
+  - {method: POST, path: "/documents/{doc_id}/approve"}
+  - {method: POST, path: /_lab/reset, actor: lab-control}
 operation_overrides:
   "POST /auth/logout":
     destructiveness: create
@@ -102,8 +123,13 @@ extra_methods:
 budgets:
   max_requests_per_run: 5000
   rate_per_second: 10
-  max_concurrency: 2
 destructiveness:
   enabled_tags: [read, create, mutate, advance]
   disabled_tags: [terminal, session_affecting, unknown]
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
 dry_run: false

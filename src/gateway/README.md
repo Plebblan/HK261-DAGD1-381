@@ -11,7 +11,7 @@ OpenAPI + target config
 src.allowlist.builder -> runs/<target>/<run-id>/allowlist.generated.json
         |
         v
-RunTrace -> local reverse proxy (src.proxy.addon)
+RunTrace -> local reverse proxy (lab-apps/tools/recorder/addon.py)
                          |
                          +-> src.gateway.engine (default-deny policy)
                          +-> src.store.Store (canonical SQLite audit)
@@ -86,7 +86,7 @@ Start one proxy process per target/run. TenantDesk uses port 8101, ShopFlow
 TenantDesk:
 
 ```bash
-python -m src.proxy.run \
+PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
   --config config/tenantdesk/gateway.yaml \
   --run-dir "$RUN_DIR" --run-id "$RUN_ID" \
@@ -97,7 +97,7 @@ python -m src.proxy.run \
 ShopFlow: change `tenantdesk` to `shopflow`. For the Custom mock:
 
 ```bash
-python -m src.proxy.run \
+PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
   --config config/custom/gateway.yaml \
   --openapi "$RUN_DIR/openapi.json" \
@@ -209,7 +209,7 @@ configured reset; use a disposable lab database.
 - Out-of-scope hosts and undocumented operations are blocked by default.
 - OpenAPI presence alone does not authorize writes.
 - Non-read requests require both a configured approval pattern and the
-  per-request `X-Range-Approval: true` signal. The current target configs use
+  per-request `X-Range-Approval: true` signal (removed; approvals now come from run configuration). The current target configs use
   an explicit wildcard pattern, but the request still must match a documented
   allowlist entry. Reset is separately declared as a target-specific extra
   method.

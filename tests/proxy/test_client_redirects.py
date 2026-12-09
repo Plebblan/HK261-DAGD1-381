@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from src.proxy.client import GatewayDenied, SafetyGateway
+from recorder.client import GatewayDenied, SafetyGateway
 
 
 def make_client(monkeypatch, responses):

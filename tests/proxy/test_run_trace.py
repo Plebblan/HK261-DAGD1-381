@@ -7,7 +7,7 @@ import types
 from pathlib import Path
 from types import SimpleNamespace
 
-from src.proxy.addon import GatewayAddon
+from recorder.addon import GatewayAddon
 
 
 class FakeResponse:
@@ -101,3 +101,51 @@ def test_gateway_records_forwarded_and_blocked_events_in_run_trace(tmp_path, mon
     assert [row[2] for row in rows] == [event["gateway_verdict"] for event in trace]
     assert response_count == 2
     assert run_status == "completed"
+
+
+def test_addon_sets_lab_capture_validates_config_and_blocks_raw_double_slash_or_fragment(tmp_path, monkeypatch):
+    import pytest
+    import yaml
+
+    install_fake_mitmproxy(monkeypatch)
+    allowlist_path = tmp_path / "allowlist.json"
+    allowlist_path.write_text(json.dumps({
+        "target_id": "tenantdesk",
+        "allowlist_hash": "h",
+        "scope": {"in_scope_hosts": ["127.0.0.1:8001"], "pass_hosts": []},
+        "undocumented_policy": "block",
+        "entries": [
+            {"id": "list_tickets", "method": "GET", "path": "/tickets", "allow": True, "destructiveness": "read"},
+        ],
+    }), encoding="utf-8")
+
+    bad_cfg = tmp_path / "bad_gateway.yaml"
+    bad_cfg.write_text(yaml.safe_dump({
+        "target_id": "tenantdesk",
+        "target": {"base_url": "http://127.0.0.1:8001"},
+        "scope": {"in_scope_hosts": ["127.0.0.1:8001"]},
+        "undocumented_policy": "block",
+        "approved_patterns": [{"method": "*", "path": "*"}],
+    }), encoding="utf-8")
+    with pytest.raises(ValueError):
+        GatewayAddon.from_files(allowlist_path, bad_cfg, run_dir=tmp_path / "bad_run", run_id="bad")
+
+    good_cfg = tmp_path / "good_gateway.yaml"
+    good_cfg.write_text(yaml.safe_dump({
+        "target_id": "tenantdesk",
+        "target": {"base_url": "http://127.0.0.1:8001"},
+        "scope": {"in_scope_hosts": ["127.0.0.1:8001"]},
+        "undocumented_policy": "block",
+        "approved_patterns": [{"method": "POST", "path": "/tickets"}],
+    }), encoding="utf-8")
+    addon = GatewayAddon.from_files(allowlist_path, good_cfg, run_dir=tmp_path / "good_run", run_id="good")
+    try:
+        assert addon.config["approval_stage"] == "lab_capture"
+        for raw_path in ("//tickets", "/tickets#frag"):
+            flow = make_flow("GET", raw_path)
+            addon.request(flow)
+            assert flow.response.status_code == 403
+            payload = json.loads(flow.response.raw_content.decode("utf-8"))
+            assert payload["reason"] == "invalid_path"
+    finally:
+        addon.close()
