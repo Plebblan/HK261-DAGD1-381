@@ -1,4 +1,4 @@
-target_id: custom
+target_id: crapi
 target:
   base_url: https://127.0.0.1:8443
 openapi:
@@ -8,15 +8,25 @@ scope:
   out_of_scope_default: block
   pass_hosts: []
 undocumented_policy: block
+approval_scopes:
+  classify: [unknown, create, mutate, advance]
+  probe: [create, mutate, advance]
+  lab_capture: [unknown, create, mutate, advance, terminal]
 approved_patterns:
-  - {method: "*", path: "*"}
+  - {method: POST, path: /identity/api/auth/login}
+  - {method: POST, path: /identity/api/auth/signup}
 operation_overrides:
 extra_methods:
 budgets:
   max_requests_per_run: 5000
   rate_per_second: 10
-  max_concurrency: 2
 destructiveness:
   enabled_tags: [read, create, mutate, advance]
   disabled_tags: [terminal, session_affecting, unknown]
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
 dry_run: false

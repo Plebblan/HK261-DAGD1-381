@@ -26,7 +26,7 @@ python -m src.allowlist.builder \
 Start the shared reverse proxy in terminal 1:
 
 ```bash
-python -m src.proxy.run \
+PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
   --config config/custom/gateway.yaml \
   --openapi "$RUN_DIR/openapi.json" \
@@ -75,7 +75,7 @@ runs/custom/<run-id>/
 
 - Run only against the local disposable lab target.
 - Out-of-scope hosts and undocumented routes are default-deny.
-- Non-read operations require an explicit `X-Range-Approval: true` signal;
+- Non-read operations require run-configuration approval (`approved_patterns` + `approval_scopes`);
   approval does not bypass the documented-operation allowlist.
 - The lab reset endpoint is an explicit configured extra method and is approved
   only when RunTrace sends its control approval header.

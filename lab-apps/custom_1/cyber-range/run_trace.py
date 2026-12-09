@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay valid-sequence traces through the shared OpenAPI-driven reverse proxy.
 
-Start one target-scoped proxy process with src.proxy.addon for the same run ID
+Start one target-scoped proxy process with lab-apps/tools/recorder/addon.py for the same run ID
 before executing the runner. TenantDesk listens on 127.0.0.1:8101 and ShopFlow
 on 127.0.0.1:8102. Example:
 
@@ -15,7 +15,7 @@ writes redacted SQLite, JSONL and HAR artifacts. The --direct option is a
 debug-only bypass and never produces KPI-eligible gateway evidence.
 
 Each trace resets its disposable target unless --no-reset is supplied. A
-reset is a configured extra method and requires the explicit approval header.
+reset is a configured extra method approved via run configuration (`lab_capture`).
 """
 import argparse, hashlib, json, os, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
@@ -223,8 +223,6 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
     ctl_run = run_id
     def ctl_headers(actor="lab-control", approval=False):
         h = {} if direct else {"x-runtrace-actor": actor, "x-lab-run-id": ctl_run, "x-lab-sequence-id": sequence_id, "x-lab-workflow-id": t["id"], "x-lab-valid-request": "true"}
-        if approval and not direct:
-            h["x-range-approval"] = "true"
         return h
     # Validate the target mode before resetting state or issuing any mutating request.
     health_status, health = http(base, "GET", "/_lab/health", headers=ctl_headers())
@@ -248,16 +246,11 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
         if not direct:
             gw = {"x-runtrace-actor": actor, "x-lab-run-id": run_id, "x-lab-sequence-id": sequence_id,
                   "x-lab-workflow-id": t["id"], "x-lab-step-index": str(i), "x-lab-case-id": step.get("case_id", ""), "x-lab-valid-request": "true"}
-            if step.get("approval"):
-                gw["x-range-approval"] = "true"
         if step["dsl"] == "login":
             user = actor.replace("actor-", "")
             action, _ = ROUTES.match(app, "POST", "/auth/login")
             if gw:
                 gw["x-lab-operation-id"] = action["id"]
-                # Login is an explicit bootstrap write and must carry the approval
-                # signal required by the shared gateway policy.
-                gw["x-range-approval"] = "true"
             st, p = http(base, "POST", "/auth/login", {"username": user, "password": f"pw-{user}"}, gw)
             ok = st == 200 and isinstance(p, dict) and bool(p.get("token"))
             if ok:

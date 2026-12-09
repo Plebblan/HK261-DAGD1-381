@@ -1,4 +1,4 @@
-"""Stage d: Bounded root-to-terminal operation flow enumeration."""
+"""Stage d: Observed/declared flows and on-demand shortest prefix chains (DR30)."""
 
 from __future__ import annotations
 
@@ -11,20 +11,30 @@ from src.spec.analyzer.deps import DependencyEdge
 
 @dataclass(frozen=True)
 class OperationFlow:
-    """Deduplicated operation sequence from root to terminal operation."""
+    """Deduplicated operation sequence from observed HAR traffic or declared workflows."""
 
     flow_id: str
     operations: tuple[str, ...]
-    status: str = "candidate"
-    source: str = "analyzer"
+    status: str = "observed"
+    source: str = "har"
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-def enumerate_flows(
+def collect_flows(
+    operations: Sequence[OperationRecord],
+    events: Sequence[Any] = (),
+    declared_workflows: Sequence[Sequence[str]] = (),
+) -> list[OperationFlow]:
+    """Collect deduplicated observed HAR flows and declared workflows."""
+    raise NotImplementedError("collect_flows is not implemented yet.")
+
+
+def prefix(
+    op: str,
     operations: Sequence[OperationRecord],
     deps: Sequence[DependencyEdge],
     *,
-    max_paths: int = 100,
-) -> list[OperationFlow]:
-    """Enumerate deterministic, deduplicated operation flows up to max_paths."""
-    raise NotImplementedError("enumerate_flows is not implemented yet.")
+    max_depth: int = 8,
+) -> list[str]:
+    """Compute the shortest dependency-satisfying chain reaching op (prefers higher-tier edges)."""
+    raise NotImplementedError("prefix is not implemented yet.")

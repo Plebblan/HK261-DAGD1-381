@@ -8,8 +8,26 @@ scope:
   out_of_scope_default: block
   pass_hosts: []
 undocumented_policy: block
+approval_scopes:
+  classify: [unknown, create, mutate, advance]
+  probe: [create, mutate, advance]
+  lab_capture: [unknown, create, mutate, advance, terminal]
 approved_patterns:
-  - {method: "*", path: "*"}
+  - {method: POST, path: /auth/login}
+  - {method: POST, path: /auth/logout}
+  - {method: POST, path: /products}
+  - {method: PATCH, path: "/products/{product_id}"}
+  - {method: POST, path: /orders}
+  - {method: PATCH, path: "/orders/{order_id}"}
+  - {method: POST, path: "/orders/{order_id}/apply-coupon"}
+  - {method: POST, path: "/orders/{order_id}/pay"}
+  - {method: POST, path: "/orders/{order_id}/ship"}
+  - {method: POST, path: "/orders/{order_id}/deliver"}
+  - {method: POST, path: "/orders/{order_id}/cancel"}
+  - {method: POST, path: "/orders/{order_id}/refund"}
+  - {method: POST, path: "/refunds/{refund_id}/approve"}
+  - {method: POST, path: /coupons}
+  - {method: POST, path: /_lab/reset, actor: lab-control}
 operation_overrides:
   "POST /auth/logout":
     destructiveness: create
@@ -90,8 +108,13 @@ extra_methods:
 budgets:
   max_requests_per_run: 5000
   rate_per_second: 10
-  max_concurrency: 2
 destructiveness:
   enabled_tags: [read, create, mutate, advance]
   disabled_tags: [terminal, session_affecting, unknown]
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
 dry_run: false

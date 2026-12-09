@@ -12,7 +12,7 @@ Per-app artifacts for the two synthetic apps in `lab-apps/custom_1`. Shared taxo
 | `ground_truth/ground_truth.yaml` | **Single source of truth.** 31 planted cases + 12 benign, using taxonomy family ids, oracle types, per-family evidence fields and decisions D1-D5 |
 | `ground_truth/planted_cases_custom.csv`, `schema/ground_truth.schema.json` | Flat export of the above (regenerate if the YAML changes) |
 | `traces/*.json` | Valid-sequence trace scripts (one per workflow group), same step DSL as `lab-apps/custom` |
-| `src/proxy/run.py` | Shared reverse-proxy entry point used directly for both targets with target-specific config and run-scoped allowlists |
+| `lab-apps/tools/recorder/run.py` | Shared reverse-proxy entry point used directly for both targets with target-specific config and run-scoped allowlists |
 | `run_trace.py` | Replays a trace over HTTP **through the gateway** (stdlib only); `--direct` bypasses it for debugging |
 | `coverage.py` | Phase-1 coverage metrics from run-scoped Store traces (`runs/<target>/<run-id>/trace.jsonl`) -> `reports/coverage_report.json` |
 | `rangelib.py` | RSO route matching / object ids shared by the two scripts |
@@ -48,7 +48,7 @@ patched twin (`ENABLED_FLAWS=NONE`) and expect every probe to be denied; run a s
 
 ## Running through the shared OpenAPI-driven proxy
 
-RunTrace sends traffic to the **shared gateway process** in `src.proxy.run`.
+RunTrace sends traffic to the **shared gateway process** in `lab-apps/tools/recorder/run.py`.
 There is no per-app gateway launcher or policy engine. Start one shared proxy
 process per target/run, using that target's config, generated allowlist, run
 directory and listener port.
@@ -104,7 +104,7 @@ python -m src.allowlist.builder \
 Terminal 1 — start the shared gateway directly (keep it running):
 
 ```bash
-python -m src.proxy.run \
+PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
   --config config/tenantdesk/gateway.yaml \
   --run-dir "$RUN_DIR" --run-id "$RUN_ID" \
@@ -140,7 +140,7 @@ python -m src.allowlist.builder \
 Terminal 1 — start the shared gateway directly:
 
 ```bash
-python -m src.proxy.run \
+PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR_SF/allowlist.generated.json" \
   --config config/shopflow/gateway.yaml \
   --run-dir "$RUN_DIR_SF" --run-id "$RUN_ID_SF" \
@@ -204,7 +204,7 @@ gateway denials separately. Anonymous and undocumented denials are retained
 in `trace.jsonl`; they are not silently dropped. `--direct` is a debug-only
 bypass and must never be used for KPI runs.
 
-Non-read requests require the explicit `X-Range-Approval: true` header and a
+Non-read requests require a matching `approved_patterns` entry and `approval_scopes` configuration in `gateway.yaml`.
 configured approval pattern. The approval signal does not authorize
 undocumented operations. The gateway is not the authorization oracle:
 ground truth and business-state invariants remain separate inputs used only

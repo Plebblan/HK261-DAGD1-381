@@ -1,1 +1,1 @@
-"""mitmproxy integration layer for capture and test modes."""
+"""HAR export/import helpers."""

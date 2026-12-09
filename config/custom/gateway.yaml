@@ -8,8 +8,21 @@ scope:
   out_of_scope_default: block
   pass_hosts: []
 undocumented_policy: block
+approval_scopes:
+  classify: [unknown, create, mutate, advance]
+  probe: [create, mutate, advance]
+  lab_capture: [unknown, create, mutate, advance, terminal]
 approved_patterns:
-  - {method: "*", path: "*"}
+  - {method: POST, path: /__lab/auth/token}
+  - {method: POST, path: /__lab/reset, actor: lab-control}
+  - {method: POST, path: "/lab/v1/invoices/{invoice_id}/approve"}
+  - {method: POST, path: "/lab/v1/invoices/{invoice_id}/pay"}
+  - {method: POST, path: "/lab/v1/invoices/{invoice_id}/submit"}
+  - {method: POST, path: "/lab/v1/payouts/{payout_id}/approve"}
+  - {method: POST, path: "/lab/v1/payouts/{payout_id}/release"}
+  - {method: POST, path: "/lab/v1/tickets/{resource_id}/escalate"}
+  - {method: POST, path: "/lab/v1/tickets/{resource_id}/resolve"}
+  - {method: POST, path: "/lab/v1/resources/{resource_id}/actions/{action}"}
 operation_overrides:
   "POST /__lab/auth/token":
     destructiveness: create
@@ -23,8 +36,13 @@ extra_methods:
 budgets:
   max_requests_per_run: 5000
   rate_per_second: 10
-  max_concurrency: 2
 destructiveness:
   enabled_tags: [read, create, mutate, advance]
   disabled_tags: [terminal, session_affecting, unknown]
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
 dry_run: false

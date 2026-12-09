@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 
 class KillSwitch:
-    """Simple in-memory kill switch for the gateway."""
+    """In-memory and file-based kill switch; fails closed (ON) on read errors."""
 
-    def __init__(self, enabled: bool = False) -> None:
+    def __init__(
+        self,
+        enabled: bool = False,
+        *,
+        file_path: str | Path | None = None,
+    ) -> None:
         self._enabled = bool(enabled)
+        self._file_path = Path(file_path) if file_path is not None else None
         self._lock = threading.Lock()
 
     def enable(self) -> None:
@@ -29,4 +36,15 @@ class KillSwitch:
 
     def is_enabled(self) -> bool:
         with self._lock:
-            return self._enabled
+            if self._enabled:
+                return True
+        if self._file_path is not None:
+            try:
+                self._file_path.stat()
+                self._file_path.read_bytes()
+                return True
+            except FileNotFoundError:
+                return False
+            except OSError:
+                return True
+        return False

@@ -1,4 +1,4 @@
-"""Stage registry and placeholder stage functions (S1-S10)."""
+"""Stage registry and placeholder stage functions (S1-S9)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ STAGE_ORDER: tuple[str, ...] = (
     "plant",
     "infer",
     "freeze",
-    "calibrate",
     "probe",
     "oracle",
     "report",
@@ -23,7 +22,7 @@ STAGE_ORDER: tuple[str, ...] = (
 
 
 def stage_ingest(ctx: RunContext) -> StageResult:
-    """S1: Ingest HAR/Burp captures and resolve actors via inventory."""
+    """S1: Ingest HAR captures and resolve actors via inventory."""
     raise NotImplementedError("stage_ingest is not implemented yet.")
 
 
@@ -52,23 +51,18 @@ def stage_freeze(ctx: RunContext) -> StageResult:
     raise NotImplementedError("stage_freeze is not implemented yet.")
 
 
-def stage_calibrate(ctx: RunContext) -> StageResult:
-    """S7: Run calibration probes and record response signatures."""
-    raise NotImplementedError("stage_calibrate is not implemented yet.")
-
-
 def stage_probe(ctx: RunContext) -> StageResult:
-    """S8: Execute deterministic F1-F5 template-mutation probes."""
+    """S7: Execute deterministic F1-F5 template-mutation probes."""
     raise NotImplementedError("stage_probe is not implemented yet.")
 
 
 def stage_oracle(ctx: RunContext) -> StageResult:
-    """S9: Evaluate forwarded probe events against frozen model_vN."""
+    """S8: Evaluate forwarded probe events against frozen model_vN."""
     raise NotImplementedError("stage_oracle is not implemented yet.")
 
 
 def stage_report(ctx: RunContext) -> StageResult:
-    """S10: Emit review queue, findings summary, and JSONL/HAR exports."""
+    """S9: Emit review queue, findings summary, and JSONL/HAR exports."""
     raise NotImplementedError("stage_report is not implemented yet.")
 
 
@@ -79,7 +73,6 @@ STAGE_REGISTRY: dict[str, StageFn] = {
     "plant": stage_plant,
     "infer": stage_infer,
     "freeze": stage_freeze,
-    "calibrate": stage_calibrate,
     "probe": stage_probe,
     "oracle": stage_oracle,
     "report": stage_report,
