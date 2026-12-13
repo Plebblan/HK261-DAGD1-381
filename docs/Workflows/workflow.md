@@ -19,7 +19,11 @@ Status: DRAFT for review and audit. Scope is flexible; every module carries a ta
 5. **Unknown is not deny.** Missing knowledge produces `needs_review`, never a guess.
 6. **Everything runs behind the Safety Gateway** (allowlist, budgets, dry-run, kill switch, audit log, reset).
 7. **Phase 1 is deterministic.** Test generation is template mutation from the taxonomy, not fuzzing and not ML.
-8. **Every HAR is untrusted input.** It is parsed defensively (size limits, no execution) and is never policy truth. Its job is to reveal real sequences and undeclared parameters/fields.
+8. **Every HAR is untrusted input.** HAR is a discovery and seed input, never policy truth. Every HAR is parsed defensively (size limits, no execution). Neither its requests nor its responses define what is allowed: not the allowed field set (families.yaml D8), not ownership, not permissions, not valid transitions. HAR is used to discover:
+- undocumented endpoints, parameters and fields (fields seen only in HAR become F3 candidates);
+- where object IDs come from (producer-to-consumer ID flow, object_id_origin);
+- the observed order of calls per actor, used as the observed state graph and the starting point for F5 probes;
+- seeds for planting and probes (real, valid request templates per actor). Anything learned from HAR enters the model as  inferred and needs probe evidence or human confirmation before it is treated as a rule.
 9. **Isolation beats ordering.** Ordering operations by destructiveness saves re-planting, but after any probe with observed effect the affected object is reset or re-planted.
 
 ---
