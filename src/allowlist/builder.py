@@ -83,7 +83,6 @@ def build_allowlist(spec: Any, config: Mapping[str, Any]) -> dict[str, Any]:
         "scope": {
             "in_scope_hosts": list(hosts),
             "out_of_scope_default": "block",
-            "pass_hosts": list(scope.get("pass_hosts") or []),
         },
         "undocumented_policy": undocumented_policy,
         "approved_patterns": list(config.get("approved_patterns") or []),

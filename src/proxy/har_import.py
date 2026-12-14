@@ -1,4 +1,8 @@
-"""Ingest JSON or XML HAR exports into the evidence store as imported events."""
+"""Legacy HAR JSON importer (superseded by ``src.ingest``; audit L-2).
+
+Imported ``_fieldAccess`` extensions are never stored: only the system's own
+crawler trace is a D8 source (families.yaml D8, Q-34).
+"""
 
 from __future__ import annotations
 
@@ -18,7 +22,6 @@ from src.common.logging import log_context
 from src.common.redaction import redact_payload
 from src.store.store import Store
 
-from .har_xml import HarXmlError, convert_xml_to_json
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +224,6 @@ def _entry_event(
             or request_header_map.get("content-type")
             or (request_content_object or {}).get("mimeType")
         ),
-        "field_access": entry.get("_fieldAccess", request.get("_fieldAccess")),
         "import_index": index,
     }
     request_fingerprint = canonical_fingerprint({
@@ -377,10 +379,10 @@ def import_har(
     max_entries: int = DEFAULT_MAX_ENTRIES,
     max_body_bytes: int = DEFAULT_MAX_BODY_BYTES,
 ) -> dict[str, Any]:
-    """Import a JSON or XML HAR into ``Store`` as historical traffic.
+    """Import a HAR JSON file into ``Store`` as historical traffic.
 
-    File type is detected from its contents, not its extension. XML is first
-    converted to a JSON HAR in memory, then processed by the same JSON stage.
+    File type is detected from its contents, not its extension; non-JSON
+    content is rejected (Q-52).
     Actor identity comes from the HAR ``_actor`` extension, with ``actor`` as
     the per-file fallback.
     """
@@ -398,20 +400,11 @@ def import_har(
             raise HarImportError(f"HAR exceeds the {max_file_bytes}-byte file limit")
         source_hash = hashlib.sha256(raw).hexdigest()
         marker = raw.lstrip(b"\xef\xbb\xbf\x00\t\r\n ")[:1]
-        if marker == b"<":
-            converted_document = convert_xml_to_json(source, max_bytes=max_file_bytes, max_entries=max_entries)
-            if not isinstance(converted_document, dict):
-                raise HarImportError("XML converter did not return a JSON HAR object")
-            converted_bytes = json.dumps(converted_document, ensure_ascii=False).encode("utf-8")
-            if len(converted_bytes) > max_file_bytes:
-                raise HarImportError(f"converted HAR exceeds the {max_file_bytes}-byte file limit")
-            document = _read_har_json(converted_bytes, max_entries=max_entries)
-            source_format = "xml"
-        elif marker in {b"{", b"["}:
+        if marker in {b"{", b"["}:
             document = _read_har_json(raw, max_entries=max_entries)
             source_format = "json"
         else:
-            raise HarImportError("unknown HAR format; expected JSON or XML content")
+            raise HarImportError("unknown HAR format; expected HAR JSON")
 
         entries = document["log"]["entries"]
         if not isinstance(entries, list):
@@ -465,4 +458,4 @@ def import_har(
         raise
 
 
-__all__ = ["HarImportError", "HarXmlError", "convert_xml_to_json", "import_har"]
+__all__ = ["HarImportError", "import_har"]

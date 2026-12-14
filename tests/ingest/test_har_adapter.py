@@ -34,14 +34,20 @@ def test_har_adapter_detects_content_not_extension_and_rejects_unknown(tmp_path)
         detect_format(path)
 
 
-def test_har_adapter_parses_xml_and_enforces_body_limit(tmp_path, monkeypatch):
+def test_har_adapter_rejects_xml_and_enforces_body_limit(tmp_path, monkeypatch):
+    """Q-52: XML HAR is deferred; HAR JSON is the only accepted format."""
     xml = """<log><version>1.2</version><entries><entry><request><method>POST</method>
     <url>https://api.example.test/items</url><postData><mimeType>text/plain</mimeType>
     <text>abcdef</text></postData></request><response><status>200</status></response>
     </entry></entries></log>"""
-    path = tmp_path / "capture.json"
+    path = tmp_path / "capture.har"
     path.write_text(xml, encoding="utf-8")
-    assert detect_format(path) == "har"
+    with pytest.raises(IngestError, match="unknown capture format"):
+        detect_format(path)
+    with pytest.raises(IngestError, match="unknown capture format"):
+        parse_har(path)
+
+    write_har(path, entry(method="POST", body="abcdef"))
     monkeypatch.setattr("src.ingest.har.MAX_BODY_BYTES", 5)
     with pytest.raises(IngestError, match="body exceeds"):
         parse_har(path)

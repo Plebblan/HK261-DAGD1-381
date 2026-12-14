@@ -34,13 +34,14 @@ def _read_file(path: Path, max_bytes: int) -> bytes:
 
 def _sniff(data: bytes) -> str:
     marker = data.lstrip(b"\xef\xbb\xbf\x00\t\r\n ")[:1]
-    if marker in {b"{", b"[", b"<"}:
+    if marker in {b"{", b"["}:
         return "har"
-    raise IngestError("unknown capture format; expected HAR JSON or XML")
+    # HAR 1.2 is JSON only; XML and other formats are deferred (decisions §1.1, Q-52).
+    raise IngestError("unknown capture format; expected HAR JSON")
 
 
 def detect_format(path: str | Path) -> str:
-    """Sniff content rather than the suffix; return ``har`` for JSON or XML."""
+    """Sniff content rather than the suffix; return ``har`` for HAR JSON."""
     source = Path(path)
     return _sniff(_read_file(source, MAX_FILE_BYTES))
 
@@ -57,19 +58,11 @@ def parse_har(
 
 
 def _parse_har_bytes(data: bytes, source: Path) -> list[ImportedExchange]:
-    source_format = _sniff(data)
-    if source_format == "har" and data.lstrip(b"\xef\xbb\xbf\x00\t\r\n ").startswith(b"<"):
-        from src.proxy.har_xml import HarXmlError, parse_xml_har
-
-        try:
-            document = parse_xml_har(source, max_bytes=MAX_FILE_BYTES, max_entries=MAX_ENTRIES)
-        except (HarXmlError, OSError) as exc:
-            raise IngestError(f"invalid XML HAR: {exc.__class__.__name__}") from exc
-    else:
-        try:
-            document = json.loads(data.decode("utf-8-sig"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise IngestError(f"invalid JSON HAR: {exc.__class__.__name__}") from exc
+    _sniff(data)
+    try:
+        document = json.loads(data.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise IngestError(f"invalid JSON HAR: {exc.__class__.__name__}") from exc
     if not isinstance(document, dict) or not isinstance(document.get("log"), dict):
         raise IngestError("HAR must contain a top-level log object")
     entries = document["log"].get("entries")

@@ -46,16 +46,55 @@ def test_documented_get_is_forwarded():
     assert verdict.action == "forwarded"
 
 
-def test_get_tagged_unknown_stays_readable():
+def test_get_tagged_unknown_requires_approval():
+    """A GET is not assumed safe; `unknown` is treated as destructive (workflow
+    §4 S5 steps 3 and 5; in-depth §10.1 step 7). [C] VAmPI `GET /createdb`."""
     verdict = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/legacy"),
                      allowlist=sample_allowlist())
-    assert verdict.action == "forwarded"
+    assert verdict.action == "blocked"
+    assert verdict.reason == "approval_required"
+
+
+def test_get_tagged_unknown_passes_only_in_classify_scope():
+    al = sample_allowlist()
+    al["approved_patterns"].append({"method": "GET", "path": "/legacy"})
+    request = GatewayRequest(method="GET", host="127.0.0.1:8001", path="/legacy")
+
+    assert decide(request, allowlist=al).action == "forwarded"  # approval_stage: classify
+
+    al["approval_stage"] = "probe"
+    blocked = decide(request, allowlist=al)
+    assert blocked.action == "blocked"
+    assert blocked.reason == "approval_required"
+
+
+@pytest.mark.parametrize("tag", ["create", "mutate", "advance"])
+def test_get_with_observed_effect_requires_approval(tag):
+    """The observed effect overrides the method default (workflow §4 S5 step 3)."""
+    al = sample_allowlist()
+    al["entries"].append({"id": "eff_get", "method": "GET", "path": "/effect", "allow": True, "destructiveness": tag})
+    verdict = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/effect"), allowlist=al)
+    assert verdict.action == "blocked"
+
+
+def test_pass_hosts_grant_nothing():
+    """No tunnelling (DR13); `tunneled` is not a gateway_verdict (vocab 1.0.0)."""
+    al = sample_allowlist()
+    al["scope"]["pass_hosts"] = ["passthrough.example.test"]
+    verdict = decide(GatewayRequest(method="GET", host="passthrough.example.test", path="/customers"),
+                     allowlist=al)
+    assert verdict.action == "blocked"
+    assert verdict.reason == "out_of_scope_host"
+
+
+def test_gateway_request_origin_defaults_to_system():
+    assert GatewayRequest(method="GET", host="h", path="/").origin == "system"
 
 
 def test_get_tagged_terminal_or_session_affecting_requires_approval():
     al = sample_allowlist()
-    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/nuke"), allowlist=al).reason == "write_requires_approval"
-    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/logout"), allowlist=al).reason == "write_requires_approval"
+    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/nuke"), allowlist=al).reason == "approval_required"
+    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/logout"), allowlist=al).reason == "approval_required"
 
 
 def test_write_requires_approved_pattern_and_ignores_header():
@@ -305,3 +344,115 @@ def test_all_target_configs_build_allowlist_and_approved_patterns_match_routes()
         for pattern in cfg.get("approved_patterns") or []:
             key = (str(pattern["method"]).upper(), str(pattern["path"]))
             assert key in routes, f"{target}: approved_patterns entry {key} not in spec or extra_methods"
+
+
+# --- DR37: crawler unsafe-method guard under the host-only scope_only profile ---
+
+def _crawler_cfg(**crawler):
+    return {"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}, "crawler": crawler}
+
+
+def _scope_only(method, path, cfg):
+    return decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path),
+                  allowlist=None, config=cfg, profile="scope_only")
+
+
+@pytest.mark.parametrize("path", ["/logout", "/account/delete", "/api/v2/user/reset-password", "/users/1/role", "/orders/7/Cancel"])
+def test_scope_only_blocks_unsafe_methods_on_destructive_tokens(path):
+    verdict = _scope_only("POST", path, _crawler_cfg())
+    assert verdict.action == "blocked"
+    assert verdict.reason == "crawler_destructive_token"
+
+
+def test_scope_only_destructive_tokens_are_words_not_substrings():
+    # "roles" and "cancellation" are different words from "role" and "cancel".
+    assert _scope_only("POST", "/roles-overview/cancellation-policy", _crawler_cfg()).action == "forwarded"
+
+
+def test_scope_only_safe_methods_ignore_tokens():
+    assert _scope_only("GET", "/logout", _crawler_cfg()).action == "forwarded"
+
+
+def test_scope_only_configured_token_list_replaces_default():
+    cfg = _crawler_cfg(blocked_unsafe_tokens=["archive"])
+    assert _scope_only("POST", "/docs/archive", cfg).reason == "crawler_destructive_token"
+    assert _scope_only("POST", "/logout", cfg).action == "forwarded"
+
+
+def test_scope_only_unsafe_methods_block_switch():
+    cfg = _crawler_cfg(unsafe_methods="block")
+    verdict = _scope_only("POST", "/search", cfg)
+    assert verdict.action == "blocked"
+    assert verdict.reason == "crawler_unsafe_method_blocked"
+    assert _scope_only("GET", "/search", cfg).action == "forwarded"
+
+
+def test_scope_only_unknown_unsafe_methods_value_fails_closed():
+    assert _scope_only("POST", "/search", _crawler_cfg(unsafe_methods="maybe")).reason == "crawler_unsafe_method_blocked"
+
+
+def test_crawler_unsafe_budget_is_separate_and_fails_closed():
+    budget = RuntimeBudget.for_crawler_unsafe({"budgets": {"max_unsafe_requests": 2}})
+    assert budget.check() is None
+    budget.record_forwarded()
+    budget.record_forwarded()
+    exhausted = budget.check()
+    assert exhausted is not None and exhausted.reason == "budget_crawler_unsafe_requests"
+    missing = RuntimeBudget.for_crawler_unsafe({}).check()
+    assert missing is not None and missing.reason == "budget_crawler_unsafe_requests"
+    assert RuntimeBudget(max_requests_per_run=0).check() is None  # run-wide 0 still means "no cap"
+
+
+# --- DR11, DR13, DR37, DR40: config validation ---
+
+def _base_cfg(**extra):
+    return {
+        "target_id": "t",
+        "target": {"base_url": "http://127.0.0.1:8000"},
+        "scope": {"in_scope_hosts": ["127.0.0.1:8000"]},
+        "undocumented_policy": "block",
+        **extra,
+    }
+
+
+@pytest.mark.parametrize("cfg", [
+    _base_cfg(state_restoration={"type": "http", "path": "/reset"}),
+    _base_cfg(isolation={"mode": "fresh_objects", "state_restoration": {"type": "command"}}),
+])
+def test_state_restoration_rejected(cfg):
+    with pytest.raises(ValueError, match="state_restoration"):
+        validate_config(cfg)
+
+
+@pytest.mark.parametrize("mode", ["restoration", "reset", ""])
+def test_unknown_isolation_mode_rejected(mode):
+    with pytest.raises(ValueError, match="isolation.mode"):
+        validate_config(_base_cfg(isolation={"mode": mode}))
+
+
+@pytest.mark.parametrize("mode", ["fresh_objects", "read_only"])
+def test_documented_isolation_modes_accepted(mode):
+    validate_config(_base_cfg(isolation={"mode": mode, "allowed_executables": []}))
+
+
+def test_non_empty_pass_hosts_rejected():
+    cfg = _base_cfg()
+    cfg["scope"]["pass_hosts"] = ["other.example.test"]
+    with pytest.raises(ValueError, match="pass_hosts"):
+        validate_config(cfg)
+
+
+@pytest.mark.parametrize("crawler, message", [
+    ({"enabled": False, "policy_profile": "scope_only", "unsafe_methods": "sometimes"}, "unsafe_methods"),
+    ({"enabled": False, "policy_profile": "scope_only", "api_permission_discovery": True}, "api_permission_discovery"),
+    ({"enabled": True, "policy_profile": "scope_only", "blocked_unsafe_tokens": "logout"}, "blocked_unsafe_tokens"),
+    ({"enabled": True, "policy_profile": "scope_only", "budgets": {"max_unsafe_requests": -1}}, "max_unsafe_requests"),
+])
+def test_crawler_config_rejected(crawler, message):
+    with pytest.raises(ValueError, match=message):
+        validate_config(_base_cfg(crawler=crawler))
+
+
+def test_allowlist_no_longer_carries_pass_hosts():
+    allowlist = build_allowlist({"operations": []}, _base_cfg())
+    assert "pass_hosts" not in allowlist["scope"]
