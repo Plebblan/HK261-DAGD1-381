@@ -1,3 +1,9 @@
+> **Superseded for the system design (2026-12-13).** This early plan is kept only because lab and evaluation documents link to it. It is **not** a description of the tool. Where it disagrees with the documents below, they win:
+> - `docs/Taxonomy/families.yaml` (frozen): F5 covers state transitions only, and a transition the role may not perform is F2 (D7), not a "role guard" F5 case; verdicts are `violation | safe | needs_review` (D6), not `pass`/`fail`; only `gateway_verdict: forwarded` events are judged.
+> - `docs/Workflows/Architecture.md` and `decisions.md`: the tool's only inputs are OpenAPI, HAR and the inventory (a reviewed app policy, state graph or invariants are not inputs; RunTrace and the recorder are lab tooling, DR14); the design does not depend on resetting the target (DR11, DR29).
+>
+> A reviewed access policy, state graph and invariants remain legitimate **on the lab and evaluation side** (ground truth), which is the only reading of this document that still applies.
+
 # Stateful API business-logic testing plan
 
 ## Purpose

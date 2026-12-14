@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Compiled | 2026-11-20 (web search + selected full-text reads) |
+| Compiled | 2026-11-20 (web search + selected full-text reads); updated 2026-12-13 (§6 D6–D8, §6A G, standards: evidence for the S6 oracle-input proposal) |
 | Purpose | Prior-art map for `survey_and_boundary.md`, `research_gaps.md`, `workflow.md`, Phase-2 baselines |
 | Admission rule | (a) open-source framework **or** (b) published paper proposing a solution to some portion of the problem. Closed-source products are listed in §7 with lower priority |
 | Status | Draft for audit. Items marked **[C]** or **[A]** must be opened and read before being cited in the report |
@@ -52,6 +52,10 @@ Dynamic REST / Web-API testing
 │
 ├─ §6  D. Web-app broken-access-control scanners & stateful crawlers
 │     D1 BACScan · D2 BACFuzz · D3 EvoCrawl · D4 Black Widow · D5 older differential scanners
+│     D6 Pellegrino & Balzarotti (black-box logic flaws) · D7 state-violation detectors (BLOCK, Swaddler, Waler) · D8 Execution After Redirect
+│
+├─ §6A G. Specification, invariant and policy mining; standards
+│     G1 Synoptic · G2 Daikon · G3 ABAC policy mining from logs · G4 standards (RFC 9110, OpenAPI 3.x)
 │
 ├─ §7  E. Practitioner / open-source tooling      F. Commercial & closed-source
 │     E1 Autorize · E2 AuthMatrix · E3 ZAP access-control add-on · E4 Akto · E5 Metlo · E6 mitmproxy2swagger
@@ -85,6 +89,13 @@ Dynamic REST / Web-API testing
 | **WFD / EMB** (Web Fuzzing Dataset) | https://github.com/WebFuzzing/Dataset · Zenodo 10.5281/zenodo.18196038 (v4.1.0, per 2604.00702) | 36 JVM APIs used for white-box security experiments; includes the **WFC** format for auth info and fault codes |
 | Vulnerable-by-design APIs used in the EvoMaster security study | crAPI (OWASP/crAPI), VAmPI (erev0s/VAmPI), DVAPI (payatu/DVAPI), dvws-node (snoopysecurity/dvws-node), Damn-Vulnerable-RESTaurant-API-Game (theowni), vulnerable-rest-api (bnematzadeh), Checkmarx/capital, WebGoat | Table 1 of arXiv 2604.00702 lists IDs, #endpoints, LOC |
 | SBFT'26 REST-API fuzzing tool competition | cited in 2604.00702 as "EvoMaster at REST League 2026 Tool Competition" **[C]** | Potential external benchmark protocol; not opened |
+
+### 2.4 Public applications used as case examples (checked 2026-12-14)
+Since 2026-12-14 the workflow documents use these, not the project's lab apps, as [C] case examples. Facts were read from the official repositories:
+- **OWASP crAPI** (`OWASP/crAPI`, branch main): `openapi-spec/crapi-openapi-spec.json` (order status enum, `readOnly` on five `id` fields, no `writeOnly`, no tenant property; `VideoForm`/`ProfileVideo` declare `conversion_params`) and `docs/challenges.md` (Ch1 vehicle IDs leaked elsewhere, Ch5/Ch10 internal video property, Ch7 BFLA delete, Ch8/Ch9 refund without return, Ch13 coupon reuse, Ch14 unauthenticated endpoint). https://github.com/OWASP/crAPI
+- **VAmPI** (`erev0s/VAmPI`, branch master): `openapi_specs/openapi3.yml` (unauthenticated `GET /createdb`, `/users/v1/_debug` returning passwords, public book list `{book_title, user}`, owner-only `secret`) and README (flow, vulnerability list). https://github.com/erev0s/VAmPI
+- **OWASP Juice Shop** (`juice-shop/juice-shop`, branch master): `data/static/challenges.yml` (Deluxe Fraud, Payback Time, Multiple Likes, Expired Coupon, Admin Registration). https://github.com/juice-shop/juice-shop
+- None of the three has a tenant concept (crAPI and VAmPI checked; Juice Shop assumed), so F4 has no public case example.
 
 **Project relevance:** none of these corpora provides **multi-tenant, stateful ground truth with benign twins** (the project's Gap 3). The statement is plausible but should be backed by an explicit corpus table (see AU-1).
 
@@ -186,6 +197,8 @@ QuickREST (ICST 2020, property-based, Karlsson et al.), RestCT, bBOXRT, MINER, R
 
 #### C1.1 RESTler security checkers (ICST 2020) ★★★ [A]
 - See A1. Four rules; checkers are *active* (they send extra requests after a successful sequence, e.g. re-GET a deleted resource, access with a second user). Found bugs in Azure/Office 365 services.
+- **User-namespace rule** (wording checked against the paper PDF, 2026-12-13): "A resource created in a user namespace must not be accessible from another user namespace"; namespaces are defined by the authentication token. The other three rules: use-after-free, resource-leak (a failed create leaves no accessible resource or side effect), resource-hierarchy (a child is not reachable through another parent).
+- **Used in:** S6 proposal §2.1 and §4 (a type-level ownership rule plus an instance created inside the test sequence; default-deny for a non-owner on a strong-tier type). Caveat from our lab: public-by-design resources (ShopFlow products) break the rule, so the implicit-allowance check stays.
 
 #### C1.2 EvoMaster access-policy & injection oracles (Sahin, Zhang, Arcuri; arXiv 2604.00702) ★★★ [R]
 - **Inputs:** OpenAPI + credentials for **≥ 2 users** (ideally one per role). *No formal policy is required*: allow/deny is inferred dynamically from observed 401/403.
@@ -279,7 +292,60 @@ QuickREST (ICST 2020, property-based, Karlsson et al.), RestCT, bBOXRT, MINER, R
 - **Relevance:** the intellectual source of the IDDG; informs `workflow.md` Q6 (crawler as HAR capture assistant).
 
 ### D5. Older differential black-box scanners ★ [C]
-Li & Xue (BLOCK 2011, LogicScope 2013), Li et al. (CODASPY 2014), AuthScope (CCS 2017), DetLogic (2018), Kushnir et al. (ICISSP 2021), Rennhard et al. *Automating the detection of access control vulnerabilities in web applications* (SN Comput Sci 2022; summary page https://gui-testing-wiki.netlify.app/02-Literature/papers/parameter-tampering/Automating-the-Detection-of-Access-Control-Vulnerabilities-in-Web-Applications), IDORD (RAAICON 2025; crawler + parameter mutation + response analysis; https://dspace.bracu.ac.bd/items/0abd3868-6029-4b8d-8619-fd2ecabb874b). All rely on multi-user replay with response-similarity oracles (per BACScan §2.2). Cite as lineage, not as competitors.
+Li & Xue (BLOCK 2011, now §D7; LogicScope 2013), Li et al. (CODASPY 2014), AuthScope (CCS 2017), DetLogic (2018), Kushnir et al. (ICISSP 2021), Rennhard et al. *Automating the detection of access control vulnerabilities in web applications* (SN Comput Sci 2022; summary page https://gui-testing-wiki.netlify.app/02-Literature/papers/parameter-tampering/Automating-the-Detection-of-Access-Control-Vulnerabilities-in-Web-Applications), IDORD (RAAICON 2025; crawler + parameter mutation + response analysis; https://dspace.bracu.ac.bd/items/0abd3868-6029-4b8d-8619-fd2ecabb874b). All rely on multi-user replay with response-similarity oracles (per BACScan §2.2). Cite as lineage, not as competitors.
+
+### D6. Toward Black-Box Detection of Logic Flaws in Web Applications (Pellegrino, Balzarotti; NDSS 2014) ★★★ [A]
+- **Refs:** https://www.s3.eurecom.fr/docs/ndss14_pellegrino.pdf · https://www.ndss-symposium.org/ndss2014/programme/toward-black-box-detection-logic-flaws-web-applications/
+- **Verification note:** abstract read; pattern names, oracle and results below were taken from the PDF by automated extraction on 2026-12-13. Read §4–§6 in full before quoting numbers in the report.
+- **Idea:** infer behavioural patterns from a few network traces of normal use, build a model of the application, then generate test cases from four attack patterns: (1) *multiple execution of repeatable singletons* (an operation never seen repeated, e.g. a voucher submitted twice); (2) *breaking multi-step operations* (re-entering a step of a fixed sequence); (3) *breaking server-generated propagation chains* (substituting a server-issued value from another session); (4) *waypoints detour* (skipping a step every trace performs, e.g. the payment redirect).
+- **Oracle:** an LTL property over observed events (order placed and accepted by the store, but payment and acknowledgement not observed).
+- **Results (authors):** 7 eCommerce applications, 10 previously unknown logic flaws. Of 3,100 tests, 909 violated the property; manual inspection classified 849 (93.4 %) as ordinary bugs and 60 (6.6 %) as vulnerabilities, 5 of them exploitable to pay less or shop for free.
+- **Relevance (high, F5):** the closest prior art to inferring F5 expectations from HAR without a declared state graph. Patterns (1) and (4) are our `single_use` and `precedes` constraints; pattern (3) is the F1/F4 ID substitution. The 93.4 % figure is the evidence for keeping mined F5 constraints at `needs_review` until a human confirms them (S6 proposal §4, §5.3, §5.4).
+
+### D7. State-violation detectors from observed behaviour ★★
+| Work | Tag | Idea | Relevance |
+|---|---|---|---|
+| **BLOCK** (Li, Xue; ACSAC 2011) | [A] | Black-box: extracts invariants over request/response sequences and session-variable values from attack-free traffic (WebScarab proxy), then flags requests and responses that violate them as state-violation attacks | Same input shape as ours (traffic only); evidence for mining F5 constraints from HAR (`workflow.md` §5.1) |
+| **Swaddler** (Cova, Balzarotti, Felmetsger, Vigna; RAID 2007) | [A] | Anomaly detection over the application's *internal* state at critical execution points (PHP); detects attempts to reach inconsistent states such as skipped workflow steps | White-box, so not directly usable; supports the state-variable model of F5 |
+| **Waler** (Felmetsger, Cavedon, Kruegel, Vigna; USENIX Security 2010) | [C] | Infers likely invariants (Daikon) from executions, then model-checks the code for paths that violate them, to find logic vulnerabilities | White-box; supports the optional value-bound constraints (`workflow.md` §5.3). Cited from knowledge, not opened |
+- Refs: BLOCK https://acsac.org/2011/program-files/s151.html (DOI 10.1145/2076732.2076767) · Swaddler https://plse.cs.washington.edu/daikon/pubs/CovaBFV2007-abstract.html
+
+### D8. Fear the EAR: Execution After Redirect (Doupé, Boe, Kruegel, Vigna; ACM CCS 2011) ★★ [A]
+- **Refs:** https://sites.cs.ucsb.edu/~vigna/publications/2011_CCS_EAR.pdf · DOI 10.1145/2046707.2046736 · CWE-698
+- **Idea:** a developer redirects on an authorization failure but the framework keeps executing; in the paper's Rails example the update still runs for a non-admin, while the user only sees the redirect.
+- **Results (authors):** 17 EAR-related CVEs since 2007; 1,173 of 18,127 open-source Rails projects (6.5 %) contained at least one EAR; 485 instances confirmed vulnerable by manual review.
+- **Relevance (oracle):** a deny-looking response does not prove "no state change". Evidence for the S6 proposal §3 safeguard (a readback, when available, overrides a deny status) and for always reading back after a 3xx. For 401/403/404 it supports the safeguard by analogy only (the paper studies redirects).
+
+---
+
+## 6A. Category G: Specification, invariant and policy mining; standards
+
+Not testing tools. They support how the system infers expectations from observations, and where it must not.
+
+### G1. Synoptic (Beschastnikh, Brun, Schneider, Sloan, Ernst; ESEC/FSE 2011) ★★ [A]
+- **Refs:** https://www.cs.ubc.ca/~bestchai/papers/esecfse2011-final.pdf · tool demo https://www.cs.ubc.ca/~bestchai/papers/esecfse2011-tools-final.pdf
+- **Idea:** infer a finite-state model from execution logs, constrained by temporal invariants mined from the logs (always-followed-by, always-precedes, never-followed-by) that hold in every observed trace.
+- **Relevance (F5):** the `precedes`, `allowed_from` and `final` constraints in `workflow.md` §5.3 follow this pattern, including "no counterexample in any trace". The support thresholds (≥ 2 objects, ≥ 2 sessions) are our own assumption, not Synoptic's.
+
+### G2. Daikon (Ernst, Perkins, Guo, McCamant, Pacheco, Tschantz, Xiao; Science of Computer Programming 2007) ★ [C]
+- **Idea:** dynamic detection of likely invariants (value relations) from observed executions.
+- **Relevance:** optional value-bound constraints (`refunded_total ≤ paid_amount`) in `workflow.md` §5.3; also the basis of Waler (§D7). Cited from knowledge; open before citing.
+
+### G3. Mining Attribute-Based Access Control Policies from Logs (Xu, Stoller; DBSec 2014, extended arXiv 1403.5715) ★★ [A]
+- **Refs:** https://arxiv.org/abs/1403.5715v2 · https://www3.cs.stonybrook.edu/~stoller/dbsec2014.html
+- **Key statements (introduction):** logs "provide only a lower bound on the entitlements", so a mined policy must allow over-assignments (permissions not seen in logs); logs can also contain noise, "uses of permissions that should not be granted".
+- **Relevance:** evidence for "inferred allow, never inferred deny" in `operation_permissions` (`workflow.md` §5.1), and for keeping anything mined from HAR below declared policy (`workflow.md` §5), since an observed request may itself be a flaw.
+
+### G4. Standards ★★
+- **RFC 9110, HTTP Semantics** (2022): §15.5.2 401 "the request has not been applied because it lacks valid authentication credentials"; §15.5.4 403 "the server understood the request but refuses to fulfill it". Erratum 7530 discussion (Fielding, 2023): a 401 request is still processed "at least partially" to reach the decision. https://www.rfc-editor.org/rfc/rfc9110 · https://lists.w3.org/Archives/Public/ietf-http-wg/2023AprJun/0225.html
+- **OpenAPI Specification 3.x:** security requirement objects (which auth an operation needs); `readOnly` (sent in responses, not in requests) and `writeOnly` (sent in requests, not in responses). https://spec.openapis.org/oas/latest.html
+- **RFC 3986, URI Generic Syntax** (2005): §3.5, the fragment identifier is separated from the URI before dereference and is handled by the user agent only. https://www.rfc-editor.org/rfc/rfc3986
+- **Relevance:** D3 and the `workflow.md` §7.3 E0 rule (deny status as "not applied"); D8 OpenAPI source (writable and readable sets); D2 anonymous deny from `security`; RFC 3986 explains why single-page-app routes rarely appear as HAR page loads (DR38 limit).
+
+### G5. Leveraging User-Session Data to Support Web Application Testing (Elbaum, Rothermel, Karre, Fisher; IEEE TSE 31(3):187–202, 2005) ★★ [A]
+- **Refs:** https://dblp.uni-trier.de/rec/journals/tse/ElbaumRKF05.html · https://digitalcommons.unl.edu/csearticles/20
+- **Key statements (abstract):** user-session data "can be used to produce test suites more effective overall" than the white-box techniques considered; the faults found by the two classes "differ, suggesting that the techniques are complementary".
+- **Relevance:** evidence that recorded real-user traffic is a good **seed** for exploration (DR38, crawler seeds from HAR). It says nothing about trusting that traffic as policy; D8 still holds.
 
 ---
 
@@ -309,6 +375,7 @@ Li & Xue (BLOCK 2011, LogicScope 2013), Li et al. (CODASPY 2014), AuthScope (CCS
 | F5 | **Burp Suite Pro / DAST** | https://portswigger.net (not opened) | Manual-centric; extensions (Autorize, AuthMatrix); "Burp AT" agentic capability in beta per roundup | Commercial |
 | F6 | **XBOW** | https://xbow.com/blog/xbow-finds-idors-high-accuracy-ambiguous-context (May 2026) | LLM-agent pentester; **multi-account** exploration; "learn what normal access looks like before attacking" (expected-access reasoning) — conceptually similar to the project's inferred-policy idea | Commercial; blog only |
 | F7 | **Invicti** | https://www.invicti.com/blog/web-security/how-to-detect-bola-api-vulnerability (blog, accessible) | Methodology: 3–4 accounts (User A source of IDs, User B cross-user, admin, read-only), authorization matrix, test all HTTP verbs and multi-step flows; "proof-based" scanning claim | Whitepapers/product material may be **gated by a contact form — not accessed**; ranked lowest per brief |
+| F9 | **Rapid7 AppSpider** | https://docs.rapid7.com/appspider/recorded-traffic/ | Imports recorded traffic (HAR, Burp, Fiddler and others) to run attacks; option "Restrict scan to recorded traffic" crawls only the imported URLs. Practice precedent for HAR-seeded crawling (DR38) | Commercial; docs public |
 | F8 | Salt Security, Imperva, Akamai API Security, Postman/SoapUI | per roundup | Runtime/posture or functional-testing products; Akamai now advertises 200+ pre-production API tests | Not DAST authorization testers; skip unless needed |
 
 ---
@@ -430,7 +497,7 @@ Severity: **H** = changes a claim or a result; **M** = fix before M1/M2 review; 
 ## 12. Not found / not verified / excluded
 
 - **Not found:** an open-source tool that combines normative policy + state-graph oracle + safety gateway + benign-twin evaluation (consistent with the project's gap, but absence of evidence — re-search before the final report).
-- **Not opened ([C]):** RESTGPT, NLP2REST, ARTE, QuickREST, RestCT, bBOXRT, MINER, ResTest, Pythia, APIF, TrailBlazer, AuthScope, DetLogic, LogicScope, SBFT'26 competition report, the Petri-net BOLA paper.
+- **Not opened ([C]):** Waler, Daikon (both cited from knowledge for the S6 proposal), RESTGPT, NLP2REST, ARTE, QuickREST, RestCT, bBOXRT, MINER, ResTest, Pythia, APIF, TrailBlazer, AuthScope, DetLogic, LogicScope, SBFT'26 competition report, the Petri-net BOLA paper.
 - **Unverified claims:** Morest repository location; Nautilus code release; BACScan open-sourcing; BOLABuster peer-review/code; ZAP add-on maturity; Metlo/Akto status (all taken from vendor roundup).
 - **Gated/commercial:** Invicti whitepapers (not accessed), Wallarm/APIsec/42Crunch deep docs, Burp product pages.
 - **Excluded:** runtime-protection and posture platforms (Salt, Imperva) and functional-testing tools (Postman, SoapUI) — not dynamic authorization testers.
@@ -467,6 +534,12 @@ Severity: **H** = changes a claim or a result; **M** = fix before M1/M2 review; 
 
 **D — Web BAC**
 - BACScan: https://yuanxzhang.github.io/paper/bacscan-ccs25.pdf · BACFuzz: https://arxiv.org/html/2507.15984v1 · EvoCrawl: https://ndss-symposium.org/wp-content/uploads/2025-366-paper.pdf · Black Widow: https://www.cse.chalmers.se/research/group/security/black-widow
+
+**D6–D8 — Logic flaws and state violations**
+- Pellegrino & Balzarotti NDSS 2014: https://www.s3.eurecom.fr/docs/ndss14_pellegrino.pdf · BLOCK: https://acsac.org/2011/program-files/s151.html · Swaddler: https://plse.cs.washington.edu/daikon/pubs/CovaBFV2007-abstract.html · Fear the EAR: https://sites.cs.ucsb.edu/~vigna/publications/2011_CCS_EAR.pdf · Waler (USENIX Security 2010): not opened
+
+**G — Mining and standards**
+- Synoptic: https://www.cs.ubc.ca/~bestchai/papers/esecfse2011-final.pdf · Daikon (SCP 2007): not opened · Xu & Stoller: https://arxiv.org/abs/1403.5715v2 · Elbaum et al. TSE 2005: https://dblp.uni-trier.de/rec/journals/tse/ElbaumRKF05.html · RFC 9110: https://www.rfc-editor.org/rfc/rfc9110 · RFC 3986: https://www.rfc-editor.org/rfc/rfc3986 · OpenAPI: https://spec.openapis.org/oas/latest.html
 
 **E/F — Tools & vendors**
 - Autorize: https://github.com/Quitten/Autorize · AuthMatrix: https://github.com/SecurityInnovation/AuthMatrix · Akto: https://github.com/akto-api-security/akto · mitmproxy2swagger: https://github.com/alufers/mitmproxy2swagger

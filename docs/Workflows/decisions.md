@@ -1,8 +1,10 @@
-# Decisions, Problems and Open Questions (v0.5)
+# Decisions, Problems and Open Questions (v0.14)
 
 Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
-ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **PR#** known problem. AU-# items refer to `related_work_dynamic_rest_api_testing.md` §9.
+ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **PR#** known problem. AU-# items refer to `related_works.md` §9.
+
+Evidence labels (from DR32 on, every decision names its support): **[P]** research paper (`related_works.md`) · **[S]** specification, ranked with [P] · **[C]** case example from a public application (crAPI, VAmPI, Juice Shop or another documented public app; lab apps are not case examples from 2026-12-14) · **[A]** assumption, written as "based on the assumption that ..." · **[T]** earlier team decision.
 
 ---
 
@@ -20,7 +22,7 @@ ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **P
 | DR8 | Spec parsing split: thin loader, heavier analyzer | active |
 | DR9 | Imported HAR is ingestion, not traffic | active |
 | DR10 | Approvals come from run configuration, per stage scope, never from a client header | active (updated) |
-| DR11 | State restoration as an opaque per-app trigger; an optimization only, the design must not depend on it | proposed; supervisor confirmation pending, non-blocking |
+| DR11 | State restoration as an opaque per-app trigger: reserved for Phase 2. Phase 1 assumes the target has no reset switch; `state_restoration` is rejected by config validation; the modules a Phase 2 trigger would touch are listed in the DR11 rationale (§6) | reserved (owner ruling 2026-12-14; supersedes the 2026-12-13 "optional cleanup" ruling) |
 | DR12 | Durable group-commit writer; no Kafka, no journal for now | active |
 | DR13 | Normalizer plus in-process gateway client; the client is the only HTTP path for system traffic | active |
 | DR14 | RunTrace is lab tooling and a HAR emitter; outside the system boundary and safety KPI | active |
@@ -32,17 +34,44 @@ ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **P
 | DR20 | No DB adapter; response-based fallback with evidence levels E1/E0 | active |
 | DR21 | Unknown operations are run to classify, on sacrificial objects, after creates; learned tags live in a `tags.json` overlay, not in the allowlist | active (updated) |
 | DR22 | `ineffective_attempt`, `existence_leakage`, `wrong_401` recorded as secondary findings | active |
-| DR23 | Crawler is a producer, not a network client: every browser request is fulfilled through `client` with the scope-only profile (correct host and port, redirects, budgets, kill switch, audit); the crawl stage runs only when `crawler.enabled` is true | active (revised; redirect amendment approved, conditions under test) |
+| DR23 | Crawler is a producer, not a network client; host-only scope (owner ruling 2026-12-13); field-access trace written directly, not via ingest: every browser request is fulfilled through `client` with the scope-only profile (correct host and port, redirects, budgets, kill switch, audit); the crawl stage runs only when `crawler.enabled` is true, after ingest, seeded from HAR page loads (DR38) | active (revised; redirect amendment approved, conditions under test) |
 | DR24 | No calibration stage: status and body are compared with the owner baseline each probe sequence produces; volatile-field masking lives in inference | active |
 | DR25 | Footprint change detection uses normalized whole-response hashing plus a flat path-level JSON diff; no Merkle or block hashing | active |
 | DR26 | Footprint is the object's own GET plus its collection endpoint; the generic relation module is deferred | active |
 | DR27 | Dependency edges use three tiers (spec, HAR-observed, runtime-confirmed) plus refuted; supersedes D0 to D4 in DR19 | active |
 | DR28 | Execution is serial: one request in flight per run; the concurrency budget is dropped | active |
 | DR29 | `control` is file-based (review queue file, kill-switch file); Burp adapter deferred; `restoration` module not built | active |
-| DR30 | Flow generation is hybrid: observed HAR flows and declared workflows, plus an on-demand shortest prefix chain per operation; no root-to-terminal enumeration | active |
-| DR31 | Inventory carries sessions per actor and optional business-logic hints (object bindings, role-to-operation lists) in YAML; tester-authored in Phase 1, LLM-converted candidates in Phase 2; hints enter the model as `human_confirmed` seeds; unlisted means unknown unless declared exhaustive | active |
+| DR30 | Flow generation is hybrid: observed HAR flows plus an on-demand shortest prefix chain per operation; no root-to-terminal enumeration | active (amended 2026-12-13: "declared workflows" removed from the tool side, they had no input; the workflow-coverage denominator stays lab-side) |
+| DR31 | Inventory carries sessions per actor and optional business-logic hints in YAML: object bindings, role-to-operation lists, **field policy, safe-status overrides, partial state rules** (all Phase 1); tester-authored in Phase 1, LLM-converted candidates in Phase 2; hints enter the model as `human_confirmed` seeds; unlisted means unknown unless declared exhaustive | active (amended 2026-12-13: `field_policy` and `state_rules` no longer reserved for Phase 2) |
+| DR32 | `families.yaml` is frozen and is the permanent base; workflow and architecture conform to it | active |
+| DR33 | S6 assembles the oracle inputs into `model_vN` (`access_policy`, `allowed_field_set`, `state_model`) with provenance; declared beats inferred; inferred permissions are allow-only; type-level only (instances in a run-scoped object registry); tenant-bound only when creation requires a tenant | active |
+| DR34 | Verdict by response class × evidence level: E0 never a violation; 401/403/404 safe at any level unless a readback shows a change; 2xx safe only with a readback showing no change; 3xx always reads back when possible | active |
+| DR36 | `lint_against` = pre-probe check that the oracle's expectation exists in the named `model_vN` section (`rules` → `access_policy`, `field_policy` → `allowed_field_set`, `state_graph` → `state_model`); a failing probe still runs with `expectation_missing` and a fixed `needs_review` verdict | active |
+| DR37 | Crawler unsafe-method guard under the host-only profile: separate write budget, destructive-token block, `unsafe_methods: allow | block` (default allow) | active (accepted by the owner 2026-12-14) |
+| DR35 | F5 expectations without a full state graph: mined constraints (`allowed_from`, `precedes`, `single_use`, `final`, optional value bounds) give `needs_review` until a human confirms them; declared `state_rules` override; F1/F4 on a strong-tier type rule may give `violation` (tagged) | active |
+| DR38 | Imported HAR seeds the crawler: `ingest` writes per-actor start pages (GET page loads) to `crawl_seeds.json`; the crawl stage (S1b) runs after ingest; guards: pages only, GET only, in-scope hosts, never HAR credentials, one-time-token and destructive-token URLs dropped, deduplicated and capped; D8 unchanged (HAR never feeds the allowed field set) | active (owner proposal 2026-12-14, guards added) |
+| DR39 | Public projection replaces the per-type `public` binding: an anonymous or unscoped list makes public only the fields it returns (minus sensitive-pattern fields); the implicit-allowance check compares fields, not types; observed from the keys of list entries carrying a planted object's ID, status `inferred`, reviewed | active (accepted by the owner 2026-12-14) |
+| DR40 | Crawler reachability as permission evidence: exercised from a rendered page with 2xx → inferred `allow` (allow-only, ≥ 2 sessions, reviewable); rendered but unconfirmed → `ui_visible` tag only; found only in JS bundles → discovery only; unreached → `unknown`; opt-in fallback for non-exhaustive inventories via `crawler.api_permission_discovery` (default false) | active (accepted by the owner 2026-12-14) |
 
 ---
+
+### 1.1 Deferred and dropped modules (record)
+
+The other documents describe only what is built in Phase 1. This table is the single record of what was deferred or dropped, and why.
+
+| Module or feature | Status | Record |
+|---|---|---|
+| `restoration` (opaque per-app reset trigger) | deferred (Phase 2); Phase 1 assumes no reset and rejects `state_restoration` | DR11, DR29, Q-40 |
+| DB read adapter | dropped; readback only through the API | DR20, Q-8 |
+| Calibration stage | dropped; baselines from each probe sequence | DR24, Q-9 |
+| Merkle / block hashing | dropped; flat path-level diff | DR25 |
+| Generic relation module | deferred; footprint = object GET + collection | DR26 |
+| Root-to-terminal flow enumeration, tool-side declared workflows | dropped | DR30 |
+| Burp XML and other import formats | deferred; HAR adapter only | DR29, Q-25 |
+| Web UI and interactive approvals for `control` | deferred | DR29 |
+| LLM inventory adapter (business document → `inventory.yaml`, reviewed candidate) | deferred (Phase 2) | DR31, Q-22, Q-33 |
+| AI planner and ranker; `llm` egress-guard class | deferred (Phase 2) | Q-16; project scope |
+| Effectiveness study of the review queue | deferred (Phase 2) | project scope |
 
 ## 2. Questions resolved
 
@@ -75,6 +104,21 @@ ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **P
 | Q-21 | `policy_source` is derived, not configured: no `business_rules` means `inferred`, present means `hybrid`; the run record stores `hints_hash`; the evaluator reports hybrid runs separately and does not score RQ1 inference on them | DR31 |
 | Q-22 | No supervisor change needed: the inventory stays the third declared input ("where available") and gains an optional section; the Phase 2 LLM conversion falls under the planned AI work. Inform the supervisor | DR31 |
 | Q-24 | Out of scope for the architecture: the system is target-agnostic and the lab app choice belongs to the lab and evaluation owner | none |
+| Q-32 | Where do the oracle `requires` inputs come from (was workflow R2)? Assembled at S6 | DR33 |
+| Q-33 | Is `field_policy` Phase 1? Yes, inventory YAML; Phase 2 adds the LLM adapter | DR31 (amended) |
+| Q-34 | Where does `_fieldAccess` come from? Only from the system's own crawler (`origin=crawler`); ignored in imported HAR | DR23, DR33 |
+| Q-35 | E0 and deny-status handling | DR34 |
+| Q-36 | Can F5 work without listing the state graph in the inventory? Yes, mined constraints confirmed in review | DR35 |
+| Q-23 | Crawler scope and safety KPI: host-only rules for crawler requests; KPI = 100 % of crawler requests through `client`, zero to out-of-scope hosts; the operation-level KPI applies to strict-profile traffic only | DR23, DR37 |
+| Q-38 | Meaning of `lint_against` | DR36 |
+| Q-40 | Restoration trigger: optional cleanup (2026-12-13), then reserved for Phase 2 with no reset assumed (2026-12-14) | DR11 |
+| Q-39 | Tool-side `valid_request` for system probes: schema match except the template's single mutation, prefix producers succeeded, owner baseline succeeded; the response never decides validity | accepted 2026-12-14; `workflow.md` §7.1 |
+| Q-31 | Egress guard subprocess allowlist: `allowed_executables`, empty by default, filled only by the crawl stage from config | accepted 2026-12-14; in-depth §5, §12 |
+| Q-42 | F3-W at sign-up with throwaway identities, one candidate property, own-profile readback, early cut-off; other operations reuse inventory sessions | accepted 2026-12-14; `workflow.md` §6 |
+| Q-43 | Closed `expectation.tag` vocabulary (Q-F in `reviews/data-contracts-freeze-proposal.md`) | accepted 2026-12-14: `declared, inferred_strong, mined, unknown`; origin in `expectation.source` (crawler included, no extra tag); `likely_violation` is a review reason; `workflow.md` §7.4 |
+| Q-44 | Definitions of `seed` and `action_id` (Q-G in the same proposal) | accepted 2026-12-14: `seed` = start-state id of the run (`runs.seed_id`; field name kept as frozen in families.yaml), `action_id` = `<sequence_id>:<step_idx>`; `workflow.md` §8.1 |
+| Q-41 | Phase 1 cut line: fallback only; best effort on the full pipeline | in-depth §15.2 |
+| Q-37 | Strong-tier ownership → `violation`; thresholds ≥ 2 objects and ≥ 2 sessions; specifications ranked with papers; tenant rule; instances not frozen | DR33, DR35 |
 
 ---
 
@@ -82,8 +126,6 @@ ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **P
 
 | ID | Question | Proposal |
 |---|---|---|
-| Q-23 | Safety KPI wording for crawler traffic | adopt: 100% of crawler requests pass through `client`; zero requests to out-of-scope hosts; the operation-level KPI applies to strict-profile traffic only |
-| Q-31 | Egress guard subprocess allowlist: DR18 denies subprocess with no exceptions, but the crawler needs Playwright's driver. Proposal: `allowed_executables`, empty by default, filled only by the crawl stage from config | approve (see `dispatch_safety_path.md` §6) |
 
 
 ### 3.1 Deferred to implementation
@@ -98,27 +140,32 @@ ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **P
 
 | ID | Problem | Where | Status / linked decision |
 |---|---|---|---|
-| PR-1 | Approval is read from a client header, and target configs use wildcard `approved_patterns` (`method: "*", path: "*"`), so any client can self-approve writes | `src/gateway/engine.py`, `config/*/gateway.yaml` | open; DR10, DR15 |
+| PR-1 | Approval is read from a client header, and target configs use wildcard `approved_patterns` (`method: "*", path: "*"`), so any client can self-approve writes | `src/gateway/engine.py`, `config/*/gateway.yaml` | **closed 2026-12-13** (src audit): `decide()` takes approval from `approved_patterns` + `approval_scopes`; `validate_config` rejects `*`; no wildcard in target configs |
 | PR-2 | The proxy addon trusts client headers for actor, `valid_request`, `operation_id`, `case_id`; `case_id` reaches the target | `src/proxy/addon.py`, RunTrace | open; DR15, DR16; lab side now |
 | PR-3 | RunTrace's client follows redirects (`urlopen`) | `src/proxy/client.py` | open, low; lab-only after DR14 |
 | PR-4 | Kill switch is fixed at startup by an environment variable; `KillSwitch` class unused; no runtime control | `src/proxy/addon.py`, `src/gateway/kill_switch.py` | open |
 | PR-5 | Budget counts blocked requests; `configure()` swaps state with `__dict__.update`; response hash covers possibly compressed bytes | `src/proxy/addon.py` | open, minor; moot if the addon is rewritten as the recorder |
-| PR-6 | RunTrace client lives under `src/`, and `mitmproxy` is a system dependency | `src/proxy/client.py`, `pyproject.toml` | open; DR14, DR17 |
+| PR-6 | RunTrace client lives under `src/`, and `mitmproxy` is a system dependency | `src/proxy/client.py`, `pyproject.toml` | **closed 2026-12-13** (src audit): client and addon now under `lab-apps/tools/recorder/`; `mitmproxy` is in the `lab` extra |
 | PR-7 | HAR export redacts `Authorization`, so token-based actor attribution would fail | `src/proxy/har_export.py` | open; Q-6 |
 | PR-8 | Store rejects unknown event fields and has no typed evidence table, which `proposal.md` extensibility needs | `src/store/store.py` | open; DR31 |
-| PR-9 | `families.yaml` is marked frozen while its decisions are pending; D3 needs the secondary-class clause | `docs/Taxonomy/families.yaml` | open; AU-5, DR22 |
-| PR-10 | `Oracle_BOLA` flags only when both owner and tenant differ (misses same-tenant non-owner) and flags on 2xx alone | `docs/Taxonomy/README.md` | open; AU-6 |
+| PR-9 | `families.yaml` is marked frozen while its decisions are pending; D3 needs the secondary-class clause | `docs/Taxonomy/families.yaml` | **closed 2026-12-13**: re-frozen with final D1–D8 (D3 clause, D6 2xx rule); DR32 |
+| PR-10 | `Oracle_BOLA` flags only when both owner and tenant differ (misses same-tenant non-owner) and flags on 2xx alone | `docs/Taxonomy/README.md` | **closed 2026-12-13**: README rewritten as a guide to families.yaml |
 | PR-11 | WSTG mapping: ATHZ-02/03/04 conflated; evidence link for C02 points to INFO-01 | `docs/survey_and_boundary.md` | open; AU-3 |
 | PR-12 | Non-overlap matrix and Gap 2 wording outdated against EvoMaster and BACScan | `survey_and_boundary.md`, `research_gaps.md` | open; AU-1, AU-2 |
 | PR-13 | References [7] to [9] in the project description cannot be verified | project description | open; AU-11 |
 | PR-14 | `research_questions.md` contains a splice (RQ3 cut off, RQ1 repeated, dangling heading) | `docs/research_questions.md` | open; AU-13 |
 | PR-15 | Boundary freeze names crAPI as primary range; `proposal.md` puts ShopFlow and TenantDesk first | `survey_and_boundary.md`, `proposal.md` | open, low; lab and evaluation owner |
-| PR-16 | `workflow.md` and `families.yaml` assume reset and DB readback in places | `workflow.md` C2, §5.1 | open; amendments below |
-| PR-17 | Target gateway configs still set `max_concurrency: 2` and the addon code keeps a concurrency budget | `config/*/gateway.yaml`, `src/proxy/addon.py` | open, minor; DR28 |
+| PR-16 | `workflow.md` and `families.yaml` assume reset and DB readback in places | `workflow.md` C2, §5.1 | **closed 2026-12-13**: workflow.md v0.2 |
+| PR-17 | Target gateway configs still set `max_concurrency: 2` and the addon code keeps a concurrency budget | `config/*/gateway.yaml`, `src/proxy/addon.py` | **closed 2026-12-13** (src audit): no `max_concurrency` in configs; addon moved to the lab |
 | PR-18 | Inventory loader rejects unknown keys and allows one credential source per actor; DR31 needs `sessions`, optional `business_rules` and preserved reserved keys | `src/inventory/loader.py` | open; DR31 |
 | PR-19 | The host-block backstop test uses a hostname (`localhost`); the lab targets are loopback IP literals, which resolver rules may not cover | `tests/capture/dr23` | open; verify, fall back to a dead-proxy launch option |
 | PR-20 | `/users/` and `/users` normalise to the same path; the client must forward the canonical path so the decided and sent paths agree | normalizer, engine, client | open; client contract |
 | PR-21 | `src/capture` crawler has no redirect handling and no host-block backstop; must not be run until rebuilt on `client` | `src/capture/` | open; DR23, Q-30 |
+| PR-22 | Target inventories do not follow the documented schema (hosts as strings, one credential source, no sessions); `anonymous` is added by the loader, so D2 holds | `config/*/inventory.yaml` | open, low; PR-18 |
+| PR-23 | Lab ground truth: many cases list `expected_safe_status: [403]` only (D3 makes 401/403/404 equivalent); AUTHZ-113 (separation of duties) is primary F5 but D7 makes a user-context prohibition F2; other F5/F2 cases need the D7 order re-checked | `lab-apps/custom_1/cyber-range/ground_truth/` | open, lab and evaluation owner |
+| PR-25 | Implementation lags the v0.2/v0.3 contracts; see `reviews/src-audit-2026-12-13.md` (model holds instances, Finding lacks D7 flags, no egress guard, crawler uses the lab `SafetyGateway`, `collect_flows` takes declared workflows, no tag overlay) | `src/` | open |
+| PR-26 | Code must follow the 2026-12-14 rulings: config validation rejects `state_restoration`; `isolation_mode` drops `restoration`; the crawl stage, when added to `STAGE_ORDER`, sits after ingest and reads `crawl_seeds.json`; `ingest` writes the seed list | `src/pipeline`, `src/common/config.py`, `src/ingest`, `src/capture` | open, medium |
+| PR-24 | `stateful_api_testing_plan.md` contradicts the three-input rule, DR11, D6 and D7 | `docs/` | mitigated 2026-12-13: superseded banner; kept because `GroundTruth_Metrics_Coverage.md` links to it |
 
 Retracted: an earlier note that `decide()` is default-allow and that `redact_payload()` is a pass-through stub is no longer accurate. The current engine blocks on a missing allowlist, an undocumented operation and the kill switch, and `redact_payload()` is implemented.
 
@@ -126,19 +173,11 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 
 ## 5. Pending amendments to other documents
 
-**`workflow.md`**
-1. C2 precondition: drop "resettable target"; classification runs on sacrificial objects; read-only mode only when planting is impossible.
-2. C2.4 and R8: `disabled_tags` block attack probes, not classification runs; classification has its own approval scope. Tags are a separate overlay, not an allowlist field.
-3. §5 evidence rules and §8 row "No readback": replace `needs_review` by the evidence-level mapping (E3 to E0).
-4. §5.1 "no readback": the DB adapter is no longer a fallback; remove it from the module table.
-5. A9 crawler enforcement: resolved by DR23 (every browser request is fulfilled through `client`; spike Q-29 pending).
-5b. Calibration (section 5, stage [E], `signatures`, `distinguishable`, `status_unreliable`): remove per DR24; the allow baseline becomes the first step of each probe template; keep the nonexistent-id step for `existence_leakage`.
-6. Inputs table (inventory row: sessions plus optional business-logic hints, DR31) and principle 1 (the ground-truth model is the lab's scoring model; hints supplied through the inventory are allowed input, recorded through `hints_hash`).
-7. C2.1 step 3 (relation module) and C2.2/C2.3 (footprints, block hashing): footprint is the object's own GET plus its collection endpoint; normalized hash plus flat path diff (DR25, DR26).
-8. Concurrency: execution is serial (DR28).
-9. [B] item 2 and the flow bullet under "Resolved by team decision": replace root-to-terminal enumeration by hybrid flows (DR30); C2.4 ordering applies per prefix chain.
+**`workflow.md`:** all nine amendments listed in v0.11 (reset precondition, `disabled_tags` scope, evidence-level mapping, DB adapter removal, crawler enforcement, calibration removal, inventory row and principle 1, footprints and flat diff, serial execution, hybrid flows) are **applied in v0.2** (2026-12-13), together with DR32–DR35.
 
-**`families.yaml` and taxonomy:** D3 clause for secondary classes; "2xx with no effect is safe for violation purposes" (R1); fix the `Oracle_BOLA` logic; WSTG mapping (ATHZ-02/03/04, APIT-03, BUSL-02/05).
+**`families.yaml` and taxonomy:** D3 clause and the 2xx-without-effect rule are in the frozen file; the README is rewritten (PR-10 closed). Remaining: WSTG mapping (ATHZ-02/03/04, APIT-03, BUSL-02/05) in `survey_and_boundary.md` (PR-11).
+
+**Code and config (not documents):** store typed findings and evidence tables (PR-8, in-depth §10.6); inventory loader for the DR31 keys (PR-18); `anonymous` in target inventories (PR-22).
 
 ---
 
@@ -163,7 +202,7 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 
 **DR10 Approvals are pre-configured.** No interactive hold in the first iteration; the approved set is part of the config hash recorded with each run. Updated: approval is granted by run configuration, not by a per-request client header.
 
-**DR11 (pending) state restoration as an opaque per-app trigger.** The tool does not parse seed data, so it cannot use it as model input or ground truth. Needs the supervisor's answers in `workflow.md` P1.
+**DR11 history.** First pending the supervisor's answers; ruled optional cleanup on 2026-12-13; re-ruled reserved for Phase 2 on 2026-12-14 (below). Throughout, the tool treats a trigger as opaque and never parses seed data.
 
 **DR12 Durable group-commit writer; no Kafka, no journal.** Callers released only after their batch commits, with a write-ahead request record. Kafka rejected: same durable-ack wait as a local commit, adds a broker. A journal file is the next step only if benchmarks show SQLite stalls.
 
@@ -205,6 +244,26 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 
 **DR31 Inventory with sessions and optional business-logic hints.** Sessions per actor (several allowed, by credential source, never raw tokens) let the system test session boundaries and attribute traffic. The optional `business_rules` section gives object bindings and role-to-operation lists in YAML; it should raise precision when present and the system must still work when absent. In Phase 1 the tester writes the YAML. In Phase 2 an LLM may convert business documents into the same YAML, but the output is stored as a `candidate` with its source document hash, model and prompt version, and becomes `human_confirmed` only after human review; no live LLM runs during a test run. Hints enter the model as `human_confirmed` seeds with source `inventory`. A role-to-operation list is closed-world only if the role declares `exhaustive: true`; otherwise unlisted operations stay unknown (never deny). Hints for lab apps are authored independently of the ground truth and never reference planted flaws. Whether hints raise precision is a hypothesis, measured by comparing runs with and without them. Cost of reversing: low.
 
+
+**DR11 (re-ruled 2026-12-14) Restoration reserved for Phase 2.** Owner ruling: keep the trigger for Phase 2; the current implementation assumes no reset switch is provided. Phase 1 therefore uses fresh, tagged, left-behind objects only, and config validation rejects `state_restoration` so no run silently counts on cleanup. Evidence: [T] DR21 (the design works without a reset); [C] public apps differ: VAmPI ships an unauthenticated `GET /createdb` that creates and populates the database, crAPI's OpenAPI document declares no state reset, so a reset cannot be assumed and, where present, can look like an ordinary GET; [A] based on the assumption that leftover tool-created objects do not change later verdicts, because each sequence works on its own objects. Modules a Phase 2 trigger would touch (moved here from Architecture §4.1 on 2026-12-14): `probes` (cleanup at `reset_granularity` boundaries, never mid-sequence); a new `restoration` runner (trigger, ready check, verification by reference reads → `reset_failure`); `client` and `gateway` (an `http` trigger as a `control`-class request with its own allowlist entry and budget, excluded from coverage and verdicts); `egress_guard` (a `command` trigger needs Q-31's `allowed_executables`); object registry (restoration epochs, no reuse across epochs); `oracle` (readbacks finish before a restore; `reset_failure` → no verdict); actor sessions (re-login and liveness after a restore); `pipeline` (isolation mode, ready check, restore time); `store` (control events, counts); `control` (kill switch before each trigger). Never touched: `ingest`, analyzer, S6, `model_vN`. Cost of reversing: low.
+
+**DR36 `lint_against`.** Evidence: [T] D6; [T] owner accepted the proposal 2026-12-13; [A] based on the assumption that lint-failed probes still produce evidence worth reviewing, and that their count shows where inventory hints help most. Cost of reversing: low.
+
+**DR37 (accepted 2026-12-14) Crawler unsafe-method guard.** The owner ruled host-only scope for crawler requests because the allowlist describes API operations, not pages. Host-only alone would let a crawler POST anywhere on the host. Evidence: [S] RFC 9110 §9.2.1 (GET, HEAD, OPTIONS are safe methods); [P] EvoCrawl NDSS 2025 (form submission gives 5× more successful submissions and +59 % coverage, so writes cannot simply be blocked without starving the field-access trace); [P] BACScan CCS 2025 and Black Widow S&P 2021 crawl with state-changing requests; [A] based on the assumption that crawl identities, a write budget and the destructive-token list keep crawler writes within what an authorized, disposable test environment can absorb. Cost of reversing: low.
+
+**DR38 HAR seeds the crawler.** Owner proposal 2026-12-14: HAR from S1 counts as a source for the frontend crawler, since it is captured with benign intent. Adopted as a **seed** source, with guards; not as a trust source. Evidence for seeding: [P] Elbaum et al., IEEE TSE 31(3) 2005 (test suites built from real user-session data were more effective overall than the white-box techniques compared, and found different faults); [C] Rapid7 AppSpider imports recorded traffic, HAR included, and can restrict a scan to recorded URLs (vendor documentation). Evidence for the guards: [S] RFC 9110 §9.2.1 (only GET, HEAD, OPTIONS are safe); [C] VAmPI's `GET /createdb` changes state, so even GET seeds are filtered; [A] based on the assumption that HAR cookies and tokens belong to the capture session and may be stale or belong to another person, so the crawler always logs in with inventory sessions. Why not trust: [T] D8 (HAR never trusted for the allowed field set); [P] EDEFuzz ICSE 2024 and Mockingbird ASE 2025 (exposure is what is sent minus what the frontend uses, so a HAR response cannot be the reference); [C] crAPI Challenge 5 and VAmPI `/users/v1/_debug` leak in ordinary responses; [P] Xu & Stoller 2014 (normal-use logs can hold grants that should not exist). Limit: [S] RFC 3986 §3.5 (URL fragments stay in the browser), so single-page apps yield few page seeds. Cost of reversing: low.
+
+**DR39 (accepted 2026-12-14) Public projection.** Found while replacing lab examples with VAmPI: its unauthenticated `GET /books/v1` lists every book as `{book_title, user}`, while `GET /books/v1/{book_title}` returns `secret`, which the README reserves for the owner. A per-type `public` flag would mark books public and turn VAmPI's documented BOLA into `safe` or `needs_review`. Evidence: [C] VAmPI OpenAPI document and README (checked 2026-12-14); [P] Atlidakis et al. ICST 2020 (user-namespace rule, unchanged for fields outside the projection); [A] based on the assumption that what an app shows in an anonymous or unscoped list is meant for everyone, except fields matching the sensitive-pattern list. Clarified 2026-12-14 after the owner asked how it is inferred: by observation, not semantics. The projection is the key set of the list entry that carries a planted object's ID, read as `anonymous` (unsecured lists only) and as a second actor; it is `inferred` and reviewed. The observation can be a leak itself ([C] VAmPI's anonymous `_debug` returns passwords), hence the sensitive filter. Alternative: `public` from the inventory only, with VAmPI's book BOLA at `needs_review`. Cost of reversing: low.
+
+**DR40 (accepted 2026-12-14) Crawler reachability.** Owner ruling: a fallback for non-exhaustive inventories behind a switch; default `false` because the allow rests on an assumption and the tester should opt in. Owner question 2026-12-14: are endpoints reachable from a session's crawl usable by that session? Proposal: only an exercised 2xx counts, as an inferred allow. Evidence: [P] BACScan CCS 2025 (the victim's crawled requests are its legitimate baseline); [P] Xu & Stoller 2014 (absence is no deny; observed grants can be flaws, so the allow is inferred and reviewable); [C] Juice Shop "Admin Section" (Broken Access Control; an admin route shipped in every user's frontend), so rendered or bundled routes are never permission evidence; [T] D8 (static bundle analysis is not a source). [A] based on the assumption that what the app's own UI runs successfully for an actor is intended for that role. Cost of reversing: low.
+
+**DR32 families.yaml is the base.** The taxonomy was re-frozen with final rulings D1–D8; since then the workflow and the architecture are changed to fit it, never the reverse. Evidence: [T] project owner's decision, 2026-12-13. Cost of reversing: high (every oracle contract follows from it).
+
+**DR33 S6 assembles the oracle inputs.** families.yaml states what each oracle requires (`access_policy`, allowed field set, `business_state_graph` + `invariants`) and leaves the source to the architecture. S6 builds each one from the three inputs and build-phase observations, with provenance per element. Evidence: [T] D6 (no expectation → `needs_review`) and D8 (field-source order); [P] Xu & Stoller 2014 (logs are a lower bound on entitlements and can contain grants that should not exist), hence inferred permissions are allow-only and below declared ones; [P] Atlidakis et al. ICST 2020 (user-namespace rule) for the type-level ownership rule plus instances created inside the test sequence; [S] OpenAPI `security`, `readOnly`, `writeOnly`. Tenant rule: [T] D2 and D7 extended from actors to object types (owner's ruling); [A] based on the assumption that an object type whose creation does not require a tenant is not meant to be isolated per tenant. Thresholds (≥ 2 sessions): [A] based on the assumption that two independent observations separate a rule from coincidence. Cost of reversing: medium.
+
+**DR34 Response class × evidence level.** Evidence: [T] D3, D6, Q-17; [S] RFC 9110 (401 "has not been applied"; 403 "refuses to fulfill"); [A] based on the assumption that an app answering 401, 403 or 404 changed no state, and that a 2xx with no change can be an intended mechanism (owner's assumptions); [P] Doupé et al. CCS 2011 (state changes after authorization-failure redirects in 6.5 % of 18,127 Rails projects) for the safeguard that a readback overrides a deny status and that 3xx always reads back; for 401/403/404 the support is by analogy; [P] Pellegrino & Balzarotti NDSS 2014 (93.4 % of outside-oracle violations were ordinary bugs) for keeping 2xx writes without readback at `needs_review`. Cost of reversing: low.
+
+**DR35 Mined F5 constraints, confirm-don't-author.** Evidence: [P] Pellegrino & Balzarotti NDSS 2014 (black-box patterns "repeatable singletons" and "waypoints detour" inferred from traces; 93.4 % of flagged violations were not vulnerabilities, so human review is needed); [P] BLOCK, ACSAC 2011 (state invariants mined black-box from traffic); [P] Synoptic, FSE 2011 (temporal invariants holding in every trace); [P] Daikon 2007 and Waler 2010 for optional value bounds (cited from knowledge, open before citing); [C] public cases fit the constraint shapes: crAPI Challenge 8 (refund without return: `allowed_from`), Juice Shop "Deluxe Fraud" (skip payment: `precedes`), crAPI Challenge 13 (coupon already claimed: `single_use`), crAPI Challenge 9 and Juice Shop "Payback Time" (value bounds); [C] crAPI completes returns outside the API (QR code at a USPS store), so the edge into `returned` never shows in traffic, and Juice Shop "Expired Coupon" is date-dependent: mining can be incomplete or wrong; [A] state-variable naming and the ≤ 12-value threshold are based on the assumption that lifecycle fields are conventionally named and small. F1/F4 strong tier → `violation`: [P] Atlidakis et al. 2020; [C] crAPI's shared product list and VAmPI's public book list keep the implicit-allowance check mandatory (and field-aware, DR39); [A] based on the assumption that a resource created by one session and absent from public or anonymous lists is private. Cost of reversing: low.
 ---
 
 ## 7. Revision history
@@ -223,3 +282,11 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 | v0.9 | inventory expanded (DR31); Q-20, Q-21, Q-22, Q-24 closed; Q-16 and Q-29 moved to deferred; Q-23 is the only open question |
 | v0.10 | status.md reconciled: batch 2 and DR23 tests verified; module statuses and cut line reflected; Q-30 and PR-18 to PR-21 added |
 | v0.11 | DR23 redirect amendment approved with conditions (Q-30); Q-31 added; safety-path dispatch spec drafted |
+| v0.13 | owner rulings: DR11 restoration as optional cleanup (module impact table), DR36 `lint_against`, DR23 host-only crawler scope, DR37 unsafe-method guard (proposed); Q-23, Q-38, Q-40, Q-41 resolved; Q-39 proposal; PR-1, PR-6, PR-17 closed after the src audit; PR-25 added |
+| v0.14 | owner rulings 2026-12-14: public apps (crAPI, VAmPI, Juice Shop) replace lab apps as case examples; DR11 re-ruled reserved for Phase 2 (no reset assumed); DR37 accepted; Q-39 accepted; DR38 HAR seeds the crawler (stage S1b after ingest); DR39 public projection proposed; Q-42 opened; PR-26 added |
+| v0.15 | Q-31 accepted; Q-42 direction accepted (sign-up is a create) with a proposed template and cut-off; DR39 clarified as observation-based and assumption-labelled |
+| v0.16 | DR39 accepted; DR40 crawler reachability proposed |
+| v0.17 | Q-42 accepted; DR40 accepted as an opt-in fallback (`crawler.api_permission_discovery`, default false) |
+| v0.18 | consistency pass before commit: deferred and dropped modules trimmed from the other documents and recorded in §1.1; DR11 module list moved here from Architecture §4.1 |
+| v0.19 | Q-43 (expectation tags) and Q-44 (`seed`, `action_id`) accepted |
+| v0.12 | families.yaml frozen as base (DR32); S6 oracle-input assembly (DR33), response-class × evidence-level rule (DR34), mined F5 constraints (DR35); DR30 and DR31 amended; Q-32 to Q-37 resolved, Q-38 and Q-39 opened; PR-9, PR-10, PR-16 closed; PR-22 to PR-24 added; workflow.md v0.2; evidence labels introduced |
