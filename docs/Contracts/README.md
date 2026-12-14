@@ -15,6 +15,7 @@ Files in this folder:
 | `examples/findings.example.jsonl` | 21 example Findings: every family (F3 as R and W) × every verdict, plus one secondary of each class; all validate |
 | `examples/events.example.jsonl`, `examples/run.example.json` | one F1 probe sequence (prefix, baseline, attack, nonexistent-id), one imported event, one gateway-blocked attack; a matching `run.json` |
 | `CHANGELOG.md` | every change to any contract, with its version bump |
+| `INVENTORY.md`, `inventory-1.0.0.schema.json`, `examples/inventory.*.example.yaml` | **input** contract for `inventory.yaml` (what the tool reads, not what it hands to evaluation); **DRAFT 1.0.0**, pending owner inspection |
 
 The schemas and examples are generated from this file and checked against `families.yaml` (closed families, secondary classes and `evidence_required` keys). If a schema and this file disagree, this file wins and the schema is the bug. The examples are non-normative: values are illustrative, and operation names imitate crAPI, VAmPI and a multi-tenant ticket app. Where this file and `docs/Taxonomy/families.yaml` disagree, `families.yaml` wins and this file is the bug.
 

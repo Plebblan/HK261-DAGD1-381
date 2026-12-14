@@ -2,6 +2,10 @@
 
 Rules: README.md §9. Every entry names the contract, the version bump and the decision that approved it.
 
+## inventory 1.0.0 DRAFT (2026-12-14)
+
+Input contract for `config/<target>/inventory.yaml`, requested by the owner 2026-12-14 for inspection; not frozen. Normative text `INVENTORY.md`, schema `inventory-1.0.0.schema.json`, three non-normative examples. Based on DR31 and the revised INV-1 to INV-5 of `reviews/ai-assist-and-inventory-proposal.md`: `allowed_paths` removed from `hosts` (scope is `gateway.yaml` only); per-role and per-tenant permissions in `business_rules.role_operations`; new `resources` section; `provenance` reserved for DR42. Current `config/*/inventory.yaml` files validate with deprecated forms once `schema_version` and `target_id` are added.
+
 ## 1.0.0 (2026-12-14)
 
 First freeze, approved by the owner (DR41; questions Q-45 to Q-50 in `docs/Workflows/decisions.md`).

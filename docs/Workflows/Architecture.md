@@ -196,4 +196,4 @@ repo/
 
 ## 9. Decisions, problems and open questions
 
-Tracked in `decisions.md`: the decision log (DR1 to DR40), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.
+Tracked in `decisions.md`: the decision log (DR1 to DR42; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.

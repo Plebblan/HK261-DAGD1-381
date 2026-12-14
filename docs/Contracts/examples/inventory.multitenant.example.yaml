@@ -1,0 +1,59 @@
+# Non-normative example: a multi-tenant ticket app (imitation; not a lab inventory, no planted cases referenced).
+schema_version: "1.0.0"
+target_id: ticket-app
+
+hosts:
+  - base_url: http://127.0.0.1:8001
+
+roles:
+  - {name: admin}
+  - {name: agent}
+  - {name: member}
+tenants: [acme, globex]
+
+actors:
+  - label: acme-admin
+    role: admin
+    tenant: acme
+    identifiers: {username: acme-admin, user_id: 1}
+    sessions: [{session_id: acme-admin-1, credential: env:TICKET_ACME_ADMIN_PW}]
+  - label: acme-member
+    role: member
+    tenant: acme
+    identifiers: {username: acme-member, user_id: 3}
+    sessions:
+      - {session_id: acme-member-1, credential: env:TICKET_ACME_MEMBER_PW}
+      - {session_id: acme-member-2, credential: env:TICKET_ACME_MEMBER_PW}
+  - label: globex-member
+    role: member
+    tenant: globex
+    identifiers: {username: globex-member, user_id: 7}
+    sessions: [{session_id: globex-member-1, credential: env:TICKET_GLOBEX_MEMBER_PW}]
+
+resources:
+  - name: ticket
+    id_params: [ticket_id]
+  - name: user
+    id_params: [user_id]
+
+business_rules:
+  object_bindings:
+    - {resource: ticket, bound_to: tenant, tenant_field: tenant_id}
+    - {resource: user,   bound_to: tenant, tenant_field: tenant_id}
+  role_operations:
+    - role: member
+      exhaustive: true
+      operations: [list_tickets, create_ticket, get_ticket, add_comment, list_comments, get_me]
+    - role: admin
+      exhaustive: false
+      paths: ["* /users/**", "* /tickets/**"]
+    - role: agent
+      tenants: [acme]                  # this permission holds only inside tenant acme
+      operations: [assign_ticket, transition_ticket]
+  field_policy:
+    - resource: user
+      read:  {member: [user_id, username], admin: "*"}
+      write: {member: [display_name], admin: [display_name, role]}
+      exhaustive: true
+  safe_status_overrides:
+    get_ticket: [400]
