@@ -1,0 +1,1054 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hk261:contracts:finding:1.0.0",
+  "title": "Finding",
+  "description": "Frozen 1.0.0 (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §6. A secondary finding copies verdict, family, target and evidence of its primary and adds secondary_class.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "finding"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "finding_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "finding_class": {
+      "enum": [
+        "primary",
+        "secondary"
+      ]
+    },
+    "secondary_class": {
+      "enum": [
+        "ineffective_attempt",
+        "existence_leakage",
+        "wrong_401",
+        null
+      ]
+    },
+    "primary_finding_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "linked_secondary_findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sequence_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action_id": {
+      "type": "string",
+      "pattern": "^.+:[0-9]+$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "seed": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verdict": {
+      "enum": [
+        "violation",
+        "safe",
+        "needs_review"
+      ]
+    },
+    "review_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Open vocabulary (vocab-1.0.0.yaml)."
+    },
+    "family": {
+      "enum": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ]
+    },
+    "subtype": {
+      "enum": [
+        "R",
+        "W",
+        null
+      ]
+    },
+    "secondary_families": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "F1",
+          "F2",
+          "F3",
+          "F4",
+          "F5"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "provisional": {
+      "type": "boolean"
+    },
+    "tenant_unknown": {
+      "type": "boolean"
+    },
+    "expectation": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "enum": [
+            "declared",
+            "inferred_strong",
+            "mined",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "inventory",
+            "openapi",
+            "crawler",
+            "inferred_har",
+            "inferred_runtime",
+            "human_review",
+            null
+          ]
+        },
+        "status": {
+          "enum": [
+            "inferred",
+            "probed",
+            "human_confirmed",
+            "rejected",
+            null
+          ]
+        },
+        "tier": {
+          "enum": [
+            "strong",
+            "medium",
+            "weak",
+            null
+          ]
+        }
+      },
+      "required": [
+        "tag",
+        "source",
+        "status",
+        "tier"
+      ],
+      "additionalProperties": true
+    },
+    "expectation_missing": {
+      "type": "boolean"
+    },
+    "evidence_level": {
+      "enum": [
+        "E3",
+        "E2",
+        "E1",
+        "E0"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resource_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "test_actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_actor_kind": {
+          "enum": [
+            "inventory",
+            "throwaway"
+          ]
+        },
+        "test_actor_context": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tenant": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "role",
+            "tenant"
+          ],
+          "additionalProperties": true
+        },
+        "reference_actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "field": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attempted_edge": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state_var": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "state_var",
+                "from",
+                "to"
+              ],
+              "additionalProperties": true
+            }
+          ]
+        }
+      },
+      "required": [
+        "operation_id",
+        "method",
+        "route_template",
+        "resource_type",
+        "test_actor",
+        "test_actor_kind",
+        "test_actor_context",
+        "reference_actor",
+        "object_ref",
+        "field",
+        "attempted_edge"
+      ],
+      "additionalProperties": true,
+      "description": "Join keys; every key always present (Q-47)."
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Advisory grouping key (Q-45); never ground truth."
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "probe_template": {
+      "type": "string",
+      "pattern": "^F[1-5](\\.[RW])?\\.[a-z0-9_]+$"
+    },
+    "isolation_mode": {
+      "enum": [
+        "fresh_objects",
+        "read_only"
+      ]
+    },
+    "gateway_verdict": {
+      "const": "forwarded"
+    },
+    "contracts_version": {
+      "const": "1.0.0"
+    },
+    "evidence_common": {
+      "type": "object",
+      "properties": {
+        "request_event": {
+          "type": "string",
+          "minLength": 1,
+          "description": "event_id in events.jsonl"
+        },
+        "body_diff": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "before_after_state": {
+          "oneOf": [
+            {
+              "const": "n/a"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "before",
+                "after"
+              ],
+              "additionalProperties": true
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_event",
+        "body_diff",
+        "before_after_state"
+      ],
+      "additionalProperties": true
+    },
+    "evidence_family": {
+      "type": "object",
+      "description": "Exactly the block for `family` (+ `subtype`); keys = families.yaml evidence_required."
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "finding_id",
+    "finding_class",
+    "secondary_class",
+    "primary_finding_id",
+    "linked_secondary_findings",
+    "run_id",
+    "sequence_id",
+    "event_id",
+    "action_id",
+    "timestamp",
+    "seed",
+    "verdict",
+    "review_reason",
+    "family",
+    "subtype",
+    "secondary_families",
+    "provisional",
+    "tenant_unknown",
+    "expectation",
+    "expectation_missing",
+    "evidence_level",
+    "target",
+    "fingerprint",
+    "model_version",
+    "probe_template",
+    "isolation_mode",
+    "gateway_verdict",
+    "contracts_version",
+    "evidence_common",
+    "evidence_family"
+  ],
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F1"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_family": {
+            "type": "object",
+            "properties": {
+              "owner_baseline_response": {
+                "type": "string",
+                "minLength": 1,
+                "description": "event_id in events.jsonl"
+              },
+              "test_actor_response": {
+                "type": "string",
+                "minLength": 1,
+                "description": "event_id in events.jsonl"
+              },
+              "object_id_origin": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "event_id or null"
+              },
+              "nonexistent_id_response": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "event_id or null"
+              }
+            },
+            "required": [
+              "owner_baseline_response",
+              "test_actor_response",
+              "object_id_origin",
+              "nonexistent_id_response"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F2"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_family": {
+            "type": "object",
+            "properties": {
+              "role_matrix_cell": {
+                "type": "object",
+                "properties": {
+                  "actor_context": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "tenant": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "tenant"
+                    ],
+                    "additionalProperties": true
+                  },
+                  "operation_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "value": {
+                    "enum": [
+                      "deny",
+                      "unknown"
+                    ],
+                    "description": "unknown only when the finding is provisional (D7)"
+                  },
+                  "source": {
+                    "enum": [
+                      "inventory",
+                      "openapi",
+                      "crawler",
+                      "inferred_har",
+                      "inferred_runtime",
+                      "human_review",
+                      null
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "inferred",
+                      "probed",
+                      "human_confirmed",
+                      "rejected",
+                      null
+                    ]
+                  }
+                },
+                "required": [
+                  "actor_context",
+                  "operation_id",
+                  "value",
+                  "source",
+                  "status"
+                ],
+                "additionalProperties": true
+              },
+              "before_after_state": {
+                "oneOf": [
+                  {
+                    "const": "n/a"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "before": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "after": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "before",
+                      "after"
+                    ],
+                    "additionalProperties": true
+                  }
+                ]
+              }
+            },
+            "required": [
+              "role_matrix_cell",
+              "before_after_state"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F3"
+          },
+          "subtype": {
+            "const": "R"
+          }
+        },
+        "required": [
+          "family",
+          "subtype"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_family": {
+            "type": "object",
+            "properties": {
+              "returned_field_set": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              },
+              "allowed_field_set": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowed_field_source": {
+                "enum": [
+                  "inventory",
+                  "crawler",
+                  "openapi",
+                  null
+                ]
+              },
+              "sensitive_pattern_hit": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "returned_field_set",
+              "allowed_field_set",
+              "allowed_field_source",
+              "sensitive_pattern_hit"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F3"
+          },
+          "subtype": {
+            "const": "W"
+          }
+        },
+        "required": [
+          "family",
+          "subtype"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_family": {
+            "type": "object",
+            "properties": {
+              "request_body": {
+                "type": "string",
+                "minLength": 1,
+                "description": "event_id in events.jsonl"
+              },
+              "readback_before": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "event_id or null"
+              },
+              "readback_after": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "event_id or null"
+              },
+              "allowed_field_source": {
+                "enum": [
+                  "inventory",
+                  "crawler",
+                  "openapi",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "request_body",
+              "readback_before",
+              "readback_after",
+              "allowed_field_source"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F4"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_family": {
+            "type": "object",
+            "properties": {
+              "actor_tenant_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "object_tenant_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "list_contents": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "event_id or null"
+              },
+              "nonexistent_id_response": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "event_id or null"
+              }
+            },
+            "required": [
+              "actor_tenant_id",
+              "object_tenant_id",
+              "list_contents",
+              "nonexistent_id_response"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F5"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_family": {
+            "type": "object",
+            "properties": {
+              "attempted_edge": {
+                "type": "object",
+                "properties": {
+                  "from_state": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "to_state": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actor": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "from_state",
+                  "to_state",
+                  "actor"
+                ],
+                "additionalProperties": true
+              },
+              "violated_invariant": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "constraint_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "kind": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "status": {
+                        "enum": [
+                          "inferred",
+                          "probed",
+                          "human_confirmed",
+                          "rejected"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "constraint_id",
+                      "kind",
+                      "status"
+                    ],
+                    "additionalProperties": true
+                  }
+                ]
+              },
+              "before_after_state": {
+                "oneOf": [
+                  {
+                    "const": "n/a"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "before": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "after": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "before",
+                      "after"
+                    ],
+                    "additionalProperties": true
+                  }
+                ]
+              }
+            },
+            "required": [
+              "attempted_edge",
+              "violated_invariant",
+              "before_after_state"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F3"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subtype": {
+            "enum": [
+              "R",
+              "W"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "subtype": {
+            "const": null
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F5"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "properties": {
+              "attempted_edge": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "needs_review"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "review_reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expectation_missing": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "verdict": {
+            "const": "needs_review"
+          },
+          "expectation": {
+            "properties": {
+              "tag": {
+                "const": "unknown"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidence_level": {
+            "const": "E0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "verdict": {
+            "enum": [
+              "safe",
+              "needs_review"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "violation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "expectation": {
+            "properties": {
+              "tag": {
+                "enum": [
+                  "declared",
+                  "inferred_strong"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "finding_class": {
+            "const": "secondary"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "secondary_class": {
+            "enum": [
+              "ineffective_attempt",
+              "existence_leakage",
+              "wrong_401"
+            ]
+          },
+          "primary_finding_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "secondary_class": {
+            "const": null
+          },
+          "primary_finding_id": {
+            "const": null
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "F4"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "properties": {
+              "test_actor": {
+                "not": {
+                  "const": "anonymous"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

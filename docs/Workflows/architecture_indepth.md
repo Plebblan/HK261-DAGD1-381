@@ -350,7 +350,7 @@ Evidence compares status and body against a baseline that the probe sequence pro
 
 **Object registry** (run-scoped, written by `probes`, read by `oracle`; evidence, never model): per created object `object_id`, `resource`, `creator_actor`, `creator_session`, `tenant`, `state` after each step, `producing_event_id`, `sequence_id`. Supplies `object_id_origin`, `actor_tenant_id`, `object_tenant_id` and the from-state of `attempted_edge`.
 
-**Finding** (one per judged event, `oracle` → store, review queue, evaluator export):
+**Finding** (one per judged event, `oracle` → store, review queue, evaluator export). The evaluator-facing form is frozen as `finding` 1.0.0 in `docs/Contracts/README.md` (DR41, Q-45 to Q-50), together with `run.json`, `Event` and the vocabularies; that file is normative for field names and types, this table for producers. The object registry stays provisional (0.x):
 
 | Field | Producer | Note |
 |---|---|---|

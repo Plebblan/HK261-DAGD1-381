@@ -1,0 +1,40 @@
+# Output contract vocabularies, version 1.0.0 (FROZEN 2026-12-14, DR41).
+# Normative text: README.md in this folder. Source of the closed lists: docs/Taxonomy/families.yaml.
+schema: vocab
+schema_version: "1.0.0"
+families_schema: "0.1"            # families.yaml schema_version these lists were derived from
+
+closed:                           # changing any list here is a MAJOR change
+  verdict:          [violation, safe, needs_review]
+  finding_class:    [primary, secondary]
+  family:           [F1, F2, F3, F4, F5]
+  subtype:          {F3: [R, W]}
+  secondary_class:  [ineffective_attempt, existence_leakage, wrong_401]
+  evidence_level:   [E3, E2, E1, E0]
+  expectation_tag:  [declared, inferred_strong, mined, unknown]
+  expectation_status: [inferred, probed, human_confirmed, rejected]
+  expectation_tier: [strong, medium, weak]          # or null
+  element_source:   [inventory, openapi, crawler, inferred_har, inferred_runtime, human_review]
+  allowed_field_source: [inventory, crawler, openapi]
+  gateway_verdict:  [forwarded, blocked, dry_run, imported]
+  origin:           [system, crawler, import]
+  step_role:        [prefix, baseline, attack, readback, nonexistent_id]   # or null (import, crawler)
+  test_actor_kind:  [inventory, throwaway]
+  isolation_mode:   [fresh_objects, read_only]
+  policy_source:    [inferred, hybrid]
+  run_status:       [ok, degraded, aborted]
+  no_verdict_reason: [not_forwarded, incomplete, actor_unavailable, invalid_request]
+  oracle_type:      [differential_authorization, property_policy_diff, state_invariant]
+
+open:                             # consumers must accept unknown values; additions are MINOR
+  review_reason:
+    - likely_violation
+    - unknown_expectation
+    - bulk_access
+    - sensitive_pattern
+    - write_without_readback
+    - baseline_unstable
+    - implicit_allowance
+    - provisional_family
+  probe_template: "<family>.<template_key>, e.g. F1.non_owner_same_tenant; list published per release"
+  gateway_reason: "free text key set by the safety gateway"

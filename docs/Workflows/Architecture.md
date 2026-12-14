@@ -154,7 +154,8 @@ Build order: 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 
 | `model_vN` (immutable; `access_policy`, `allowed_field_set`, `state_model`, `conflicts`) | `model` (S6) | `oracle`, `probes` |
 | object registry (run-scoped) | `probes` | `oracle` |
 | review queue (`review_queue.json`) | `model` (S6), `oracle` | `control`, next model version |
-| `Finding` (schema in doc 2 §10.6) | `oracle` | report, review queue, evaluator |
+| `Finding` (schema in doc 2 §10.6; evaluator form frozen as `finding` 1.0.0 in `docs/Contracts/`, DR41) | `oracle` | report, review queue, evaluator |
+| `run.json` RunManifest, `events.jsonl`, `findings.jsonl` (frozen 1.0.0, `docs/Contracts/`, DR41) | `pipeline`, `store` export | evaluator |
 | `allowlist.generated.json` | `allowlist` | `gateway` |
 | lab `sidecar` + ground truth | lab | `eval/` only |
 
