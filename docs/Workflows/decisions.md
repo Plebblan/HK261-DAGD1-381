@@ -1,4 +1,4 @@
-# Decisions, Problems and Open Questions (v0.20)
+# Decisions, Problems and Open Questions (v0.21)
 
 Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
@@ -68,7 +68,7 @@ The other documents describe only what is built in Phase 1. This table is the si
 | Merkle / block hashing | dropped; flat path-level diff | DR25 |
 | Generic relation module | deferred; footprint = object GET + collection | DR26 |
 | Root-to-terminal flow enumeration, tool-side declared workflows | dropped | DR30 |
-| Burp XML and other import formats | deferred; HAR adapter only | DR29, Q-25 |
+| Burp XML and other import formats (incl. the XML-HAR converter and the JSONL event importer found in `src/`) | deferred; HAR adapter only; existing non-HAR import code is deleted, the adapter interface stays | DR29, Q-25, Q-52 |
 | Web UI and interactive approvals for `control` | deferred | DR29 |
 | LLM inventory adapter (business document → `inventory.yaml`, reviewed candidate) | deferred (Phase 2) | DR31, Q-22, Q-33 |
 | AI planner and ranker; `llm` egress-guard class | deferred (Phase 2) | Q-16; project scope |
@@ -124,6 +124,9 @@ The other documents describe only what is built in Phase 1. This table is the si
 | Q-48 | Is `model_vN` an evaluation input? (Q-E) | accepted 2026-12-14 as a conditional rule: `model_vN` stays provisional; if the evaluation member needs it (e.g. inferred vs ground-truth model, RQ1), its element record is frozen as 1.0.0 then; contracts §8 |
 | Q-49 | Where contracts live and who may change them (Q-H) | accepted 2026-12-14: `docs/Contracts/` (README, vocabulary, changelog); owner sign-off per change; DR41 |
 | Q-50 | Export format for evaluation (Q-I) | accepted 2026-12-14: `runs/<target>/<run_id>/exports/` with `run.json`, `events.jsonl`, `findings.jsonl` (frozen) and `registry.jsonl`, optional `findings.sarif` (not frozen); contracts §3 |
+| Q-51 | Redaction of credential-named body keys that are also flaw evidence (`reviews/src-audit-2026-12-14.md` C-6) | accepted 2026-12-14: a value is stored as a hash **only where a named consumer compares it**; everything else stays `[REDACTED]`. Hashed: response-body values of non-`auth` operations on probe steps (`baseline`, `attack`, `readback`, `nonexistent_id`), because the oracle compares the attacker's value with the owner baseline of the same planted object (F1 E1 "target data in body", F3-R `returned_field_set` / `sensitive_pattern_hit`, F3-W readback before/after). Redacted: headers (`Authorization`, `Cookie`, `Set-Cookie`), query values, request bodies, bodies of `auth` operations, logs, HAR exports, import and crawler events (no comparison consumer). Hash = HMAC-SHA-256 with a per-run key that is never stored, so equality holds within a run. Evidence: [C] VAmPI book `secret` and `_debug` `password` are documented flaw data; [T] invariant 10 (only redacted content stored); [A] based on the assumption that a plain SHA-256 of a low-entropy value (a password) can be reversed by dictionary, hence the keyed, unstored hash |
+| Q-52 | Non-HAR importers in `src/` (`store/export.py` `import_jsonl`, the XML-HAR branch via `proxy/har_xml.py`) | accepted 2026-12-14: deleted; HAR JSON through `ingest` is the only import path; the adapter interface stays for Phase 2 formats. [T] §1.1, DR16, DR29, Q-25 |
+| Q-53 | Does S2 read crawler events? | accepted 2026-12-14: yes, `origin ∈ {import, crawler}` for operations observed and dependency edges; never for field sets (the crawler's only D8 source is `field_access.json`). [T] DR38 (S1b runs before S2), in-depth §10.5 ("inference and coverage"), D8 |
 | Q-41 | Phase 1 cut line: fallback only; best effort on the full pipeline | in-depth §15.2 |
 | Q-37 | Strong-tier ownership → `violation`; thresholds ≥ 2 objects and ≥ 2 sessions; specifications ranked with papers; tenant rule; instances not frozen | DR33, DR35 |
 
@@ -299,4 +302,5 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 | v0.18 | consistency pass before commit: deferred and dropped modules trimmed from the other documents and recorded in §1.1; DR11 module list moved here from Architecture §4.1 |
 | v0.19 | Q-43 (expectation tags) and Q-44 (`seed`, `action_id`) accepted |
 | v0.20 | DR41 output contracts frozen at 1.0.0 in `docs/Contracts/`; Q-45 to Q-50 accepted (result unit, safe judgements, join keys, `model_vN` conditional, contract location and ownership, export layout) |
+| v0.21 | Q-51 (redaction: keyed hash only where a comparison consumer exists), Q-52 (non-HAR importers deleted), Q-53 (S2 reads crawler events for discovery only) accepted after the 2026-12-14 src re-audit |
 | v0.12 | families.yaml frozen as base (DR32); S6 oracle-input assembly (DR33), response-class × evidence-level rule (DR34), mined F5 constraints (DR35); DR30 and DR31 amended; Q-32 to Q-37 resolved, Q-38 and Q-39 opened; PR-9, PR-10, PR-16 closed; PR-22 to PR-24 added; workflow.md v0.2; evidence labels introduced |
