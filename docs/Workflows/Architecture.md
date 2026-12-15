@@ -1,4 +1,4 @@
-# Architecture: Overall Structure (v0.9)
+# Architecture: Overall Structure (v0.10)
 
 Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
@@ -70,7 +70,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 2 | `store` | SQLite events, models, findings; durable writer | 1 | CORE | done |
 | 3 | `spec/loader` | OpenAPI → normalized operations | 1 | CORE | done |
 | 4 | `allowlist` | generate per-target allowlist | 3 | CORE | done |
-| 5 | `gateway` | pure policy engine: `decide()` | 1, 4 | CORE | done (fail-closed) |
+| 5 | `gateway` | pure scope gateway: `decide()` checks scope and the allowlist only; whether an operation may be sent is decided before it (DR44) | 1, 4 | CORE | done (fail-closed) |
 | 6 | `proxy/normalizer` | raw request → canonical `GatewayRequest` + hashes | 1 | CORE | done |
 | 7 | `client` + `egress_guard` | only HTTP client of the system (admission, write-ahead, response commit) plus a process-level runtime guard that denies any other socket or subprocess | 2, 5, 6 | CORE | next |
 | 8 | `inventory` | actors, sessions, hosts, credential sources, token→actor map, optional business-logic hints (bindings, role operations, field policy, safe-status overrides, state rules) | 1 | CORE | done (DR31 delta pending) |
@@ -78,7 +78,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 10 | `spec/analyzer` | operation classes, field classes, dependency graph, observed flows and on-demand prefix chains | 3, 9 | CORE | next |
 | 11 | `model` | S6 assembly of the oracle inputs (`access_policy`, `allowed_field_set`, `state_model` with mined constraints), type-level only; review queue entries; freeze/versioning (DR33) | 2, 10 | CORE | stretch |
 | 12 | `planting` | objects with known owner via flows and HAR templates | 7, 10, 11 | CORE | stretch |
-| 13 | `inference` | GET-first, footprints (object GET + collection endpoint), normalized hashing + flat path diff, destructiveness tags | 7, 12 | CORE | after cut line |
+| 13 | `inference` | GET-first, footprints (object GET + collection endpoint), normalized hashing + flat path diff, destructiveness tags; send policy (`send_policy.py`: effective tag and per-stage approval, DR44) | 7, 12 | CORE | after cut line |
 | 14 | `probes` | F1–F5 template mutation; each probe captures its own owner baseline and writes the run-scoped object registry | 11, 13 | CORE | minimum: baseline generators only; full templates after cut line |
 | 15 | `oracle` | D7 family classification; differential / property-policy / state-invariant verdicts by response class, evidence level and expectation strength (DR34) | 11, 14 | CORE | after cut line |
 | 16 | `pipeline` | stage registry (one interface; unbuilt stages raise `NotImplementedError` and end the run `aborted`), runner, run lifecycle, **run control**: the single kill-switch and AIMD throttle state, written only here, fed by signals other modules push (DR43) | all | CORE | thin first; can be built before the stages |
@@ -109,7 +109,7 @@ Build order: 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 
 |---|---|---|
 | S1b crawl (optional, runs after S1, `crawler.enabled`) | yes, via `client` (host-only `scope_only` profile) | kill switch, crawler budgets, host and port scope; unsafe methods: separate budget and destructive-token block (DR37); HAR seeds are GET page loads only, in scope, without HAR credentials, one-time-token or destructive-token URLs (DR38) |
 | S1 ingest, S2 analyze, S3 allowlist | no | deterministic, hash recorded |
-| S4 plant, S5 infer, S7 probe | yes, via `client` only | allowlist, budgets, egress guard, per-stage approval scope, isolation mode (`fresh_objects` or `read_only`; no reset assumed); S7 also runs the `lint_against` expectation check (DR36) |
+| S4 plant, S5 infer, S7 probe | yes, via `client` only | send policy before `client` (effective tag in the stage's approval scope, DR44); gateway: scope, allowlist, budgets; egress guard; isolation mode (`fresh_objects` or `read_only`; no reset assumed); S7 also runs the `lint_against` expectation check (DR36) |
 | S6 assemble + freeze, S8 oracle, S9 report | no | S6 writes mined constraints and inferred bindings to the review queue; the oracle reads only the frozen model, the object registry and `forwarded` events |
 
 ---
@@ -123,7 +123,7 @@ Build order: 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 
 5. **Unknown is not deny.** Missing knowledge yields `needs_review`.
 6. **One outbound path.** Every request the system sends passes `normalize → decide → admission → write-ahead → send → response commit` in `client`. No other module imports an HTTP library, and a runtime egress guard denies any connection or subprocess that does not come from an admitted `client` request. The optional crawler is no exception: its browser requests are fulfilled through `client` with the scope-only profile (DR23).
 7. **Gateway verdicts are not target verdicts.** The oracle and coverage ignore events whose `gateway_verdict` is not `forwarded`.
-8. **Gateway is client-agnostic.** No client-specific headers are parsed; actor comes from the credential via the inventory, operation from the allowlist match, approval from run configuration.
+8. **Gateway is client-agnostic and checks scope only.** No client-specific headers are parsed; actor comes from the credential via the inventory, operation from the allowlist match. The gateway enforces scope and the allowlist; it does not read destructiveness tags or approvals. Whether an operation may be sent is decided before `client` is called, by the stage's send policy with approval from run configuration (DR44).
 9. **Imported traffic is evidence, not forwarded traffic.** It feeds inference and HAR coverage and is excluded from oracle verdicts and the safety KPI.
 10. **Redact after hashing.** Raw-body hash is computed before redaction; only redacted content is stored.
 11. **Isolation beats ordering.** After any probe with observed effect the affected object is re-planted, never reused (no reset is assumed). Every run records its `isolation_mode`.
@@ -180,13 +180,15 @@ repo/
 │   ├── client/     gateway_client.py  egress_guard.py   # the only HTTP client; runtime egress guard
 │   ├── inventory/  loader.py
 │   ├── ingest/     base.py  har.py
-│   ├── model/  planting/  inference/  probes/  oracle/
-│   ├── capture/  control/    # capture: optional crawler; control: file-based queue + kill-switch file
+│   ├── model/  planting/  probes/  oracle/
+│   ├── inference/  send_policy.py                   # effective tag + per-stage approval, asked before client (DR44)
+│   ├── capture/    unsafe_guard.py                  # optional crawler; DR37 guard applied before client (DR44)
+│   ├── control/    kill_file.py                     # kill-switch file and signals → stop (DR29, DR43)
 ├── eval/           join_ground_truth.py  metrics.py # reads ground truth AFTER runs
 ├── lab-apps/
 │   ├── custom/ ...                                  # target apps
 │   └── tools/recorder/  recorder addon, RunTrace, sidecar writer   # lab-only mitmproxy
-├── tests/          test_boundaries.py  store/ common/ allowlist/ gateway/ client/ ingest/ spec/
+├── tests/          test_boundaries.py  store/ common/ allowlist/ gateway/ client/ ingest/ spec/ pipeline/ inference/ capture/
 ├── runs/<target>/  store.db  logs/  <run_id>/ {run.json, config.snapshot.yaml,
 │                   allowlist.generated.json, artifacts/, exports/}
 ├── scripts/

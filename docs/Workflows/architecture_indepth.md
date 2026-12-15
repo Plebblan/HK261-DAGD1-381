@@ -1,8 +1,8 @@
-# Architecture In-Depth: Module Details and Planning (v0.9)
+# Architecture In-Depth: Module Details and Planning (v0.10)
 
 Companion to `Architecture.md` (current design, kept clean), `decisions.md` (decisions, problems, open questions, rationale) and `workflow.md` (stage semantics, oracle rules). This file holds module internals, contracts and planning. Tags and status values are the same as in part 1. `docs/Taxonomy/families.yaml` is frozen and is the base every contract here must satisfy (DR32). Evidence labels [P] paper, [S] specification, [C] case, [A] assumption, [T] team decision are defined in `workflow.md`.
 
-Contents: 1 common · 2 store · 3 spec loader and allowlist · 4 gateway engine · 5 normalizer, client and egress guard · 6 inventory · 7 ingest · 8 analyzer · 9 model (oracle inputs) · 10 later modules (10.1 classification, 10.2 evidence levels, 10.3 secondary findings, 10.4 baselines and trust thresholds, 10.5 crawler, 10.6 finding schema and object registry) · 11 pipeline (11.1 stage interface, 11.2 run control: kill switch and throttle) · 12 config · 13 lab side · 14 boundary tests · 15 planning
+Contents: 1 common · 2 store · 3 spec loader and allowlist · 4 gateway engine (4.1 send policy) · 5 normalizer, client and egress guard · 6 inventory · 7 ingest · 8 analyzer · 9 model (oracle inputs) · 10 later modules (10.1 classification, 10.2 evidence levels, 10.3 secondary findings, 10.4 baselines and trust thresholds, 10.5 crawler, 10.6 finding schema and object registry) · 11 pipeline (11.1 stage interface, 11.2 run control: kill switch and throttle) · 12 config · 13 lab side · 14 boundary tests · 15 planning
 
 ---
 
@@ -63,19 +63,28 @@ Rules: OpenAPI presence documents an operation; it never authorizes a write. Lea
 
 ## 4. `gateway` engine (L3) [CORE]
 
-`decide(request, allowlist, config, tags=None, profile="strict") -> Verdict` is a pure function with no network code. Order of checks: missing allowlist → block; invalid path → block; kill switch → block; host scope; documented-operation match (entries, then `extra_methods`); undocumented policy; `allow: false`; destructiveness and approval for non-read methods; dry-run; forward.
+`decide(request, *, allowlist, config, profile="strict") -> Verdict` is a pure function with no network code. It is a **scope gateway** (DR44): it forwards a request only if the request is in scope and in the allowlist. It does not decide whether a destructive operation should be sent; that is decided before the request reaches the gateway (§4.1). Order of checks: unknown profile → block; missing allowlist (`strict`) → block; non-canonical path → block; kill switch (from the run-control snapshot) → block; host scope; under `scope_only` stop here and forward; documented-operation match (entries, then `extra_methods`); undocumented policy; `allow: false`; dry-run; forward. Budgets are checked by `client` right after `decide()` (`budgets.py`).
 
 **Rules**
 - **Direction.** Every outbound request is checked. Inbound responses are passed (size/time caps, decompression limits, redaction still apply; content is untrusted data). Human capture in external tools is outside the gateway.
 - **Redirects.** A 3xx is passed, but each next hop is a new outbound request and re-enters `decide()`. No client follows redirects by itself.
 - **Blocked requests.** Never sent; caller gets an immediate gateway-marked response (`X-Gateway-Verdict: blocked`); event stored with verdict and reason; counted separately; not safety violations. The safety KPI counts requests that reached the upstream outside the allowlist.
-- **Undocumented paths.** `undocumented_policy`: `block` | `hold` (forward only if a pre-approved pattern matches) | `allow_and_flag`. No default.
-- **Approval.** Non-read operations need a matching `approved_pattern` and approval granted by run configuration. The per-request header signal used in the current scaffold is removed (DR15). Approval is granted per stage scope (`approval_scopes`): the classification stage may send `unknown` writes (DR21); the probe stage may send only enabled tags.
-- **Policy profiles.** `strict` (default, used by `client`): full allowlist, destructiveness gate and approval. `scope_only` (crawler, DR23): host and port scope, redirect re-check, budgets, kill switch and audit; no path or operation allowlist (pages and assets are not API operations). For unsafe methods (anything but GET, HEAD, OPTIONS) `scope_only` also applies the crawler write budget, the destructive-token block and `crawler.unsafe_methods` (DR37).
-- **Tag overlay.** Effective destructiveness is, in order: declared in `gateway.yaml` (human), learned in `tags.json` (inference), else `unknown`. If the learned tag is more restrictive than the declared one, the more restrictive wins and the conflict is reported. The allowlist stays immutable per run; events record the allowlist hash and the tags hash they ran under.
+- **Undocumented paths.** `undocumented_policy`: `block` | `hold` (forward only if a specific pre-approved pattern matches; no `*` wildcard) | `allow_and_flag`. No default.
+- **Verdict metadata.** A forwarded or dry-run verdict carries the matched `operation_id`, `route_template` and the destructiveness declared for that operation, so `client` can fill the event; the declared tag is information, never a reason to block.
+- **No tag or approval gate.** The gateway reads neither `tags.json` nor `approval_scopes`, and ignores any approval header (DR15, DR44).
+- **Policy profiles.** `strict` (default, used by `client`): host scope plus the operation allowlist. `scope_only` (crawler, DR23): host and port scope, redirect re-check, budgets, kill switch and audit; no path or operation allowlist (pages and assets are not API operations). The crawler's unsafe-method guard (DR37) runs in the crawler before it calls `client` (§10.5).
 - **Out of reach.** Requests the target makes on its own (SSRF, webhooks) never pass the gateway; control by lab network isolation (Docker network, OPNsense) and record it in the threat model.
 
-Planning: the engine is already fail-closed (missing allowlist, undocumented operation, kill switch); keep those tests as regressions; drop header-based approval; add the tag overlay and the `scope_only` profile; read the kill switch from the run-control snapshot the client passes in (DR43, §11.2) instead of an environment variable fixed at startup (PR-4), so a run can be stopped while in progress; `decide()` stays pure. Request caps stay in `budgets.py`; `rate_per_second` becomes the ceiling of the AIMD rate, and pacing moves to `client`.
+### 4.1 Send policy (planner side, DR44)
+
+Whether an operation may be sent is decided by the stage that plans it, before it calls `client`. `src/inference/send_policy.py` holds the two functions every traffic stage uses:
+- `effective_destructiveness(declared, learned)`: declared in `gateway.yaml` (human, not exhaustive), then learned in `tags.json` (classification, §10.1), else `unknown`; if the two disagree the more restrictive wins and the conflict is reported (Q-19). The allowlist stays immutable per run; events record the allowlist hash and the tags hash they ran under.
+- `may_send(method, tag, stage, approval_scopes)`: a safe method (GET, HEAD, OPTIONS) on a `read` operation is sent; any other operation is sent only if its effective tag is in the stage's `approval_scopes` entry (DR10, granted by run configuration, never by a header). The classification stage may send `unknown` writes (DR21); the probe stage may send only enabled tags.
+- Crawler requests use `src/capture/unsafe_guard.py` instead: write budget, destructive-token block and `crawler.unsafe_methods` for methods other than GET, HEAD and OPTIONS (DR37).
+
+Because the gateway no longer catches a write that skips this check, each traffic stage gets a test that it calls the send policy (or the crawler guard) before `client` (§14).
+
+Planning: the engine is fail-closed (missing allowlist, undocumented operation, kill switch); keep those tests as regressions; header-based approval is dropped; the kill switch is read from the run-control snapshot the client passes in (DR43, §11.2) instead of an environment variable fixed at startup (PR-4), so a run can be stopped while in progress; `decide()` stays pure. Request caps stay in `budgets.py`; `rate_per_second` becomes the ceiling of the AIMD rate, and pacing moves to `client`.
 
 ---
 
@@ -96,9 +105,9 @@ The only HTTP client in the codebase; fixed in-scope base URL; acts as a TLS **c
 4. re-read the snapshot; if `stopped`, do not send (the step is committed with `response_complete = false` and `metadata.not_sent_reason = kill_switch`); else send; the send function accepts only a request carrying an admission token;
 5. commit the response side; classify the response and push a signal if it is one (§11.2); then return the response.
 
-Rules: at most one request in flight (serial execution, DR28); a `profile` argument selects `strict` (default) or `scope_only` (crawler only, DR23); no automatic redirects; assert the prepared URL equals the canonical URL (some libraries re-encode); a boundary test fails if any module outside `src/client/` imports `requests`, `httpx` or `urllib`; actor, run, sequence and step identity are attached by the caller's run context, never taken from request headers; approval comes from run configuration.
+Rules: at most one request in flight (serial execution, DR28); a `profile` argument selects `strict` (default) or `scope_only` (crawler only, DR23); no automatic redirects; assert the prepared URL equals the canonical URL (some libraries re-encode); a boundary test fails if any module outside `src/client/` imports `requests`, `httpx` or `urllib`; actor, run, sequence and step identity are attached by the caller's run context, never taken from request headers; `client` does not decide whether an operation may be sent (the caller has already asked the send policy, §4.1).
 
-Tests: redirect to an out-of-scope host is blocked at the next hop; spoofed approval ignored; audit failure means no request sent; prepared URL equals canonical URL.
+Tests: redirect to an out-of-scope host is blocked at the next hop; approval headers have no effect; audit failure means no request sent; prepared URL equals canonical URL.
 
 ### 5.3 TLS
 The client is the only TLS endpoint; no CA to install; nothing terminates TLS. A self-signed lab certificate is trusted explicitly via `tls.upstream_trust`; if verification must be relaxed, restrict it to the in-scope lab host in config. A plain-HTTP lab port may be used for early tests; TLS is still completed in Phase 1.
@@ -274,8 +283,8 @@ Goal: tag every operation by observed effect without depending on a reset featur
 4. **Sacrificial objects.** Each unknown operation runs once on a fresh object created for it, never on seed objects, the actor's own account or credentials, or objects shared with other tests. Cost counts toward budgets.
 5. **No creatable target** (for example `/me`, system-level operations such as [C] VAmPI's unauthenticated `GET /createdb`, which creates and populates the database): skipped and reported as `skipped_by_config` unless allowed per operation (decision Q-18).
 6. **Stop on surprise.** If an operation changes objects outside the sacrificial one, tag it `terminal`, run an actor liveness check, and abort the stage with `actor_unavailable` if liveness fails.
-7. **Scope.** The classification stage has its own approval scope (`classify`); the gateway does not block `unknown` writes there, and does block them in probes.
-8. **Result.** `tags.json`, a versioned, hashed artifact kept separate from the allowlist; `decide()` reads it as an overlay (§4); events record the allowlist hash and the tags hash they ran under (decision Q-19, DR21).
+7. **Scope.** The classification stage has its own approval scope (`classify`); the send policy (§4.1) lets it send `unknown` writes and refuses them in probes. The gateway does not check tags (DR44).
+8. **Result.** `tags.json`, a versioned, hashed artifact kept separate from the allowlist; the send policy reads it as an overlay (§4.1); events record the allowlist hash and the tags hash they ran under (decision Q-19, DR21).
 9. **Without reset.** Objects touched with observed effect are re-planted (`fresh_objects`); no reset switch is assumed (DR11).
 Accepted risk: irreversible effects outside object state (counters, emails) are possible; the target environment is authorized and disposable.
 
@@ -337,7 +346,7 @@ Evidence compares status and body against a baseline that the probe sequence pro
 - **Switch:** `crawler.enabled` (default false). When false the crawl stage is skipped and recorded as `skipped_by_config`.
 - **Order and seeds (DR38):** the crawl stage (S1b) runs after `ingest` and before the analyzer. Each actor's crawl starts from its entries in `crawl_seeds.json` (HAR page loads filtered by `ingest`, §7), visited with GET under the actor's inventory session, then explores as before. HAR API calls and unsafe-method entries are never crawler seeds; they are planting templates under the `strict` profile.
 - **Design: a producer, not a network client.** The crawler lives in `src/capture/` and depends on `client`. A Playwright route handler, registered for every request, normalizes the browser request, sends it with `client` under the `scope_only` profile, and fulfils the browser with the response. The browser never opens its own connection to the target, so every crawler request is guarded before it is made. The gateway engine stays pure (DR3); merging the crawler into it is not needed.
-- **Policy:** `scope_only`, host-only (owner ruling 2026-12-13): host and port must match `scope.in_scope_hosts`; no path allowlist; unsafe methods also pass the write budget, the destructive-token block and `crawler.unsafe_methods` (DR37); every redirect hop is checked: the handler follows fetch and XHR redirects itself through the sender (each hop audited, loop cap), answers navigation redirects with a meta-refresh page so the next hop is a fresh browser request, and aborts 307 and 308 (DR23, Q-30), budgets, kill switch and audit apply. No operation allowlist, destructiveness gate or approval.
+- **Policy:** `scope_only`, host-only (owner ruling 2026-12-13): host and port must match `scope.in_scope_hosts`; no path allowlist; unsafe methods also pass the crawler's own guard before `client` is called (`capture/unsafe_guard.py`: write budget, destructive-token block, `crawler.unsafe_methods`, DR37, DR44); every redirect hop is checked: the handler follows fetch and XHR redirects itself through the sender (each hop audited, loop cap), answers navigation redirects with a meta-refresh page so the next hop is a fresh browser request, and aborts 307 and 308 (DR23, Q-30), budgets, kill switch and audit apply. No operation allowlist, destructiveness gate or approval.
 - **Backstop:** the browser is launched with every host blocked (Chromium host-resolver rules mapping all hosts to not-found), since nothing should need a real connection. Verify in the spike (Q-29) that fulfilled navigation and XHR still work under that rule.
 - **Limits:** the browser's parallel requests are serialized through the client (DR28), so page loads are slower. WebSockets, server-sent events and streaming are unsupported and blocked or recorded as failures. Service workers are blocked. CORS preflights are answered by Playwright itself, so no OPTIONS request reaches the server. Whether `Set-Cookie` from fulfilled responses is applied by the browser must be confirmed in the spike. If the approach proves unworkable, fall back to decide-and-continue (the browser sends after a check) and record the weaker guarantee in the threat model.
 - **Events and trace:** events are written by `client` with `origin=crawler`; they are capture evidence like imports, used for inference and coverage, never as probe evidence. The field-access trace is written directly as `field_access.json` in the run folder (keyed by actor, route, endpoint); it does not go through `ingest`, which drops `_fieldAccess` from imported HAR.
@@ -510,7 +519,7 @@ approved_patterns: []            # specific method + path (+ actor); no "*" wild
 extra_methods: []                # explicit additions beyond the spec (reset, BFLA probes)
 operation_overrides: {}          # keyed by operation_id or "METHOD /path"
 budgets: {max_requests_per_run: 5000, rate_per_second: 10}   # execution is serial (DR28)
-destructiveness: {enabled_tags: [read, create, mutate, advance],
+destructiveness: {enabled_tags: [read, create, mutate, advance],   # declared tags feed classification (not exhaustive); the gateway ignores them
                   disabled_tags: [terminal, session_affecting, unknown]}
 tls: {upstream_trust: config/<target>/certs/lab-upstream.pem}
 dry_run: false
@@ -521,7 +530,7 @@ classification:                  # DR21
   no_creatable_target: skip      # /me and system-level operations, unless allowed per operation
 signup_probes:                   # Q-42: F3-W at sign-up
   max_throwaway_accounts: 20     # one per F3 candidate of the sign-up operation; never used as actors
-approval_scopes:                 # DR15, DR21: approval granted by run config, per stage
+approval_scopes:                 # DR10, DR21, DR44: granted by run config, per stage; read by the send policy, not the gateway
   classify: [unknown, create, mutate, advance]
   probe: [create, mutate, advance]
 isolation:                       # DR18
@@ -590,13 +599,15 @@ Workflow, operation, role/object-pair coverage; valid-sequence rate; provenance 
 | `test_boundaries` | `src/` never imports `lab-apps/` or `eval/`; only `src/client/` imports an HTTP library |
 | `test_no_labels_in_inputs` | HAR, spec, inventory and artifacts contain no `case_id`, `x-lab-*` or expected outcomes |
 | `test_gateway_ignores_client_headers` | spoofed actor, approval or operation headers have no effect |
+| `test_gateway_never_gates_on_destructiveness` | a documented operation is forwarded whatever its declared tag; the verdict reports the tag (DR44) |
+| `test_stage_asks_send_policy` | each traffic stage calls `may_send` (or the crawler guard) before `client`; a refused operation produces no `client` call (DR44; added when the stage is built) |
 | `test_no_redirect_follow` | a 3xx to an out-of-scope host is blocked at the next hop |
 | `test_egress_guard_denies_direct` | a direct `requests` connection, a `curl` subprocess, and a connection to a host outside the admission all raise `EgressViolation` |
 | `test_traffic_stage_requires_guard` | traffic stages refuse to start when the guard is inactive |
 | `test_unknown_ops_on_sacrificial` | classification never targets seed objects or the actor's own account |
 | `test_pipeline_without_reset` | the pipeline completes on a target with no reset switch |
 | `test_state_restoration_rejected` | a config with a `state_restoration` key or `isolation.mode: restoration` fails validation (no reset is assumed, DR11) |
-| `test_tags_not_in_allowlist` | classification leaves the allowlist hash unchanged; tags are read from the overlay |
+| `test_tags_not_in_allowlist` | classification leaves the allowlist hash unchanged; the send policy reads tags from the overlay |
 | `test_crawler_scope_only` | the `scope_only` profile blocks a foreign host and a redirect to one, and does not apply the operation allowlist |
 | `test_crawler_seeds_filtered` | `crawl_seeds.json` holds only in-scope GET page loads; HAR API calls, unsafe methods, blocked-token paths and one-time-token URLs are dropped; no HAR cookie or header reaches the crawler |
 | `test_crawler_via_client` | every crawler request appears as a `client` event with `origin=crawler`; `src/capture` imports no network library; a request routed around the handler fails (host-block backstop) |
@@ -619,7 +630,7 @@ Workflow, operation, role/object-pair coverage; valid-sequence rate; provenance 
 | 2 | `ingest` (HAR) | adapter, shared stage, coverage report, lab-header rejection | recorder HAR imports with 0 rejected, all entries attributed |
 | 3 | recorder + RunTrace relocation | move out of `src/`, per-actor raw HAR, strip labels, sidecar writer | clean HAR passes the no-labels test |
 | 4 | `spec/analyzer` c, b, a, d | deps first, then fields, operations, flows | deterministic artifacts for the custom app |
-| 5 | `client` + `egress_guard` | normalizer, admission, write-ahead, no redirects, config-based approval, runtime guard | boundary and egress tests pass; replays one workflow through it |
+| 5 | `client` + `egress_guard` | normalizer, admission, write-ahead, no redirects, run-control check before send, runtime guard; send policy on the planner side (§4.1) | boundary and egress tests pass; replays one workflow through it |
 | 6 | sidecar join + coverage | evaluator join, unjoined reporting | first coverage report from real events |
 | 7 | `model` (S6 assembly) | access policy, allowed field set, state model, mined constraints, versioning | `model_v1` frozen from recorder HAR with all three oracle inputs populated |
 | 8 | `planting`, `inference`, `probes`, `oracle` | per `workflow.md`; classification on sacrificial objects (§10.1); evidence levels (§10.2); start with role-matrix and BOLA probes | F1 and F2 detected on planted cases with replay |
