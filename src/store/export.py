@@ -19,7 +19,7 @@ from typing import Any, Iterable, Iterator, Mapping
 from . import contracts
 from .store import Store
 
-EXPORT_FILES = ("run.json", "events.jsonl", "findings.jsonl")
+EXPORT_FILES = ("run.json", "events.jsonl", "findings.jsonl", "control.jsonl")
 
 
 def export_jsonl(rows: Iterable[dict[str, Any]], *, path: str | Path) -> None:
@@ -165,11 +165,16 @@ def build_run_manifest(run: Mapping[str, Any], events: Iterable[Mapping[str, Any
             "unplanted_operations": counters.get("unplanted_operations", 0),
         },
         "queue_stats": dict(run.get("queue_stats") or {}),
+        **({"abort": dict(run["abort"])} if run.get("abort") else {}),
+        **({"control_summary": dict(run["control_summary"])} if run.get("control_summary") else {}),
     }
 
 
 def export_run(store: Store, *, run_id: str, runs_root: str | Path = "runs") -> Path:
-    """Write ``run.json``, ``events.jsonl`` and ``findings.jsonl`` for a finished run.
+    """Write ``run.json``, ``events.jsonl``, ``findings.jsonl`` and ``control.jsonl`` for a finished run.
+
+    ``control.jsonl`` (run-control changes, DR43) is provisional 0.x and is not
+    schema-validated.
 
     Fails closed: nothing is written unless every record validates against its
     frozen schema and every Finding points at a stored event of the run.
@@ -201,6 +206,7 @@ def export_run(store: Store, *, run_id: str, runs_root: str | Path = "runs") -> 
     folder.mkdir(parents=True, exist_ok=True)
     _atomic_write(folder / "events.jsonl", "".join(_line(event) for event in events))
     _atomic_write(folder / "findings.jsonl", "".join(_line(finding) for finding in findings))
+    _atomic_write(folder / "control.jsonl", "".join(_line(change) for change in store.list_control_events(run_id=run_id)))
     _atomic_write(folder / "run.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     return folder
 

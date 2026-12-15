@@ -22,7 +22,7 @@ from . import contracts
 
 logger = logging.getLogger(__name__)
 
-_SCHEMA_VERSION = 4  # contracts 1.0.0 (DR41)
+_SCHEMA_VERSION = 5  # contracts 1.1.0 (DR41, DR43)
 _MAX_JSON_BYTES = 1_000_000
 _EVENT_COLUMNS = (
     "event_id run_id ts origin sequence_id step_idx action_id step_role probe_template "
@@ -162,11 +162,11 @@ class Store:
             if existing is not None:
                 stored = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
                 if stored is not None and stored < _SCHEMA_VERSION:
-                    # Version 3 rows lack step_role, action_id and the Finding 1.0.0
-                    # fields; a half-migrated run would export events nobody can judge.
-                    # Runs are reproducible from their inputs, so re-run instead.
+                    # Older rows lack contract fields (v3: step_role, action_id; v4: abort,
+                    # control_events); a half-migrated run would export an incomplete
+                    # record. Runs are reproducible from their inputs, so re-run instead.
                     raise RuntimeError(
-                        f"store schema v{stored} predates contracts 1.0.0 (v{_SCHEMA_VERSION}); "
+                        f"store schema v{stored} predates the contracts in force (v{_SCHEMA_VERSION}); "
                         "re-run ingest into a new store"
                     )
             conn.executescript(schema)
@@ -315,7 +315,7 @@ class Store:
                 row = cursor.fetchone()
         if row is None:
             return None
-        record = self._record(row, ("hashes", "contracts", "run_counters", "queue_stats", "metadata"))
+        record = self._record(row, ("hashes", "contracts", "run_counters", "queue_stats", "abort", "control_summary", "metadata"))
         record["crawler"] = {
             "enabled": bool(record.pop("crawler_enabled")),
             "api_permission_discovery": bool(record.pop("api_permission_discovery")),
@@ -461,22 +461,70 @@ class Store:
             run_id=run_id,
         )
 
-    def finish_run(self, *, run_id: str, status: str, stats: Mapping[str, Any] | None = None) -> None:
+    def finish_run(
+        self,
+        *,
+        run_id: str,
+        status: str,
+        stats: Mapping[str, Any] | None = None,
+        abort: Mapping[str, Any] | None = None,
+        control_summary: Mapping[str, Any] | None = None,
+    ) -> None:
         """Persist the final RunManifest status (``ok | degraded | aborted``) and writer counters.
 
         A run already marked ``degraded`` by the audit writer stays degraded
-        unless it is being aborted.
+        unless it is being aborted. ``aborted`` needs ``abort {reason, stage, at,
+        control_seq}`` (run 1.1.0, Q-55); ``control_summary`` is the run-control
+        summary (DR43).
         """
         if status not in contracts.RUN_STATUSES:
             raise ValueError(f"run status must be one of {sorted(contracts.RUN_STATUSES)}")
+        if (status == "aborted") != (abort is not None):
+            raise ValueError("abort is given exactly when status is aborted (run 1.1.0)")
         self._write(
             lambda conn: conn.execute(
                 "UPDATE runs SET status = CASE WHEN status = 'degraded' AND ? = 'ok' THEN 'degraded' ELSE ? END, "
-                "finished_at = ?, queue_stats = ? WHERE run_id = ?",
-                (status, status, _utc_now(), _json(stats or {}), run_id),
+                "finished_at = ?, queue_stats = ?, abort = ?, control_summary = ? WHERE run_id = ?",
+                (status, status, _utc_now(), _json(stats or {}),
+                 _json(dict(abort)) if abort is not None else None,
+                 _json(dict(control_summary)) if control_summary is not None else None, run_id),
             ),
             run_id=run_id,
         )
+
+    def append_control_event(self, *, run_id: str, record: Mapping[str, Any]) -> None:
+        """Log one run-control change (DR43 rule 8, Q-54)."""
+        seq = record.get("seq")
+        if not isinstance(seq, int) or seq < 0:
+            raise ValueError("control event needs a non-negative integer seq")
+        payload = _json(redact_payload(dict(record)))
+        self._write(
+            lambda conn: conn.execute("INSERT INTO control_events(run_id, seq, record) VALUES (?, ?, ?)", (run_id, seq, payload)),
+            run_id=run_id,
+        )
+
+    def list_control_events(self, *, run_id: str) -> list[dict[str, Any]]:
+        with self._read_connection() as conn:
+            with closing(conn.execute("SELECT record FROM control_events WHERE run_id = ? ORDER BY seq", (run_id,))) as cursor:
+                return [json.loads(row["record"]) for row in cursor]
+
+    def merge_event_metadata(self, *, event_id: str, patch: Mapping[str, Any]) -> None:
+        """Add keys to a stored event's open ``metadata`` (``not_sent_reason``, ``resent_as``; in-depth §11.2).
+
+        Only new keys are accepted: evidence already written is never rewritten.
+        """
+        def write(conn: sqlite3.Connection) -> None:
+            row = conn.execute("SELECT metadata FROM events WHERE event_id = ?", (event_id,)).fetchone()
+            if row is None:
+                raise ValueError(f"unknown event: {event_id}")
+            current = json.loads(row["metadata"] or "{}")
+            clash = set(current) & set(patch)
+            if clash:
+                raise ValueError(f"metadata keys already set: {', '.join(sorted(clash))}")
+            current.update(redact_payload(dict(patch)))
+            conn.execute("UPDATE events SET metadata = ? WHERE event_id = ?", (_json(current), event_id))
+
+        self._write(write, event_id=event_id)
 
     def mark_run_degraded(self, *, run_id: str) -> None:
         """Record that audit availability forced the run to fail closed."""

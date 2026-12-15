@@ -12,6 +12,7 @@ from collections import deque
 from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any, Mapping
 
+from src.common.control import ControlPort, Signal
 from src.common.redaction import redact_log_text
 
 from .store import Store
@@ -58,6 +59,8 @@ class StoreWriter:
         pause_threshold: float = 0.9,
         audit_timeout_ms: int = 2_000,
         run_id: str | None = None,
+        control: ControlPort | None = None,
+        writer_retries: int = 5,
     ):
         if min(batch_max_events, queue_max_events, queue_max_bytes, audit_timeout_ms) <= 0 or batch_max_ms < 0:
             raise ValueError("writer limits must be positive (batch_max_ms may be zero)")
@@ -72,6 +75,13 @@ class StoreWriter:
         self.pause_threshold = pause_threshold
         self.audit_timeout = audit_timeout_ms / 1000
         self.run_id = run_id
+        # DR43: queue pressure pushes congestion; `writer_retries` consecutive failed
+        # commits push stop(writer_unhealthy) (Q-60).
+        self.control = control
+        if writer_retries < 1:
+            raise ValueError("writer_retries must be positive")
+        self.writer_retries = writer_retries
+        self._consecutive_failures = 0
         self._condition = threading.Condition()
         self._queue: deque[_Write] = deque()
         self._outstanding_events = 0
@@ -121,6 +131,9 @@ class StoreWriter:
             self._paused_seconds += elapsed
         self._last_pressure_state = state
         self._last_pressure_change = now
+        if state != "normal" and self.control is not None:
+            # RunControl coalesces store signals to one decrease per send interval.
+            self.control.push(Signal("store", "congestion", f"writer_{state}"))
 
     def health(self) -> WriterHealth:
         with self._condition:
@@ -179,17 +192,37 @@ class StoreWriter:
         except AuditUnavailable:
             raise
 
+    def _note_commit(self, ok: bool) -> None:
+        with self._condition:
+            self._consecutive_failures = 0 if ok else self._consecutive_failures + 1
+            exhausted = self._consecutive_failures >= self.writer_retries
+        if exhausted and self.control is not None:
+            self.control.push(Signal("store", "stop", "writer_unhealthy"))
+
+    async def _submit_counted(self, kind: str, payload: Any) -> Any:
+        try:
+            result = await self._submit(kind, payload)
+        except AuditUnavailable:
+            self._note_commit(False)
+            raise
+        except BaseException as exc:
+            if not self._is_data_error(exc):
+                self._note_commit(False)
+            raise
+        self._note_commit(True)
+        return result
+
     async def write_event(self, event: Mapping[str, Any]) -> None:
         """Commit the request-side event before the caller forwards its request."""
-        await self._submit("event", self._record(event))
+        await self._submit_counted("event", self._record(event))
 
     async def write_response(self, response: Mapping[str, Any]) -> None:
         """Commit the response side before the caller releases the response."""
-        await self._submit("response", self._record(response))
+        await self._submit_counted("response", self._record(response))
 
     async def write_control(self, cmd: Any) -> Any:
         """Commit a control operation (method name plus kwargs, or a callable)."""
-        return await self._submit("control", cmd)
+        return await self._submit_counted("control", cmd)
 
     def _mark_unhealthy(self, error: str) -> None:
         persist_degraded = False
@@ -250,7 +283,8 @@ class StoreWriter:
             method, kwargs = command
         else:
             raise ValueError("control command must be callable, (method, kwargs), or a mapping")
-        if method not in {"create_run", "put_model", "put_finding", "record_actor_session", "add_run_counters", "set_model_version"}:
+        if method not in {"create_run", "put_model", "put_finding", "record_actor_session", "add_run_counters", "set_model_version",
+                          "merge_event_metadata", "append_control_event"}:
             raise ValueError(f"unsupported store control command: {method!r}")
         return getattr(self.store, method)(**dict(kwargs))
 

@@ -46,35 +46,27 @@ def test_documented_get_is_forwarded():
     assert verdict.action == "forwarded"
 
 
-def test_get_tagged_unknown_requires_approval():
-    """A GET is not assumed safe; `unknown` is treated as destructive (workflow
-    §4 S5 steps 3 and 5; in-depth §10.1 step 7). [C] VAmPI `GET /createdb`."""
-    verdict = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/legacy"),
+@pytest.mark.parametrize("method,path,tag", [
+    ("GET", "/legacy", "unknown"),
+    ("GET", "/nuke", "terminal"),
+    ("GET", "/logout", "session_affecting"),
+    ("POST", "/customers", "unknown"),
+])
+def test_gateway_never_gates_on_destructiveness(method, path, tag):
+    """DR44: the gateway checks scope and the allowlist; the planner decides on
+    destructiveness before the request arrives (src/inference/send_policy.py)."""
+    al = sample_allowlist()
+    al.pop("approval_stage")
+    verdict = decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path, actor="anyone"), allowlist=al)
+    assert verdict.action == "forwarded"
+    assert verdict.metadata["declared_destructiveness"] == tag
+
+
+def test_forwarded_verdict_reports_operation_and_route():
+    verdict = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/customers/7"),
                      allowlist=sample_allowlist())
-    assert verdict.action == "blocked"
-    assert verdict.reason == "approval_required"
-
-
-def test_get_tagged_unknown_passes_only_in_classify_scope():
-    al = sample_allowlist()
-    al["approved_patterns"].append({"method": "GET", "path": "/legacy"})
-    request = GatewayRequest(method="GET", host="127.0.0.1:8001", path="/legacy")
-
-    assert decide(request, allowlist=al).action == "forwarded"  # approval_stage: classify
-
-    al["approval_stage"] = "probe"
-    blocked = decide(request, allowlist=al)
-    assert blocked.action == "blocked"
-    assert blocked.reason == "approval_required"
-
-
-@pytest.mark.parametrize("tag", ["create", "mutate", "advance"])
-def test_get_with_observed_effect_requires_approval(tag):
-    """The observed effect overrides the method default (workflow §4 S5 step 3)."""
-    al = sample_allowlist()
-    al["entries"].append({"id": "eff_get", "method": "GET", "path": "/effect", "allow": True, "destructiveness": tag})
-    verdict = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/effect"), allowlist=al)
-    assert verdict.action == "blocked"
+    assert verdict.allowlist_rule == "one"
+    assert verdict.metadata["route_template"] == "/customers/{id}"
 
 
 def test_pass_hosts_grant_nothing():
@@ -91,38 +83,11 @@ def test_gateway_request_origin_defaults_to_system():
     assert GatewayRequest(method="GET", host="h", path="/").origin == "system"
 
 
-def test_get_tagged_terminal_or_session_affecting_requires_approval():
-    al = sample_allowlist()
-    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/nuke"), allowlist=al).reason == "approval_required"
-    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/logout"), allowlist=al).reason == "approval_required"
-
-
-def test_write_requires_approved_pattern_and_ignores_header():
-    verdict = decide(
-        GatewayRequest(method="POST", host="127.0.0.1:8001", path="/customers", actor="other", headers={"x-range-approval": "true"}),
-        allowlist=sample_allowlist(),
-    )
-    assert verdict.action == "blocked"
-    assert verdict.reason == "write_requires_approval"
-
-
-def test_approved_write_is_forwarded_from_config():
-    verdict = decide(
-        GatewayRequest(method="POST", host="127.0.0.1:8001", path="/customers", actor="tester"),
-        allowlist=sample_allowlist(),
-    )
-    assert verdict.action == "forwarded"
-
-
-def test_missing_approval_stage_or_scope_blocks_write():
-    al = sample_allowlist()
-    al.pop("approval_stage")
-    verdict = decide(
-        GatewayRequest(method="POST", host="127.0.0.1:8001", path="/customers", actor="tester", headers={"x-range-approval": "true"}),
-        allowlist=al,
-    )
-    assert verdict.action == "blocked"
-    assert verdict.reason == "write_requires_approval"
+def test_approval_headers_are_ignored():
+    """DR15: no client header changes a verdict."""
+    request = GatewayRequest(method="DELETE", host="127.0.0.1:8001", path="/customers/1",
+                             headers={"x-range-approval": "true"})
+    assert decide(request, allowlist=sample_allowlist()).reason == "undocumented_operation"
 
 
 def test_undocumented_operation_is_blocked():
@@ -142,14 +107,14 @@ def test_missing_allowlist_fails_closed():
     assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/customers")).action == "blocked"
 
 
-def test_wildcard_approval_pattern_is_ignored_in_decide():
+def test_undocumented_hold_needs_specific_pattern_and_ignores_wildcards():
     allowlist = sample_allowlist()
+    allowlist["undocumented_policy"] = "hold"
+    request = GatewayRequest(method="POST", host="127.0.0.1:8001", path="/internal/sync", actor="tester")
     allowlist["approved_patterns"] = [{"method": "*", "path": "*"}]
-    request = GatewayRequest(
-        method="POST", host="127.0.0.1:8001", path="/customers",
-        actor="tester", headers={"x-range-approval": "true"},
-    )
-    assert decide(request, allowlist=allowlist).reason == "write_requires_approval"
+    assert decide(request, allowlist=allowlist).reason == "undocumented_operation"
+    allowlist["approved_patterns"] = [{"method": "POST", "path": "/internal/sync"}]
+    assert decide(request, allowlist=allowlist).reason == "pre_approved_undocumented"
 
 
 @pytest.mark.parametrize("bad_path", [
@@ -346,49 +311,14 @@ def test_all_target_configs_build_allowlist_and_approved_patterns_match_routes()
             assert key in routes, f"{target}: approved_patterns entry {key} not in spec or extra_methods"
 
 
-# --- DR37: crawler unsafe-method guard under the host-only scope_only profile ---
+# --- DR37 guard moved to the crawler (DR44); the scope-only gateway checks the host only ---
 
-def _crawler_cfg(**crawler):
-    return {"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}, "crawler": crawler}
-
-
-def _scope_only(method, path, cfg):
-    return decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path),
-                  allowlist=None, config=cfg, profile="scope_only")
-
-
-@pytest.mark.parametrize("path", ["/logout", "/account/delete", "/api/v2/user/reset-password", "/users/1/role", "/orders/7/Cancel"])
-def test_scope_only_blocks_unsafe_methods_on_destructive_tokens(path):
-    verdict = _scope_only("POST", path, _crawler_cfg())
-    assert verdict.action == "blocked"
-    assert verdict.reason == "crawler_destructive_token"
-
-
-def test_scope_only_destructive_tokens_are_words_not_substrings():
-    # "roles" and "cancellation" are different words from "role" and "cancel".
-    assert _scope_only("POST", "/roles-overview/cancellation-policy", _crawler_cfg()).action == "forwarded"
-
-
-def test_scope_only_safe_methods_ignore_tokens():
-    assert _scope_only("GET", "/logout", _crawler_cfg()).action == "forwarded"
-
-
-def test_scope_only_configured_token_list_replaces_default():
-    cfg = _crawler_cfg(blocked_unsafe_tokens=["archive"])
-    assert _scope_only("POST", "/docs/archive", cfg).reason == "crawler_destructive_token"
-    assert _scope_only("POST", "/logout", cfg).action == "forwarded"
-
-
-def test_scope_only_unsafe_methods_block_switch():
-    cfg = _crawler_cfg(unsafe_methods="block")
-    verdict = _scope_only("POST", "/search", cfg)
-    assert verdict.action == "blocked"
-    assert verdict.reason == "crawler_unsafe_method_blocked"
-    assert _scope_only("GET", "/search", cfg).action == "forwarded"
-
-
-def test_scope_only_unknown_unsafe_methods_value_fails_closed():
-    assert _scope_only("POST", "/search", _crawler_cfg(unsafe_methods="maybe")).reason == "crawler_unsafe_method_blocked"
+@pytest.mark.parametrize("method,path", [("POST", "/logout"), ("DELETE", "/account/delete"), ("GET", "/x")])
+def test_scope_only_gateway_checks_host_only(method, path):
+    cfg = {"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}, "crawler": {"unsafe_methods": "block"}}
+    verdict = decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path),
+                     allowlist=None, config=cfg, profile="scope_only")
+    assert verdict.action == "forwarded"
 
 
 def test_crawler_unsafe_budget_is_separate_and_fails_closed():

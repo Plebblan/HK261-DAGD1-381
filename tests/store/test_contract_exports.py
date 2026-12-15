@@ -31,6 +31,11 @@ def _example_run() -> dict:
     return json.loads((EXAMPLES / "run.example.json").read_text(encoding="utf-8"))
 
 
+def _aborted_example_run() -> dict:
+    """run 1.1.0 example (DR43, Q-55)."""
+    return json.loads((EXAMPLES / "run.aborted.example.json").read_text(encoding="utf-8"))
+
+
 def _store_event(event: dict) -> tuple[dict, dict | None]:
     """Split a contract Event into the store's request row and response row."""
     row = {key: value for key, value in event.items() if key not in _STORE_ONLY}
@@ -101,15 +106,15 @@ def _load_example_run(store: Store) -> tuple[list[dict], list[dict], dict]:
 # --- the contract files themselves ------------------------------------------------
 
 def test_pinned_versions_match_vocab_and_families_yaml():
-    vocab = yaml.safe_load((ROOT / "docs/Contracts/vocab-1.0.0.yaml").read_text(encoding="utf-8"))
+    vocab = yaml.safe_load((ROOT / "docs/Contracts/vocab-1.1.0.yaml").read_text(encoding="utf-8"))
     families = yaml.safe_load((ROOT / "docs/Taxonomy/families.yaml").read_text(encoding="utf-8"))
     assert contracts.CONTRACT_VERSIONS["vocab"] == vocab["schema_version"]
     assert contracts.CONTRACT_VERSIONS["families_schema"] == vocab["families_schema"] == str(families["schema_version"])
-    assert contracts.CONTRACT_VERSIONS == _example_run()["contracts"]
+    assert contracts.CONTRACT_VERSIONS == _aborted_example_run()["contracts"]
 
 
 def test_closed_vocabularies_match_vocab_yaml():
-    closed = yaml.safe_load((ROOT / "docs/Contracts/vocab-1.0.0.yaml").read_text(encoding="utf-8"))["closed"]
+    closed = yaml.safe_load((ROOT / "docs/Contracts/vocab-1.1.0.yaml").read_text(encoding="utf-8"))["closed"]
     assert set(closed["origin"]) == contracts.ORIGINS
     assert set(closed["step_role"]) == contracts.STEP_ROLES
     assert set(closed["gateway_verdict"]) == contracts.GATEWAY_VERDICTS
@@ -123,7 +128,9 @@ def test_closed_vocabularies_match_vocab_yaml():
 
 
 def test_examples_validate_against_schemas():
-    contracts.validate("run", _example_run())
+    contracts.validate("run", _example_run(), version="1.0.0")
+    contracts.validate("run", _example_run() | {"schema_version": "1.1.0", "contracts": contracts.CONTRACT_VERSIONS})  # 1.0.0 file readable as 1.1.0 shape
+    contracts.validate("run", _aborted_example_run())
     for event in _jsonl("events.example.jsonl"):
         contracts.validate("event", event)
     for finding in _jsonl("findings.example.jsonl"):
@@ -139,7 +146,7 @@ def test_examples_round_trip_through_store_and_export(store, tmp_path):
     folder = export_run(store, run_id=run["run_id"], runs_root=tmp_path / "runs")
 
     assert folder == tmp_path / "runs" / "crapi" / run["run_id"] / "exports"
-    assert sorted(p.name for p in folder.iterdir()) == ["events.jsonl", "findings.jsonl", "run.json"]
+    assert sorted(p.name for p in folder.iterdir()) == ["control.jsonl", "events.jsonl", "findings.jsonl", "run.json"]
     exported_events = [json.loads(line) for line in (folder / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     exported_findings = [json.loads(line) for line in (folder / "findings.jsonl").read_text(encoding="utf-8").splitlines()]
     manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
@@ -158,10 +165,11 @@ def test_examples_round_trip_through_store_and_export(store, tmp_path):
     assert counts["judged"] == {v: sum(f["verdict"] == v for f in primaries) for v in ("violation", "safe", "needs_review")}
     assert counts["expectation_missing_by_oracle"] == {"differential_authorization": 1, "property_policy_diff": 0, "state_invariant": 0}
     assert (counts["skipped_by_config"], counts["unplanted_operations"]) == (2, 4)
-    for key in ("run_id", "target", "seed_id", "isolation_mode", "policy_source", "crawler", "hashes", "model_version", "contracts"):
+    for key in ("run_id", "target", "seed_id", "isolation_mode", "policy_source", "crawler", "hashes", "model_version"):
         assert manifest[key] == run[key]
-    assert manifest["status"] == "ok" and manifest["finished_at"]
-    assert all(f["seed"] == manifest["seed_id"] and f["contracts_version"] == manifest["contracts"]["bundle"] for f in exported_findings)
+    assert manifest["contracts"] == contracts.CONTRACT_VERSIONS
+    assert manifest["status"] == "ok" and manifest["finished_at"] and "abort" not in manifest
+    assert all(f["seed"] == manifest["seed_id"] for f in exported_findings)
 
 
 def test_rejudging_replaces_finding_under_same_id(store):
@@ -256,8 +264,12 @@ def test_finish_run_uses_manifest_statuses_and_keeps_degraded(store):
     store.mark_run_degraded(run_id="r-1")
     store.finish_run(run_id="r-1", status="ok")
     assert store.get_run(run_id="r-1")["status"] == "degraded"
-    store.finish_run(run_id="r-1", status="aborted")
-    assert store.get_run(run_id="r-1")["status"] == "aborted"
+    with pytest.raises(ValueError):
+        store.finish_run(run_id="r-1", status="aborted")  # run 1.1.0: aborted needs abort
+    store.finish_run(run_id="r-1", status="aborted",
+                     abort={"reason": "kill_switch", "stage": "probe", "at": "2026-12-15T08:00:00Z", "control_seq": 3})
+    run = store.get_run(run_id="r-1")
+    assert run["status"] == "aborted" and run["abort"]["reason"] == "kill_switch"
 
 
 def test_actor_sessions_store_session_and_source_label_only(store):
@@ -340,7 +352,7 @@ def test_store_refuses_pre_contract_schema(tmp_path):
         conn.execute("INSERT INTO schema_version VALUES (3, '2026-12-01T00:00:00Z')")
     with pytest.raises(RuntimeError) as error:
         Store(path)
-    assert "predates contracts" in str(error.value.__cause__)
+    assert "predates the contracts" in str(error.value.__cause__)
 
 
 def test_export_refuses_lab_labels_in_event_metadata(store, tmp_path):
@@ -352,3 +364,24 @@ def test_export_refuses_lab_labels_in_event_metadata(store, tmp_path):
     with pytest.raises(ContractViolation, match="DR16"):
         export_run(store, run_id="r-1", runs_root=tmp_path / "runs")
     assert not (tmp_path / "runs").exists()
+
+
+def test_aborted_run_exports_abort_control_summary_and_control_log(store, tmp_path):
+    store.create_run(run_id="r-1", target="t", seed_id="seed", hashes={"config": "c", "allowlist": "a", "families_yaml": "f"})
+    store.append_control_event(run_id="r-1", record={"seq": 1, "source": "operator", "signal": "stop", "reason": "kill_switch"})
+    summary = {"decreases": 0, "holds": 0, "seconds_throttled": 0.0, "min_rate": None, "final_level": "stopped", "resent_steps": 0}
+    abort = {"reason": "kill_switch", "stage": "probe", "at": "2026-12-15T08:00:00Z", "control_seq": 1}
+    store.finish_run(run_id="r-1", status="aborted", abort=abort, control_summary=summary)
+    folder = export_run(store, run_id="r-1", runs_root=tmp_path / "runs")
+    manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    assert manifest["abort"] == abort and manifest["control_summary"] == summary
+    assert [json.loads(line)["seq"] for line in (folder / "control.jsonl").read_text(encoding="utf-8").splitlines()] == [1]
+
+
+def test_merge_event_metadata_adds_keys_only(store):
+    store.create_run(run_id="r-1", target="t")
+    store.append_events([_system()])
+    store.merge_event_metadata(event_id="e-1", patch={"resent_as": "e-2"})
+    assert next(store.get_events(run_id="r-1"))["metadata"]["resent_as"] == "e-2"
+    with pytest.raises(ValueError):
+        store.merge_event_metadata(event_id="e-1", patch={"resent_as": "e-3"})

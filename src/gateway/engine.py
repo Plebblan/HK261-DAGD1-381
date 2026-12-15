@@ -1,4 +1,10 @@
-"""Transport-independent Safety Gateway policy decision function."""
+"""Transport-independent Safety Gateway policy decision function.
+
+DR44 (owner ruling 2026-12-15): the gateway enforces scope and the allowlist
+only. Whether an operation may be sent given its destructiveness is decided by
+the stage planner before the request reaches the gateway
+(``src/inference/send_policy.py``; crawler: ``src/capture/unsafe_guard.py``).
+"""
 from __future__ import annotations
 
 import re
@@ -8,13 +14,6 @@ from src.common.types import GatewayRequest, VerdictRecord
 
 
 _HEX_RE = re.compile(r"%([0-9a-fA-F]{2})")
-_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # RFC 9110 §9.2.1
-# Default destructive-token list for crawler writes (in-depth §12, DR37).
-DEFAULT_BLOCKED_UNSAFE_TOKENS = (
-    "logout", "delete", "remove", "destroy", "reset", "password",
-    "credential", "token", "role", "deactivate", "cancel",
-)
-_WORD_RE = re.compile(r"[^a-z0-9]+")
 
 
 def _decode_percent_segment(segment: str) -> str:
@@ -109,48 +108,6 @@ def _approved(request: GatewayRequest, patterns: list[dict[str, Any]]) -> bool:
     return False
 
 
-def _path_words(path: str) -> set[str]:
-    decoded = _decode_percent_segment(path).lower()
-    return {word for word in _WORD_RE.split(decoded) if word}
-
-
-def _crawler_unsafe_verdict(path: str, cfg: Mapping[str, Any], data: Mapping[str, Any]) -> VerdictRecord | None:
-    """DR37 guard for unsafe methods under ``scope_only``; ``None`` means no block.
-
-    The write budget (``crawler.budgets.max_unsafe_requests``) is stateful and is
-    applied by the caller with ``RuntimeBudget.for_crawler_unsafe`` (budgets.py).
-    """
-    crawler = cfg.get("crawler", data.get("crawler")) or {}
-    if not isinstance(crawler, Mapping):
-        return VerdictRecord(action="blocked", reason="crawler_config_invalid")
-    mode = crawler.get("unsafe_methods", "allow")
-    if mode != "allow":  # "block", or any unknown value: fail closed
-        return VerdictRecord(action="blocked", reason="crawler_unsafe_method_blocked")
-    tokens = crawler.get("blocked_unsafe_tokens", DEFAULT_BLOCKED_UNSAFE_TOKENS)
-    if not isinstance(tokens, (list, tuple)):
-        return VerdictRecord(action="blocked", reason="crawler_config_invalid")
-    hits = _path_words(path) & {str(token).lower() for token in tokens}
-    if hits:
-        return VerdictRecord(action="blocked", reason="crawler_destructive_token",
-                             tags=tuple(sorted(hits)))
-    return None
-
-
-def _scope_allows_destructiveness(
-    destructiveness: str,
-    cfg: Mapping[str, Any],
-    data: Mapping[str, Any],
-) -> bool:
-    stage = cfg.get("approval_stage", data.get("approval_stage"))
-    scopes = cfg.get("approval_scopes", data.get("approval_scopes"))
-    if not isinstance(stage, str) or not stage or not isinstance(scopes, Mapping):
-        return False
-    allowed = scopes.get(stage)
-    if not isinstance(allowed, (list, tuple, set)):
-        return False
-    return destructiveness in allowed
-
-
 def decide(
     request: GatewayRequest,
     *,
@@ -158,7 +115,15 @@ def decide(
     config: Mapping[str, Any] | None = None,
     profile: str = "strict",
 ) -> VerdictRecord:
-    """Evaluate one outbound request; performs no network I/O."""
+    """Evaluate one outbound request; performs no network I/O.
+
+    Checks, in order (in-depth §4): profile; allowlist present (strict);
+    canonical path; run stopped (``config["kill_switch"]``, fed by the client
+    from the run-control snapshot, DR43); host scope; for ``strict`` the
+    documented-operation match, the undocumented policy and ``allow: false``;
+    dry run. Destructiveness tags are carried through as verdict tags but never
+    block (DR44).
+    """
     if profile not in {"strict", "scope_only"}:
         return VerdictRecord(action="blocked", reason="unknown_profile")
     if profile == "strict" and not isinstance(allowlist, (dict, list)):
@@ -183,10 +148,6 @@ def decide(
     if profile == "scope_only":
         if not in_scope_match:
             return VerdictRecord(action="blocked", reason="out_of_scope_host")
-        if method not in _SAFE_METHODS:
-            guard = _crawler_unsafe_verdict(path, cfg, data)
-            if guard is not None:
-                return guard
         return VerdictRecord(action="forwarded", reason="scope_only_in_scope")
 
     if not in_scope_match:
@@ -222,7 +183,7 @@ def decide(
         if policy == "allow_and_flag":
             return VerdictRecord(action="forwarded", reason="undocumented_allow_and_flag",
                                  tags=("undocumented",))
-        if policy == "hold" and pattern_matched and _scope_allows_destructiveness("unknown", cfg, data):
+        if policy == "hold" and pattern_matched:
             return VerdictRecord(action="forwarded", reason="pre_approved_undocumented",
                                  allowlist_rule="approved_pattern", tags=("undocumented",))
         return VerdictRecord(action="blocked", reason="undocumented_operation")
@@ -231,19 +192,16 @@ def decide(
         return VerdictRecord(action="blocked", reason="operation_disabled",
                              allowlist_rule=matched.get("id"))
 
-    destructiveness = matched.get("destructiveness", "unknown")
     tags = tuple(matched.get("tags", []))
-    safe_method = method in _SAFE_METHODS
-    needs_approval = not safe_method or destructiveness != "read"
-    approved = pattern_matched and _scope_allows_destructiveness(destructiveness, cfg, data)
-    if needs_approval and not approved:
-        # A safe method is gated only because its effect is not known to be a read.
-        reason = "write_requires_approval" if not safe_method else "approval_required"
-        return VerdictRecord(action="blocked", reason=reason,
-                             allowlist_rule=matched.get("id"), tags=tags)
-
+    # The match is reported so the client can fill Event.operation_id and
+    # route_template; the declared tag is information for the caller, not a gate.
+    match = {
+        "operation_id": matched.get("operation_id"),
+        "route_template": matched.get("path"),
+        "declared_destructiveness": matched.get("destructiveness", "unknown"),
+    }
     if cfg.get("dry_run", data.get("dry_run", False)):
         return VerdictRecord(action="dry_run", reason="policy_permitted",
-                             allowlist_rule=matched.get("id"), tags=tags)
+                             allowlist_rule=matched.get("id"), tags=tags, metadata=match)
     return VerdictRecord(action="forwarded", reason="allowlisted_operation",
-                         allowlist_rule=matched.get("id"), tags=tags)
+                         allowlist_rule=matched.get("id"), tags=tags, metadata=match)

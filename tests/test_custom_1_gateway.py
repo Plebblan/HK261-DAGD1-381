@@ -27,40 +27,27 @@ def req(method, path, host, *, actor="actor-test", headers=None):
     return GatewayRequest(method=method, path=path, host=host, actor=actor, headers=headers or {})
 
 
-def test_tenantdesk_allows_documented_read_and_requires_stage_for_write():
+def test_tenantdesk_forwards_documented_operations_whatever_their_tag():
+    """DR44: destructiveness is the planner's decision; the gateway checks scope and the allowlist."""
     config, allowlist = target_allowlist("tenantdesk")
     host = "127.0.0.1:8001"
     assert decide(req("GET", "/tickets/1001", host), allowlist=allowlist, config=config).action == "forwarded"
-    assert decide(req("POST", "/auth/login", host), allowlist=allowlist, config=config).reason == "write_requires_approval"
-    capture_cfg = {**config, "approval_stage": "lab_capture"}
-    assert decide(req("POST", "/auth/login", host), allowlist=allowlist, config=capture_cfg).action == "forwarded"
+    assert decide(req("POST", "/auth/login", host), allowlist=allowlist, config=config).action == "forwarded"
+    spoofed = decide(req("DELETE", "/tickets/1001", host, headers={"x-range-approval": "true"}),
+                     allowlist=allowlist, config=config)
+    assert spoofed.action == "forwarded"
+    assert spoofed.metadata["declared_destructiveness"] == allowlist_entry(allowlist, "delete_ticket")["destructiveness"]
 
 
-def test_documented_write_requires_config_approval_and_ignores_header():
+def test_reset_is_explicit_extra_method():
     config, allowlist = target_allowlist("tenantdesk")
     host = "127.0.0.1:8001"
-    # Even with x-range-approval header, probe stage does not allow terminal DELETE.
-    probe_cfg = {**config, "approval_stage": "probe"}
-    blocked = decide(
-        req("DELETE", "/tickets/1001", host, headers={"x-range-approval": "true"}),
-        allowlist=allowlist,
-        config=probe_cfg,
-    )
-    assert blocked.action == "blocked"
-    assert blocked.reason == "write_requires_approval"
-    capture_cfg = {**config, "approval_stage": "lab_capture"}
-    approved = decide(req("DELETE", "/tickets/1001", host), allowlist=allowlist, config=capture_cfg)
-    assert approved.action == "forwarded"
+    assert decide(req("POST", "/_lab/reset", host), allowlist=allowlist, config=config).action == "forwarded"
+    assert decide(req("PUT", "/_lab/reset", host), allowlist=allowlist, config=config).reason == "undocumented_operation"
 
 
-def test_reset_is_explicit_extra_method_and_requires_approval():
-    config, allowlist = target_allowlist("tenantdesk")
-    host = "127.0.0.1:8001"
-    capture_cfg = {**config, "approval_stage": "lab_capture"}
-    assert decide(req("POST", "/_lab/reset", host), allowlist=allowlist, config=capture_cfg).action == "blocked"
-    approved = decide(req("POST", "/_lab/reset", host, actor="lab-control"),
-                      allowlist=allowlist, config=capture_cfg)
-    assert approved.action == "forwarded"
+def allowlist_entry(allowlist, operation_id):
+    return next(entry for entry in allowlist["entries"] if entry["operation_id"] == operation_id)
 
 
 def test_undocumented_and_out_of_scope_requests_remain_default_denied():

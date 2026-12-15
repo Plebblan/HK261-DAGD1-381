@@ -1,4 +1,4 @@
--- Evidence store, schema version 4 (contracts 1.0.0, DR41).
+-- Evidence store, schema version 5 (contracts 1.1.0: DR41, DR43).
 -- Column names follow docs/Contracts/README.md §4-§6. Lab labels (case ids,
 -- workflow ids, free-form tags) have no column: DR16.
 
@@ -27,7 +27,17 @@ CREATE TABLE IF NOT EXISTS runs (
     contracts TEXT NOT NULL DEFAULT '{}',
     run_counters TEXT NOT NULL DEFAULT '{}',
     queue_stats TEXT,
+    abort TEXT,
+    control_summary TEXT,
     metadata TEXT NOT NULL DEFAULT '{}'
+);
+
+-- Run-control changes (DR43, Q-54), exported as control.jsonl (provisional 0.x).
+CREATE TABLE IF NOT EXISTS control_events (
+    run_id TEXT NOT NULL REFERENCES runs(run_id),
+    seq INTEGER NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq)
 );
 
 -- Sessions per actor (DR31): a session id and the credential-source label,
