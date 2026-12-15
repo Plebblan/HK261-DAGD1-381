@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hk261:contracts:event:1.0.0",
+  "title": "Event (evaluator view)",
+  "description": "Frozen 1.0.0 (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §5.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "event"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "origin": {
+      "enum": [
+        "system",
+        "crawler",
+        "import"
+      ]
+    },
+    "sequence_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "step_idx": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "action_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^.+:[0-9]+$",
+      "description": "<sequence_id>:<step_idx> (Q-44)."
+    },
+    "step_role": {
+      "enum": [
+        "prefix",
+        "baseline",
+        "attack",
+        "readback",
+        "nonexistent_id",
+        null
+      ],
+      "description": "Only `attack` steps are judged (Q-46)."
+    },
+    "probe_template": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^F[1-5](\\.[RW])?\\.[a-z0-9_]+$",
+      "description": "Open vocabulary: <family>.<template_key>."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "operation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "method": {
+      "type": "string",
+      "minLength": 1
+    },
+    "host": {
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "query": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "route_template": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "gateway_verdict": {
+      "enum": [
+        "forwarded",
+        "blocked",
+        "dry_run",
+        "imported"
+      ]
+    },
+    "gateway_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 100,
+      "maximum": 599
+    },
+    "response_complete": {
+      "type": "boolean"
+    },
+    "valid_request": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Q-39; null on import and crawler events."
+    },
+    "undocumented": {
+      "type": "boolean"
+    },
+    "request_redacted": {
+      "type": "object"
+    },
+    "response_redacted": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "raw_body_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request_fingerprint": {
+      "type": "string",
+      "minLength": 1
+    },
+    "response_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "normalized_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "normalization_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "before_state_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "after_state_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Open, not frozen."
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "event_id",
+    "run_id",
+    "ts",
+    "origin",
+    "sequence_id",
+    "step_idx",
+    "action_id",
+    "step_role",
+    "probe_template",
+    "actor",
+    "session_id",
+    "operation_id",
+    "method",
+    "host",
+    "path",
+    "query",
+    "route_template",
+    "gateway_verdict",
+    "gateway_reason",
+    "rule_id",
+    "status",
+    "response_complete",
+    "valid_request",
+    "undocumented",
+    "request_redacted",
+    "response_redacted",
+    "raw_body_hash",
+    "request_fingerprint",
+    "response_hash",
+    "normalized_hash",
+    "normalization_version",
+    "before_state_hash",
+    "after_state_hash",
+    "model_version"
+  ],
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "system"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sequence_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "step_idx": {
+            "type": "integer"
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "step_role": {
+            "enum": [
+              "prefix",
+              "baseline",
+              "attack",
+              "readback",
+              "nonexistent_id"
+            ]
+          },
+          "valid_request": {
+            "type": "boolean"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "step_role": {
+            "const": null
+          },
+          "valid_request": {
+            "const": null
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "response_complete": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": null
+          }
+        }
+      }
+    }
+  ]
+}

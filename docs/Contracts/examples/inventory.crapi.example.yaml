@@ -1,0 +1,34 @@
+# Non-normative example: crAPI (public app) orders, showing state_rules. Values are illustrative.
+schema_version: "1.0.0"
+target_id: crapi
+
+hosts:
+  - base_url: http://127.0.0.1:8888
+
+actors:
+  - label: alice
+    role: user
+    identifiers: {email: alice@example.test}
+    sessions: [{session_id: alice-1, credential: env:CRAPI_ALICE_PW}]
+  - label: bob
+    role: user
+    identifiers: {email: bob@example.test}
+    sessions: [{session_id: bob-1, credential: env:CRAPI_BOB_PW}]
+
+resources:
+  - name: order
+    id_params: [order_id]
+    schemas: ["#/components/schemas/Order"]
+
+business_rules:
+  object_bindings:
+    - {resource: order, bound_to: user, owner_field: user}
+  state_rules:
+    - resource: order
+      state_field: status
+      states: [delivered, return pending, returned]
+      final: [returned]
+      transitions:
+        - {op: "POST /workshop/api/shop/orders/return_order", from: [delivered], to: return pending}
+      single_use: ["POST /workshop/api/shop/orders/return_order"]
+      exhaustive: false

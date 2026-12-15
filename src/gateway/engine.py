@@ -8,6 +8,13 @@ from src.common.types import GatewayRequest, VerdictRecord
 
 
 _HEX_RE = re.compile(r"%([0-9a-fA-F]{2})")
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # RFC 9110 §9.2.1
+# Default destructive-token list for crawler writes (in-depth §12, DR37).
+DEFAULT_BLOCKED_UNSAFE_TOKENS = (
+    "logout", "delete", "remove", "destroy", "reset", "password",
+    "credential", "token", "role", "deactivate", "cancel",
+)
+_WORD_RE = re.compile(r"[^a-z0-9]+")
 
 
 def _decode_percent_segment(segment: str) -> str:
@@ -102,6 +109,33 @@ def _approved(request: GatewayRequest, patterns: list[dict[str, Any]]) -> bool:
     return False
 
 
+def _path_words(path: str) -> set[str]:
+    decoded = _decode_percent_segment(path).lower()
+    return {word for word in _WORD_RE.split(decoded) if word}
+
+
+def _crawler_unsafe_verdict(path: str, cfg: Mapping[str, Any], data: Mapping[str, Any]) -> VerdictRecord | None:
+    """DR37 guard for unsafe methods under ``scope_only``; ``None`` means no block.
+
+    The write budget (``crawler.budgets.max_unsafe_requests``) is stateful and is
+    applied by the caller with ``RuntimeBudget.for_crawler_unsafe`` (budgets.py).
+    """
+    crawler = cfg.get("crawler", data.get("crawler")) or {}
+    if not isinstance(crawler, Mapping):
+        return VerdictRecord(action="blocked", reason="crawler_config_invalid")
+    mode = crawler.get("unsafe_methods", "allow")
+    if mode != "allow":  # "block", or any unknown value: fail closed
+        return VerdictRecord(action="blocked", reason="crawler_unsafe_method_blocked")
+    tokens = crawler.get("blocked_unsafe_tokens", DEFAULT_BLOCKED_UNSAFE_TOKENS)
+    if not isinstance(tokens, (list, tuple)):
+        return VerdictRecord(action="blocked", reason="crawler_config_invalid")
+    hits = _path_words(path) & {str(token).lower() for token in tokens}
+    if hits:
+        return VerdictRecord(action="blocked", reason="crawler_destructive_token",
+                             tags=tuple(sorted(hits)))
+    return None
+
+
 def _scope_allows_destructiveness(
     destructiveness: str,
     cfg: Mapping[str, Any],
@@ -145,16 +179,17 @@ def decide(
 
     scope = data.get("scope", cfg.get("scope", {})) or {}
     in_scope = scope.get("in_scope_hosts", [])
-    pass_hosts = scope.get("pass_hosts", [])
     in_scope_match = any(_host_matches(request.host, str(host)) for host in in_scope)
     if profile == "scope_only":
-        if in_scope_match:
-            return VerdictRecord(action="forwarded", reason="scope_only_in_scope")
-        return VerdictRecord(action="blocked", reason="out_of_scope_host")
+        if not in_scope_match:
+            return VerdictRecord(action="blocked", reason="out_of_scope_host")
+        if method not in _SAFE_METHODS:
+            guard = _crawler_unsafe_verdict(path, cfg, data)
+            if guard is not None:
+                return guard
+        return VerdictRecord(action="forwarded", reason="scope_only_in_scope")
 
     if not in_scope_match:
-        if any(_host_matches(request.host, str(host)) for host in pass_hosts):
-            return VerdictRecord(action="tunneled", reason="explicit_pass_host")
         return VerdictRecord(action="blocked", reason="out_of_scope_host")
 
     matched = None
@@ -198,13 +233,13 @@ def decide(
 
     destructiveness = matched.get("destructiveness", "unknown")
     tags = tuple(matched.get("tags", []))
-    needs_approval = (
-        method not in {"GET", "HEAD", "OPTIONS"}
-        or destructiveness in {"terminal", "session_affecting"}
-    )
+    safe_method = method in _SAFE_METHODS
+    needs_approval = not safe_method or destructiveness != "read"
     approved = pattern_matched and _scope_allows_destructiveness(destructiveness, cfg, data)
     if needs_approval and not approved:
-        return VerdictRecord(action="blocked", reason="write_requires_approval",
+        # A safe method is gated only because its effect is not known to be a read.
+        reason = "write_requires_approval" if not safe_method else "approval_required"
+        return VerdictRecord(action="blocked", reason=reason,
                              allowlist_rule=matched.get("id"), tags=tags)
 
     if cfg.get("dry_run", data.get("dry_run", False)):

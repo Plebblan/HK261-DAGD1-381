@@ -95,52 +95,55 @@ def test_import_har_is_idempotent_for_same_source(store, tmp_path):
     assert len(list(store.get_events(run_id="har-import-run"))) == 1
 
 
-def test_import_har_accepts_xml_and_uses_file_actor_fallback(store, tmp_path):
-    har_path = tmp_path / "traffic.xml"
+def test_import_har_rejects_xml_and_writes_nothing(store, tmp_path):
+    """Q-52: HAR JSON is the only import format; XML HAR is deferred."""
+    har_path = tmp_path / "traffic.har"
     har_path.write_text(
-        """\
-<log>
-  <version>1.2</version>
-  <entries>
-    <entry>
-      <request>
-        <method>GET</method>
-        <url>https://api.example.test/health</url>
-      </request>
-      <response>
-        <status>200</status>
-        <content>
-          <mimeType>application/json</mimeType>
-          <text>{"ok":true}</text>
-        </content>
-      </response>
-      <_caseId>fake-case</_caseId>
-      <_workflowId>fake-workflow</_workflowId>
-      <_sequenceId>fake-sequence</_sequenceId>
-      <_stepIndex>42</_stepIndex>
-      <_operationId>fake-operation</_operationId>
-    </entry>
-  </entries>
-</log>
-""",
+        "<log><version>1.2</version><entries><entry><request><method>GET</method>"
+        "<url>https://api.example.test/health</url></request>"
+        "<response><status>200</status></response></entry></entries></log>",
         encoding="utf-8",
     )
 
-    result = import_har(
-        har_path,
-        store,
-        run_id="har-import-run",
-        actor="file-actor",
-    )
+    with pytest.raises(HarImportError, match="expected HAR JSON"):
+        import_har(har_path, store, run_id="har-import-run")
+
+    assert list(store.get_events(run_id="har-import-run")) == []
+
+
+def test_import_har_uses_file_actor_fallback_and_drops_extensions(store, tmp_path):
+    """Lab labels are never stored (DR16) and an imported ``_fieldAccess`` never
+    reaches the store, since only the system's own crawler trace is a D8 source
+    (families.yaml D8, Q-34; audit L-1)."""
+    entry = {
+        "request": {"method": "GET", "url": "https://api.example.test/health", "headers": []},
+        "response": {
+            "status": 200,
+            "headers": [],
+            "content": {"mimeType": "application/json", "text": '{"ok":true}'},
+        },
+        "_fieldAccess": ["$.ok"],
+        "_caseId": "fake-case",
+        "_workflowId": "fake-workflow",
+        "_sequenceId": "fake-sequence",
+        "_stepIndex": 42,
+        "_operationId": "fake-operation",
+    }
+    entry["request"]["_fieldAccess"] = ["$.ok"]
+    har_path = tmp_path / "traffic.har"
+    har_path.write_text(json.dumps(_json_har(entry)), encoding="utf-8")
+
+    import_har(har_path, store, run_id="har-import-run", actor="file-actor")
 
     event = next(store.get_events(run_id="har-import-run"))
-    assert result["source_format"] == "xml"
     assert event["actor"] == "file-actor"
     assert event["gateway_verdict"] == "imported"
     assert event["response_redacted"] == {"ok": True}
     assert event["case_id"] is None and event["workflow_id"] is None
     assert event["sequence_id"] is None and event["step_idx"] is None
     assert event["operation_id"] is None
+    assert "field_access" not in (event.get("metadata") or {})
+    assert "_fieldAccess" not in json.dumps(event, default=str)
 
 
 def test_import_har_rejects_invalid_entry_before_writing_any_events(store, tmp_path):

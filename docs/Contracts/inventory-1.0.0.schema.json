@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "inventory-1.0.0.schema.json",
+  "title": "Inventory 1.0.0 (input contract, DRAFT)",
+  "description": "config/<target>/inventory.yaml. Normative text: INVENTORY.md. If this schema and INVENTORY.md disagree, INVENTORY.md wins. Referential rules (names resolve to the OpenAPI document, roles, tenants, resources) are checked by the loader, not by this schema (INVENTORY.md §6).",
+  "type": "object",
+  "required": ["schema_version", "target_id", "actors"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "target_id": { "$ref": "#/$defs/name" },
+    "hosts": {
+      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is gateway.yaml only.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["base_url"],
+            "properties": { "base_url": { "type": "string", "pattern": "^https?://[^/\\s]+(/\\S*)?$" } },
+            "additionalProperties": false
+          },
+          {
+            "description": "DEPRECATED host:port shorthand, read as http://<value>; removed in 2.0.0.",
+            "type": "string",
+            "pattern": "^[^/\\s:]+:[0-9]{1,5}$",
+            "deprecated": true
+          }
+        ]
+      }
+    },
+    "roles": {
+      "description": "Optional registry; when present, every role named elsewhere must be listed here.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "description": { "type": "string" },
+          "provenance": { "$ref": "#/$defs/provenance" }
+        },
+        "patternProperties": { "^x-": {} },
+        "additionalProperties": false
+      }
+    },
+    "tenants": {
+      "description": "Optional registry; when present, every tenant named elsewhere must be listed here.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "actors": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/actor" }
+    },
+    "seed_objects": {
+      "description": "Objects that exist before the run, declared by the tester.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["resource", "id"],
+        "properties": {
+          "resource": { "$ref": "#/$defs/name" },
+          "id": { "type": ["string", "integer"] },
+          "owner": { "$ref": "#/$defs/name" },
+          "tenant": { "$ref": "#/$defs/name" },
+          "state": { "type": "string" }
+        },
+        "patternProperties": { "^x-": {} },
+        "additionalProperties": false
+      }
+    },
+    "resources": {
+      "description": "Anchors resource names used in business_rules to the OpenAPI document.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/resource" }
+    },
+    "business_rules": { "$ref": "#/$defs/business_rules" }
+  },
+  "patternProperties": { "^x-": {} },
+  "additionalProperties": false,
+
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$" },
+
+    "op_ref": {
+      "description": "An OpenAPI operationId, or \"METHOD /path/template\" exactly as in the spec.",
+      "type": "string",
+      "anyOf": [
+        { "pattern": "^[A-Za-z_][A-Za-z0-9_.\\-]*$" },
+        { "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /\\S*$" }
+      ]
+    },
+
+    "path_glob": {
+      "description": "Shorthand expanded by the loader into the matching spec operations: optional METHOD, then a path glob (* = one segment, ** = any).",
+      "type": "string",
+      "pattern": "^((GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|\\*) )?/\\S*$"
+    },
+
+    "credential": {
+      "description": "Reference to a secret, never the secret. env:NAME, dotenv:NAME, or login_flow (interactive/scripted login named in config). A bare NAME is the deprecated form of env:NAME.",
+      "type": "string",
+      "anyOf": [
+        { "pattern": "^(env|dotenv):[A-Z_][A-Z0-9_]*$" },
+        { "const": "login_flow" },
+        { "pattern": "^[A-Z_][A-Z0-9_]*$", "deprecated": true }
+      ]
+    },
+
+    "session": {
+      "type": "object",
+      "required": ["session_id", "credential"],
+      "properties": {
+        "session_id": { "$ref": "#/$defs/name" },
+        "credential": { "$ref": "#/$defs/credential" }
+      },
+      "additionalProperties": false
+    },
+
+    "actor": {
+      "type": "object",
+      "required": ["label"],
+      "properties": {
+        "label": { "$ref": "#/$defs/name" },
+        "role": { "$ref": "#/$defs/name" },
+        "tenant": { "oneOf": [ { "$ref": "#/$defs/name" }, { "type": "null" } ] },
+        "identifiers": {
+          "description": "Claim or field name -> value(s) used to attribute HAR traffic and tokens to this actor.",
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": ["string", "integer"] },
+              { "type": "array", "items": { "type": ["string", "integer"] }, "minItems": 1 }
+            ]
+          }
+        },
+        "sessions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/session" } },
+        "credential_source": {
+          "description": "DEPRECATED shorthand for one session (session_id = <label>-1); removed in 2.0.0. Not allowed together with sessions.",
+          "$ref": "#/$defs/credential",
+          "deprecated": true
+        }
+      },
+      "not": { "required": ["sessions", "credential_source"] },
+      "if": { "properties": { "label": { "const": "anonymous" } } },
+      "then": {
+        "not": { "anyOf": [ { "required": ["sessions"] }, { "required": ["credential_source"] }, { "required": ["role"] }, { "required": ["tenant"] } ] }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "resource": {
+      "type": "object",
+      "required": ["name", "id_params"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "id_params": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "schemas": { "type": "array", "items": { "type": "string", "pattern": "^#/components/schemas/\\S+$" } },
+        "operations": { "type": "array", "items": { "$ref": "#/$defs/op_ref" } },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "business_rules": {
+      "type": "object",
+      "properties": {
+        "object_bindings": { "type": "array", "items": { "$ref": "#/$defs/object_binding" } },
+        "role_operations": { "type": "array", "items": { "$ref": "#/$defs/role_operations_entry" } },
+        "field_policy": { "type": "array", "items": { "$ref": "#/$defs/field_policy_entry" } },
+        "safe_status_overrides": {
+          "description": "Extra deny statuses beyond 401/403/404, per operation (families.yaml D3).",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/op_ref" },
+          "additionalProperties": {
+            "type": "array", "minItems": 1,
+            "items": { "type": "integer", "minimum": 400, "maximum": 599 }
+          }
+        },
+        "state_rules": { "type": "array", "items": { "$ref": "#/$defs/state_rule" } }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "object_binding": {
+      "type": "object",
+      "required": ["resource", "bound_to"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/name" },
+        "bound_to": { "enum": ["user", "tenant", "public"] },
+        "owner_field": { "type": "string" },
+        "tenant_field": { "type": "string" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "allOf": [
+        { "if": { "properties": { "bound_to": { "const": "user" } } }, "then": { "required": ["owner_field"] } },
+        { "if": { "properties": { "bound_to": { "const": "tenant" } } }, "then": { "required": ["tenant_field"] } }
+      ],
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "role_operations_entry": {
+      "description": "Operations a role (optionally only within some tenants) is meant to use. Allow-only; a deny exists only for unlisted operations of an exhaustive entry.",
+      "type": "object",
+      "required": ["role"],
+      "properties": {
+        "role": { "$ref": "#/$defs/name" },
+        "tenants": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } },
+        "exhaustive": { "type": "boolean", "default": false },
+        "operations": { "type": "array", "items": { "$ref": "#/$defs/op_ref" } },
+        "paths": { "type": "array", "items": { "$ref": "#/$defs/path_glob" } },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "anyOf": [ { "required": ["operations"] }, { "required": ["paths"] } ],
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "field_set": {
+      "description": "Role -> allowed fields, or \"*\" for all fields.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [ { "const": "*" }, { "type": "array", "items": { "type": "string" } } ]
+      }
+    },
+
+    "field_policy_entry": {
+      "type": "object",
+      "required": ["resource"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/name" },
+        "read": { "$ref": "#/$defs/field_set" },
+        "write": { "$ref": "#/$defs/field_set" },
+        "sensitive": { "type": "array", "items": { "type": "string" } },
+        "exhaustive": { "type": "boolean", "default": false },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "anyOf": [ { "required": ["read"] }, { "required": ["write"] }, { "required": ["sensitive"] } ],
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "state_rule": {
+      "type": "object",
+      "required": ["resource", "state_field"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/name" },
+        "state_field": { "type": "string" },
+        "states": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "initial": { "type": "array", "items": { "type": "string" } },
+        "final": { "type": "array", "items": { "type": "string" } },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["op", "from", "to"],
+            "properties": {
+              "op": { "$ref": "#/$defs/op_ref" },
+              "from": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+              "to": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "single_use": {
+          "description": "Operations that may succeed at most once per object.",
+          "type": "array", "items": { "$ref": "#/$defs/op_ref" }
+        },
+        "exhaustive": {
+          "description": "true: a transition not listed is not allowed. false: unlisted transitions are unknown.",
+          "type": "boolean", "default": false
+        },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
+
+    "provenance": {
+      "description": "Optional in inventory.yaml (human-authored elements may omit it). Reserved for Phase 2 LLM candidates (DR42), where it is required.",
+      "type": "object",
+      "required": ["origin"],
+      "properties": {
+        "origin": { "enum": ["human", "llm"] },
+        "source": {
+          "type": "object",
+          "properties": {
+            "doc_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "quote": { "type": "string", "minLength": 1 },
+            "locator": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "model": { "type": "string" },
+        "prompt_id": { "type": "string" },
+        "prompt_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "review": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["candidate", "confirmed", "edited", "rejected"] },
+            "by": { "type": "string" },
+            "at": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

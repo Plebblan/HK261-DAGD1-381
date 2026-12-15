@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hk261:contracts:run:1.0.0",
+  "title": "RunManifest (run.json)",
+  "description": "Frozen 1.0.0 (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §4.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "run"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "degraded",
+        "aborted"
+      ]
+    },
+    "seed_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Start-state id of the target; every Finding copies it as `seed` (Q-44). Not a random seed."
+    },
+    "isolation_mode": {
+      "enum": [
+        "fresh_objects",
+        "read_only"
+      ]
+    },
+    "policy_source": {
+      "enum": [
+        "inferred",
+        "hybrid"
+      ]
+    },
+    "crawler": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "api_permission_discovery": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled",
+        "api_permission_discovery"
+      ],
+      "additionalProperties": true
+    },
+    "hashes": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowlist": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inventory": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hints": {
+          "type": "string",
+          "minLength": 1
+        },
+        "families_yaml": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "config",
+        "allowlist",
+        "families_yaml"
+      ],
+      "additionalProperties": true,
+      "description": "tags, inventory and hints may be absent when the run has none."
+    },
+    "model_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contracts": {
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "const": "1.0.0"
+        },
+        "run": {
+          "const": "1.0.0"
+        },
+        "event": {
+          "const": "1.0.0"
+        },
+        "finding": {
+          "const": "1.0.0"
+        },
+        "vocab": {
+          "const": "1.0.0"
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "families_schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "bundle",
+        "run",
+        "event",
+        "finding",
+        "vocab",
+        "registry",
+        "model",
+        "families_schema"
+      ],
+      "additionalProperties": true,
+      "description": "Versions in force for this run. registry and model are provisional (0.x)."
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "events_by_origin": {
+          "type": "object",
+          "properties": {
+            "system": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "crawler": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "import": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "system",
+            "crawler",
+            "import"
+          ],
+          "additionalProperties": true
+        },
+        "forwarded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dry_run": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "no_verdict": {
+          "type": "object",
+          "properties": {
+            "not_forwarded": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "incomplete": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "actor_unavailable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "invalid_request": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "not_forwarded",
+            "incomplete",
+            "actor_unavailable",
+            "invalid_request"
+          ],
+          "additionalProperties": true
+        },
+        "judged": {
+          "type": "object",
+          "properties": {
+            "violation": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "safe": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "needs_review": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "violation",
+            "safe",
+            "needs_review"
+          ],
+          "additionalProperties": true,
+          "description": "Primary findings by verdict."
+        },
+        "expectation_missing_by_oracle": {
+          "type": "object",
+          "properties": {
+            "differential_authorization": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "property_policy_diff": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "state_invariant": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "differential_authorization",
+            "property_policy_diff",
+            "state_invariant"
+          ],
+          "additionalProperties": true
+        },
+        "skipped_by_config": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unplanted_operations": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "events_by_origin",
+        "forwarded",
+        "blocked",
+        "dry_run",
+        "no_verdict",
+        "judged",
+        "expectation_missing_by_oracle",
+        "skipped_by_config",
+        "unplanted_operations"
+      ],
+      "additionalProperties": true
+    },
+    "queue_stats": {
+      "type": "object",
+      "description": "Writer health; not part of the frozen semantics."
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "run_id",
+    "target",
+    "started_at",
+    "finished_at",
+    "status",
+    "seed_id",
+    "isolation_mode",
+    "policy_source",
+    "crawler",
+    "hashes",
+    "model_version",
+    "contracts",
+    "counts",
+    "queue_stats"
+  ],
+  "additionalProperties": true
+}

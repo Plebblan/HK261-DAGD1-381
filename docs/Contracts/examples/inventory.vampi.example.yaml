@@ -1,0 +1,49 @@
+# Non-normative example: VAmPI (public app). Values are illustrative, not a tested inventory.
+schema_version: "1.0.0"
+target_id: vampi
+
+hosts:
+  - base_url: http://127.0.0.1:5000
+
+roles:
+  - {name: user}
+  - {name: admin}
+
+actors:
+  - label: alice
+    role: user
+    identifiers: {username: alice}
+    sessions:
+      - {session_id: alice-1, credential: env:VAMPI_ALICE_PW}
+      - {session_id: alice-2, credential: env:VAMPI_ALICE_PW}
+  - label: bob
+    role: user
+    identifiers: {username: bob}
+    sessions:
+      - {session_id: bob-1, credential: env:VAMPI_BOB_PW}
+      - {session_id: bob-2, credential: env:VAMPI_BOB_PW}
+  - label: anonymous            # optional; the loader always adds it
+
+resources:
+  - name: book
+    id_params: [book_title]
+    operations: ["GET /books/v1/{book_title}", "POST /books/v1", "GET /books/v1"]
+  - name: user
+    id_params: [username]
+
+business_rules:
+  object_bindings:
+    - {resource: book, bound_to: user, owner_field: user}
+  role_operations:
+    - role: user
+      exhaustive: false
+      operations: ["GET /books/v1", "POST /books/v1", "GET /books/v1/{book_title}"]
+    - role: admin
+      exhaustive: false
+      paths: ["DELETE /users/v1/*"]       # expanded by the loader to "DELETE /users/v1/{username}"
+  field_policy:
+    - resource: book
+      sensitive: [secret]
+      exhaustive: false
+
+x-notes: "free-form; preserved, never read by the pipeline"

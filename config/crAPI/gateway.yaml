@@ -6,7 +6,6 @@ openapi:
 scope:
   in_scope_hosts: ["127.0.0.1:8443"]
   out_of_scope_default: block
-  pass_hosts: []
 undocumented_policy: block
 approval_scopes:
   classify: [unknown, create, mutate, advance]

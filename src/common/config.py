@@ -35,9 +35,21 @@ def validate_config(config: dict[str, Any]) -> None:
         raise ValueError("scope.in_scope_hosts must be a non-empty list")
     if config.get("undocumented_policy") not in {"block", "hold", "allow_and_flag"}:
         raise ValueError("undocumented_policy is required: block | hold | allow_and_flag")
-    pass_hosts = scope.get("pass_hosts", [])
-    if not isinstance(pass_hosts, list) or not all(isinstance(host, str) and host for host in pass_hosts):
-        raise ValueError("scope.pass_hosts must be a list of exact host[:port] values")
+    if scope.get("pass_hosts"):
+        # No tunnelling (DR13); the engine ignores pass_hosts, so a non-empty list
+        # would only suggest a bypass that does not exist.
+        raise ValueError("scope.pass_hosts is not supported; remove it")
+    _reject_state_restoration(config)
+    isolation = config.get("isolation")
+    if isolation is not None:
+        if not isinstance(isolation, dict):
+            raise ValueError("isolation must be a mapping")
+        mode = isolation.get("mode", "fresh_objects")
+        if mode not in _ISOLATION_MODES:
+            raise ValueError("isolation.mode must be fresh_objects | read_only (no reset is assumed, DR11)")
+        executables = isolation.get("allowed_executables", [])
+        if not isinstance(executables, list) or not all(isinstance(item, str) and item for item in executables):
+            raise ValueError("isolation.allowed_executables must be a list of executable names")
 
     approved_patterns = config.get("approved_patterns") or []
     if not isinstance(approved_patterns, list):
@@ -76,3 +88,36 @@ def validate_config(config: dict[str, Any]) -> None:
             raise ValueError("crawler.enabled must be a boolean")
         if crawler.get("policy_profile") != "scope_only":
             raise ValueError("crawler.policy_profile must be 'scope_only'")
+        if crawler.get("unsafe_methods", "allow") not in {"allow", "block"}:
+            raise ValueError("crawler.unsafe_methods must be allow | block (DR37)")
+        discovery = crawler.get("api_permission_discovery", False)
+        if not isinstance(discovery, bool):
+            raise ValueError("crawler.api_permission_discovery must be a boolean")
+        if discovery and not crawler["enabled"]:
+            raise ValueError("crawler.api_permission_discovery requires crawler.enabled (DR40)")
+        tokens = crawler.get("blocked_unsafe_tokens")
+        if tokens is not None and (
+            not isinstance(tokens, list) or not all(isinstance(item, str) and item for item in tokens)
+        ):
+            raise ValueError("crawler.blocked_unsafe_tokens must be a list of non-empty strings")
+        crawler_budgets = crawler.get("budgets") or {}
+        if not isinstance(crawler_budgets, dict):
+            raise ValueError("crawler.budgets must be a mapping")
+        cap = crawler_budgets.get("max_unsafe_requests")
+        if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 0):
+            raise ValueError("crawler.budgets.max_unsafe_requests must be a non-negative integer")
+
+
+_ISOLATION_MODES = {"fresh_objects", "read_only"}
+
+
+def _reject_state_restoration(value: Any, location: str = "config") -> None:
+    """DR11 (2026-12-14): restoration is Phase 2; no run may count on a reset."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if str(key) == "state_restoration":
+                raise ValueError(f"{location}.state_restoration is not supported in Phase 1 (DR11)")
+            _reject_state_restoration(child, f"{location}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _reject_state_restoration(child, f"{location}[{index}]")

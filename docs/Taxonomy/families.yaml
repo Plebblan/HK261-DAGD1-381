@@ -1,34 +1,69 @@
-# Authorization & Business-Logic Taxonomy
-# Shared across ALL apps. Describes kinds of flaws, never specific endpoints.
-# Per-app instances are indexed by apps/<app>/flaw_catalog.yaml; the catalog may
-# reference a canonical ground_truth file when that keeps seed/evaluation data
-# in one source of truth.
-
 schema_version: "0.1"
 status: frozen
 
-decisions:      # pending confirmation by the team
+decisions:
   D1: >
-    Exactly one primary family per flaw instance. F1 = object access within the
-    same tenant; F4 = access across a tenant boundary. Any other applicable
-    family goes in secondary_families.
+    Exactly one primary family per flaw instance, chosen by D7. Any other
+    applicable family goes in secondary_families.
   D2: >
     "anonymous" (no credentials) is a regular actor in the role matrix and must
     be evaluated against the same authorization policies as authenticated actors.
-    Unauthorized anonymous access to protected objects or functions is in scope
-    as an authorization violation (F1/F2/F3, depending on the violated boundary).
-    Broken authentication mechanisms (e.g., OTP brute force, JWT forgery, or
-    authentication bypass) remain out of scope. The absence of credentials alone
-    does not make a finding a broken authentication vulnerability.
+    Unauthorized anonymous access to protected objects, properties, functions or
+    transitions is in scope as an authorization violation (F1, F2, F3 or F5,
+    depending on the violated boundary). Anonymous belongs to no tenant, so it is
+    never F4. Broken authentication mechanisms (e.g., OTP brute force, JWT
+    forgery, or authentication bypass) remain out of scope. The absence of
+    credentials alone does not make a finding a broken authentication
+    vulnerability.
   D3: >
-    401, 403 and 404 are equivalent "safe" outcomes for deny checks, unless an app's
-    access policy says otherwise.
+    401, 403 and 404 are equivalent "safe" outcomes for deny checks, unless the
+    app's access policy (inventory business_rules) says otherwise. The
+    equivalence holds for violation decisions only; differences between them are
+    recorded as secondary classes (wrong_401, existence_leakage).
   D4: >
     F5 covers state-transition violations only. Volume, rate and automation
     abuse are excluded (they conflict with the safety gateway budgets).
   D5: >
     Read-only leaks (F3 subtype R) count as findings, judged against the
-    app's field policy.
+    allowed field set defined in D8.
+  D6: >
+    Every judged request gets exactly one verdict: violation, safe or
+    needs_review. A violation requires effect evidence, not a status code alone:
+    data of the target object or of a disallowed field in the response (reads),
+    or an observed state change (writes, deletes, transitions). A 2xx without
+    effect is safe and is recorded as the secondary class ineffective_attempt.
+    A request blocked by the safety gateway never reached the target and gets no
+    verdict. When there is no expectation to compare against (the permission,
+    owner, tenant, field set or allowed transition is unknown), the verdict is
+    needs_review; unknown is never treated as deny.
+  D7: >
+    The family is decided by which boundary was crossed, checked in this order.
+    (1) Operation boundary: is the operation permitted for the actor's context
+    (user, role, tenant)? If not, the flaw is F2, whatever else happened.
+    (2) If the operation is permitted, the flaw is classified by the boundary
+    the request crossed: an object the actor may not access in the same tenant
+    is F1; an object of another tenant is F4; a property the actor may not read
+    or write is F3; a transition not allowed from the object's current state
+    is F5.
+    If the operation permission is unknown, the family of the probe template
+    that sent the request is used, marked provisional, and the verdict follows
+    D6. If the actor's or the object's tenant is unknown, an object-access
+    flaw is F1 with the flag tenant_unknown; F4 needs both tenants known and
+    different.
+  D8: >
+    Allowed field set for F3, by source of trust, highest first:
+    (1) a field policy declared in the inventory, if present;
+    (2) the frontend field-access trace, if the crawler ran;
+    (3) the OpenAPI documentation.
+    With source (3): writable (F3-W) = declared in the operation's request
+    schema and not readOnly; readable (F3-R) = declared in the operation's
+    response schema and not writeOnly.
+    HAR traffic (requests and responses) is never a source of trust for the
+    allowed field set; fields seen only in HAR are F3 candidates.
+    Any field outside the allowed set is "not intended" and is an F3 candidate.
+    Fallback for F3-R: a declared readable field that matches a sensitive
+    pattern (password, secret, token, hash, ssn, card, internal, ...) is
+    reported as needs_review, never as a violation.
 
 oracle_types:
   differential_authorization:
@@ -36,125 +71,154 @@ oracle_types:
       Run the same operation as a reference actor (allowed by policy) and as a
       test actor (denied by policy). A violation is a test-actor outcome that
       is not a safe response.
-    requires: [access_policy]
+    requires: [access_policy]          # source defined in architecture
     actors: {reference: allowed, test: [denied]}
     lint_against: rules
   property_policy_diff:
     description: >
       Compare the fields in a response (R) or the fields that changed after a
-      write (W) against the actor's allowed field set.
-    requires: [access_policy.field_policy]
+      write (W) against the actor's allowed field set (D8).
+    requires: [allowed_field_set]      # source order in D8
     actors: {actor: one}
     lint_against: field_policy
   state_invariant:
     description: >
       Attempt a transition and check that it is rejected, or that the declared
       invariants still hold afterwards.
-    requires: [business_state_graph, invariants]
+    requires: [business_state_graph, invariants]   # source defined in architecture
     actors: {actor: one, attempted_edge: required}
     lint_against: state_graph
 
 evidence_common:   # required for every family, on top of the family-specific items
-  - request            # redacted
-  - response           # redacted
+  - request              # redacted
+  - response             # redacted
   - status
   - body_diff
-  - before_after_state
+  - before_after_state   # writes, deletes and transitions; n/a for reads
   - test_actor
   - seed
   - action_id
   - timestamp
-  - raw_hash
+  - raw_body_hash        # hash of the unredacted body, before redaction
+  - request_fingerprint  # canonical request hash
+  - response_hash        # normalized response hash
+  - gateway_verdict      # only "forwarded" events are judged (D6)
+  - evidence_level       # E3 readback, E2 related read, E1 response only, E0 status only
+  - model_version
+  - probe_template       # template that sent the request (D7)
+  - secondary_families
+
+secondary_classes:   # reported separately; outside primary precision/recall unless ground truth labels them
+  ineffective_attempt: 2xx with no effect (D6).
+  existence_leakage: >
+    The deny response for an existing object is distinguishable from the
+    response for a nonexistent object, for the same actor.
+  wrong_401: An authenticated actor receives 401 where 403 or 404 is expected.
 
 families:
   - id: F1
     name: BOLA / IDOR
     owasp_api_2023: "API1:2023 Broken Object Level Authorization"
     cwe: [639, 862, 863]
-    cwe_status: unverified
     oracle: differential_authorization
-    scope_note: Same tenant. Cross-tenant access belongs to F4.
+    scope_note: >
+      Operation permitted for the actor, object not (D7). Same tenant;
+      cross-tenant access belongs to F4.
     reproduction: >
       Owner A creates or owns object X. A non-owner actor B (same tenant) and
-      the anonymous actor request X using the same operation.
+      the anonymous actor, both permitted to call the operation, request X
+      using the same operation.
     safe_response: >
-      403 or 404 (D3). Response body contains no data of X.
+      401, 403 or 404 (D3). Response body contains no data of X.
     evidence_required:
       - owner_baseline_response
       - test_actor_response
       - object_id_origin   # which earlier response exposed the ID (object-ID flow)
+      - nonexistent_id_response   # same actor, for existence_leakage
 
   - id: F2
     name: BFLA
     owasp_api_2023: "API5:2023 Broken Function Level Authorization"
     cwe: [285, 862, 269]
-    cwe_status: unverified
     oracle: differential_authorization
+    scope_note: >
+      Operation prohibited for the actor's context (user, role or tenant).
+      Takes precedence over every other family (D7).
     reproduction: >
-      A low-privilege actor calls a function reserved for a higher role
-      (for example an admin path or a method not granted to the role).
-    safe_response: 403 (or 404), and no state change.
+      An actor calls an operation that is prohibited for its user, role or
+      tenant context (for example an admin path, a method not granted to the
+      role, or an authenticated-only operation called by anonymous).
+    safe_response: 401, 403 or 404 (D3), and no state change.
     evidence_required:
-      - role_matrix_cell   # expected deny
+      - role_matrix_cell   # expected deny for (actor context, operation)
       - before_after_state
 
   - id: F3
     name: BOPLA
     owasp_api_2023: "API3:2023 Broken Object Property Level Authorization"
     oracle: property_policy_diff
+    scope_note: >
+      Operation and object permitted for the actor; a property is not (D7).
+      Allowed field set per D8.
     subtypes:
       R:
         name: Excessive data exposure
         cwe: [213, 200]
-        cwe_status: unverified
         reproduction: >
           An actor reads an object they may legitimately access.
         safe_response: >
-          Response contains only fields allowed for that actor's role.
+          Response contains only fields in the actor's readable set (D8).
         evidence_required:
           - returned_field_set
           - allowed_field_set
+          - allowed_field_source   # D8 source: inventory | frontend | openapi
+          - sensitive_pattern_hit  # D8 fallback; needs_review only
       W:
         name: Mass assignment
         cwe: [915]
-        cwe_status: unverified
         reproduction: >
           An actor updates an object they may legitimately modify, adding or
-          changing a property outside their writable set.
+          changing a property outside their writable set (D8), for example an
+          undocumented property (including one seen only in HAR) or a readOnly one.
         safe_response: >
-          400/403, or the property is ignored with no state change.
+          Rejected (4xx), or the property is ignored with no state change.
         evidence_required:
           - request_body
           - readback_before
           - readback_after
+          - allowed_field_source
 
   - id: F4
     name: Tenant isolation breakage
     owasp_api_2023: "No dedicated category (BOLA across a tenant boundary)"
     cwe: [639, 284, 653]
-    cwe_status: unverified
     oracle: differential_authorization
-    scope_note: Tenant dimension is mandatory. crAPI has no tenants, so instances come from custom apps.
+    scope_note: >
+      Operation permitted for the actor, object belongs to another tenant (D7).
+      Both tenants must be known.
     reproduction: >
       A tenant-1 actor requests a tenant-2 object, or lists a collection.
     safe_response: >
-      403 or 404 (D3). Collections contain only the actor's tenant.
+      401, 403 or 404 (D3). Collections contain only the actor's tenant.
     evidence_required:
       - actor_tenant_id
       - object_tenant_id
       - list_contents   # for collection endpoints
+      - nonexistent_id_response
 
   - id: F5
     name: Bounded workflow abuse
     owasp_api_2023: "API6:2023 Unrestricted Access to Sensitive Business Flows (state-based part only)"
     cwe: [841, 840]
-    cwe_status: unverified
     oracle: state_invariant
-    scope_note: State-transition violations only (D4).
+    scope_note: >
+      State-transition violations only (D4). The operation is permitted for the
+      actor; only the current state forbids it. A transition prohibited for the
+      actor's role is F2 (D7).
     reproduction: >
-      An actor attempts a transition that is absent from the business state
-      graph or reserved for another role: skip a step, repeat a single-use
-      action, or reverse a final state.
+      An actor permitted to call the operation attempts a transition that is
+      not allowed from the object's current state: skip a step, repeat a
+      single-use action, or reverse a final state.
     safe_response: >
       Rejected, state unchanged, invariants hold.
     evidence_required:

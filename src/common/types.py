@@ -17,7 +17,7 @@ class GatewayRequest:
     body: bytes | str | None = None
     actor: str | None = None
     tags: tuple[str, ...] = ()
-    origin: str = "capture"
+    origin: str = "system"  # vocab 1.0.0 (closed): system | crawler | import
     run_id: str | None = None
 
 
