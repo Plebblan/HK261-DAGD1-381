@@ -139,7 +139,7 @@ def test_import_har_uses_file_actor_fallback_and_drops_extensions(store, tmp_pat
     assert event["actor"] == "file-actor"
     assert event["gateway_verdict"] == "imported"
     assert event["response_redacted"] == {"ok": True}
-    assert event["case_id"] is None and event["workflow_id"] is None
+    assert "case_id" not in event and "workflow_id" not in event
     assert event["sequence_id"] is None and event["step_idx"] is None
     assert event["operation_id"] is None
     assert "field_access" not in (event.get("metadata") or {})
@@ -204,7 +204,8 @@ def test_import_har_drops_untrusted_labels_and_matches_operations(store, tmp_pat
     import_har(har_path, store, run_id="har-import-run", operations=operations)
 
     event = next(store.get_events(run_id="har-import-run"))
-    assert (event["workflow_id"], event["sequence_id"], event["step_idx"], event["case_id"]) == (None, None, None, None)
+    assert (event["sequence_id"], event["step_idx"]) == (None, None)
+    assert "case_id" not in event and "workflow_id" not in event
     assert event["operation_id"] == "special"
     assert event["undocumented"] == 0
 
@@ -230,11 +231,9 @@ def test_export_har_omits_untrusted_label_extensions(store, tmp_path):
         event_id="export-event",
         run_id="har-import-run",
         actor="user-a",
-        workflow_id="workflow",
         sequence_id="sequence",
         step_idx=7,
         operation_id="operation",
-        case_id="case",
         method="GET",
         host="api.example.test",
         path="/items",
@@ -247,12 +246,12 @@ def test_export_har_omits_untrusted_label_extensions(store, tmp_path):
 def test_export_har_drops_lab_headers_so_import_har_succeeds(store, tmp_path):
     from src.proxy.har_export import export_har
 
-    store.create_run(run_id="export-run", target="custom", mode="runtrace_proxy")
+    store.create_run(run_id="export-run", target="custom")
     store.append_event(
         event_id="ev-export-1",
         run_id="export-run",
         ts="2026-01-01T00:00:00Z",
-        origin="runtrace",
+        origin="import",
         actor="actor-a",
         method="GET",
         host="127.0.0.1:8000",
@@ -285,7 +284,7 @@ def test_export_har_drops_lab_headers_so_import_har_succeeds(store, tmp_path):
     assert not any(n.startswith(("x-lab-", "x-runtrace-")) for n in req_names)
     assert not any(n.startswith(("x-lab-", "x-runtrace-")) for n in resp_names)
 
-    store.create_run(run_id="reimport-run", target="custom", mode="import")
+    store.create_run(run_id="reimport-run", target="custom")
     result = import_har(har_path, store, run_id="reimport-run")
     assert result["status"] == "imported"
     assert result["entries"] == 1

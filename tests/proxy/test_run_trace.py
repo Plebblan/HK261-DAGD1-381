@@ -100,7 +100,7 @@ def test_gateway_records_forwarded_and_blocked_events_in_run_trace(tmp_path, mon
     assert all(row[1] == run_id for row in rows)
     assert [row[2] for row in rows] == [event["gateway_verdict"] for event in trace]
     assert response_count == 2
-    assert run_status == "completed"
+    assert run_status == "ok"  # RunManifest status vocabulary (contracts 1.0.0)
 
 
 def test_addon_sets_lab_capture_validates_config_and_blocks_raw_double_slash_or_fragment(tmp_path, monkeypatch):

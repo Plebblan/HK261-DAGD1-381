@@ -120,14 +120,13 @@ class GatewayAddon:
             self.store.create_run(
                 run_id=self.run_id,
                 target=self.target_id,
-                mode="runtrace_proxy",
-                allowlist_hash=allowlist.get("allowlist_hash"),
-                config_hash=config_hash,
-                undocumented_policy=allowlist.get("undocumented_policy"),
+                hashes={"allowlist": allowlist.get("allowlist_hash"), "config": config_hash},
                 isolation_mode=self.config.get("isolation_mode"),
                 seed_id=os.getenv("RUNTRACE_SEED_ID"),
                 status="running",
                 metadata={
+                    "recorder": "runtrace_proxy",
+                    "undocumented_policy": allowlist.get("undocumented_policy"),
                     "trace_path": "trace.jsonl",
                     "run_dir": str(self.run_dir),
                     "openapi_path": str(self.openapi_path) if self.openapi_path else None,
@@ -317,10 +316,9 @@ class GatewayAddon:
                 event_id=event_id,
                 run_id=self.run_id,
                 ts=_now(),
-                workflow_id=_header(headers, "x-lab-workflow-id"),
-                sequence_id=_header(headers, "x-lab-sequence-id"),
-                step_idx=self._step_index(headers),
-                origin="runtrace",
+                # Lab traffic is imported traffic to the system (never judged); lab
+                # labels stay under metadata["lab"], outside the contract fields (DR16).
+                origin="import",
                 actor=actor,
                 operation_id=_header(headers, "x-lab-operation-id"),
                 method=request.method.upper(),
@@ -340,10 +338,16 @@ class GatewayAddon:
                 normalized_hash=_header(headers, "x-lab-normalized-hash"),
                 normalization_version=_header(headers, "x-lab-normalization-version"),
                 source_file=_header(headers, "x-lab-source-file"),
-                case_id=_header(headers, "x-lab-case-id"),
-                tag=",".join(filter(None, (*verdict.tags, _header(headers, "x-lab-tag")))) or None,
                 undocumented="undocumented" in verdict.tags,
                 metadata={
+                    "lab": {
+                        "workflow_id": _header(headers, "x-lab-workflow-id"),
+                        "sequence_id": _header(headers, "x-lab-sequence-id"),
+                        "step_idx": self._step_index(headers),
+                        "case_id": _header(headers, "x-lab-case-id"),
+                        "tag": ",".join(filter(None, (*verdict.tags, _header(headers, "x-lab-tag")))) or None,
+                        "origin": "runtrace",
+                    },
                     "request_id": request_id,
                     "target_id": self.target_id,
                     "wf_workflow": _header(headers, "x-lab-wf-workflow"),
@@ -442,7 +446,9 @@ class GatewayAddon:
         trace_path = self.run_dir / "trace.jsonl"
         with trace_path.open("w", encoding="utf-8") as stream:
             for event in self.store.get_events(run_id=self.run_id):
-                stream.write(json.dumps(event, ensure_ascii=False, sort_keys=True, default=str) + "\n")
+                # The lab trace keeps its flat label columns for the lab's own tooling.
+                lab = (event.get("metadata") or {}).pop("lab", None) or {}
+                stream.write(json.dumps({**event, **lab}, ensure_ascii=False, sort_keys=True, default=str) + "\n")
         return trace_path
 
     def done(self) -> None:
@@ -460,7 +466,7 @@ class GatewayAddon:
             trace_hash = _hash(trace_path.read_bytes())
             har_hash = _hash(har_path.read_bytes())
             self._write_run_metadata(status="completed", trace_hash=trace_hash, har_hash=har_hash)
-            self.store.finish_run(run_id=self.run_id, status="completed", stats={
+            self.store.finish_run(run_id=self.run_id, status="ok", stats={
                 "requests_seen": self._request_count,
                 "requests_forwarded": self._budget.forwarded_count,
                 "incomplete_forwarded_events": self.store.count_incomplete_events(run_id=self.run_id),

@@ -250,7 +250,7 @@ class StoreWriter:
             method, kwargs = command
         else:
             raise ValueError("control command must be callable, (method, kwargs), or a mapping")
-        if method not in {"create_run", "put_model", "upsert_finding", "record_actor_session"}:
+        if method not in {"create_run", "put_model", "put_finding", "record_actor_session", "add_run_counters", "set_model_version"}:
             raise ValueError(f"unsupported store control command: {method!r}")
         return getattr(self.store, method)(**dict(kwargs))
 
