@@ -334,8 +334,10 @@ E0 is never a violation. A deny status is safe at any level; a 2xx is safe only 
 | 2xx | change → violation; none → safe + `ineffective_attempt` | reads: target data in body → violation, else safe + `ineffective_attempt`; writes, deletes, transitions → `needs_review` | `needs_review` |
 | 3xx | judged on the final hop (each hop is its own request); **a readback is taken when available** | same | same |
 | 5xx, other 4xx | change → violation; none → safe | reads: data in body → violation, else safe; writes → `needs_review` | writes → `needs_review`; reads → safe |
+| 429 (throttled; DR43, Q-56) | not judged: the first attempt stays in the store unjudged and the step is re-sent once after the throttle; a second 429 → `needs_review` (`throttled_response`), never `safe` | same | same |
 
 Evidence:
+- 429 not judged: [S] RFC 6585 §4 (429 reports the request rate, not authorization); [T] owner ruling 2026-12-15; re-sending writes rests on [A] the assumption that a server answering 429 did not process the request (RFC 6585 does not guarantee it), checked by the readback. 502 and 503 stop the run before any verdict (DR43, Q-58).
 - E0 never a violation: [T] D6.
 - Deny status safe without readback: [S] RFC 9110 (401 "has not been applied"; 403 "refuses to fulfill"); [T] D3. [A] Based on the assumption that an app answering 401, 403 or 404 did not change state (Joichiro). Fielding notes the request is still processed "at least partially", so the RFC states intent, not a guarantee.
 - Readback overrides a deny status, and 3xx always reads back: [P] Doupé et al. CCS 2011 ("Fear the EAR": updates still executed after an authorization-failure redirect; 6.5 % of 18,127 Rails projects). For 401/403/404 this is evidence by analogy only.

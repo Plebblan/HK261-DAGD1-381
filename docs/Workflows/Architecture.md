@@ -1,4 +1,4 @@
-# Architecture: Overall Structure (v0.8)
+# Architecture: Overall Structure (v0.9)
 
 Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
@@ -81,8 +81,8 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 13 | `inference` | GET-first, footprints (object GET + collection endpoint), normalized hashing + flat path diff, destructiveness tags | 7, 12 | CORE | after cut line |
 | 14 | `probes` | F1–F5 template mutation; each probe captures its own owner baseline and writes the run-scoped object registry | 11, 13 | CORE | minimum: baseline generators only; full templates after cut line |
 | 15 | `oracle` | D7 family classification; differential / property-policy / state-invariant verdicts by response class, evidence level and expectation strength (DR34) | 11, 14 | CORE | after cut line |
-| 16 | `pipeline` | stage registry, runner, run lifecycle | all | CORE | thin first |
-| 17 | `control` | file-based review queue and kill-switch control file (no web UI in Phase 1) | 2, 5 | CORE | later |
+| 16 | `pipeline` | stage registry (one interface; unbuilt stages raise `NotImplementedError` and end the run `aborted`), runner, run lifecycle, **run control**: the single kill-switch and AIMD throttle state, written only here, fed by signals other modules push (DR43) | all | CORE | thin first; can be built before the stages |
+| 17 | `control` | file-based review queue and kill-switch control file (no web UI in Phase 1); the kill file and SIGINT/SIGTERM become a `stop` signal pushed to the run control (DR43) | 2, 5 | CORE | later |
 | 19 | `capture` (crawler, field-access) | optional crawl stage S1b, after ingest; start pages seeded from imported HAR page loads with guards (DR38); optional permission discovery for non-exhaustive inventories (`api_permission_discovery`, DR40); every browser request is fulfilled through `client` with the host-only `scope_only` profile plus the unsafe-method guard; writes `field_access.json` directly (not via ingest); runs only when `crawler.enabled` (DR23, DR37) | 7 | OPTIONAL | later |
 | L1 | `lab/runtrace` + mitmproxy recorder | HAR emitter for apps without a frontend | lab only | lab | exists, relocate |
 | L2 | `lab/sidecar` | run labels for evaluation | lab only | lab | next |
@@ -139,6 +139,7 @@ Build order: 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 
 21. **Evidence-backed design.** Every decision names its support: research paper, specification, case example, or a labelled assumption (`workflow.md` legend).
 22. **No reset is assumed.** The system works on a target that cannot be restored; tool-created objects are left behind, tagged (DR11).
 23. **HAR seeds, never rules.** Imported HAR may seed planting (create templates) and the crawler (page loads); it is never a source of the allowed field set, ownership, permissions or transitions (D8, DR38).
+24. **One run-control state.** The orchestrator owns one state (`normal`, `throttled`, `stopped`, plus a Retry-After hold). Modules push signals; only the orchestrator changes the state; `stopped` latches; the rate goes down on any signal and up only after a quiet period (AIMD); `client` reads the state before every send; every change is logged (DR43).
 
 ---
 
@@ -169,12 +170,12 @@ repo/
 ├── config/<target>/  gateway.yaml  inventory.yaml  certs/lab-upstream.pem
 ├── src/                      # the tool; never imports lab-apps/ or eval/
 │   ├── cli.py
-│   ├── pipeline/   context.py  runner.py  stages.py
-│   ├── common/     types.py  config.py  hashing.py  redaction.py  ids.py  logging.py
+│   ├── pipeline/   context.py  runner.py  stages.py  run_control.py   # run_control: kill switch + AIMD (DR43)
+│   ├── common/     types.py  config.py  hashing.py  redaction.py  ids.py  logging.py  control.py   # ControlPort protocol (DR43)
 │   ├── store/      models.py  store.py  writer.py  schema.sql  export.py
 │   ├── spec/       loader.py   analyzer/ (classify, fields, deps, flows)
 │   ├── allowlist/  builder.py
-│   ├── gateway/    engine.py  rules.py  budgets.py  audit.py  kill_switch.py
+│   ├── gateway/    engine.py  rules.py  budgets.py  audit.py  kill_switch.py   # kill_switch reads the run-control snapshot (DR43)
 │   ├── proxy/      normalizer.py                    # canonicalization only; no transport
 │   ├── client/     gateway_client.py  egress_guard.py   # the only HTTP client; runtime egress guard
 │   ├── inventory/  loader.py

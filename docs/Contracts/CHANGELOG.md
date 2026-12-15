@@ -2,6 +2,17 @@
 
 Rules: README.md §9. Every entry names the contract, the version bump and the decision that approved it.
 
+## 1.1.0 (2026-12-15)
+
+MINOR, approved by the owner 2026-12-15 (DR43; Q-55, Q-56 in `docs/Workflows/decisions.md`). 1.0.0 files are kept unchanged; every 1.1.0 file is readable by a 1.0.0 consumer.
+
+- `run` 1.1.0 (`run-1.1.0.schema.json`): optional `abort {reason, stage, at, control_seq}` (required when `status = aborted`) and `control_summary {decreases, holds, seconds_throttled, min_rate, final_level, resent_steps}`. `status` meanings unchanged.
+- `vocab` 1.1.0 (`vocab-1.1.0.yaml`): open `review_reason` gains `throttled_response`; new open list `abort_reason`. Closed lists unchanged.
+- `event` and `finding` stay 1.0.0. New provisional export `control.jsonl` (0.x, README §8, Q-54).
+- README §7.1: an attack step answered with 429 is re-sent once; the first attempt stays in `events.jsonl` with `metadata.resent_as`, gets no Finding and is counted in `control_summary.resent_steps`.
+- New example `examples/run.aborted.example.json`.
+- The store still emits 1.0.0 until `src/store/contracts.py` pins the 1.1.0 versions.
+
 ## inventory 1.0.0 DRAFT (2026-12-14)
 
 Input contract for `config/<target>/inventory.yaml`, requested by the owner 2026-12-14 for inspection; not frozen. Normative text `INVENTORY.md`, schema `inventory-1.0.0.schema.json`, three non-normative examples. Based on DR31 and the revised INV-1 to INV-5 of `reviews/ai-assist-and-inventory-proposal.md`: `allowed_paths` removed from `hosts` (scope is `gateway.yaml` only); per-role and per-tenant permissions in `business_rules.role_operations`; new `resources` section; `provenance` reserved for DR42. Current `config/*/inventory.yaml` files validate with deprecated forms once `schema_version` and `target_id` are added.

@@ -1,6 +1,6 @@
 # Output Contracts 1.0.0: what the tool hands to evaluation
 
-**Status: FROZEN 1.0.0** (accepted by the owner, Joichiro, 2026-12-14; decision DR41 in `docs/Workflows/decisions.md`).
+**Status: FROZEN 1.1.0** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`). In force: `run` 1.1.0, `vocab` 1.1.0, `event` 1.0.0, `finding` 1.0.0. The 1.0.0 files stay in this folder unchanged; a 1.0.0 consumer reads every 1.1.0 file (§9).
 **Audience:** whoever builds evaluation metrics on top of the tool's output. You should be able to read this file without the rest of the repository; where a rule comes from another document, the reference is given only so you can check it, not because you need to read it.
 
 Files in this folder:
@@ -8,11 +8,12 @@ Files in this folder:
 | File | Content |
 |---|---|
 | `README.md` (this file) | the four frozen contracts, their semantics, the export layout, the versioning rules, and what is *not* frozen |
-| `vocab-1.0.0.yaml` | the vocabularies (closed and open) as one machine-readable list |
-| `run-1.0.0.schema.json` | JSON Schema (draft 2020-12) for `run.json` (§4) |
+| `vocab-1.1.0.yaml` | the vocabularies (closed and open) as one machine-readable list; `vocab-1.0.0.yaml` kept for 1.0.0 runs |
+| `run-1.1.0.schema.json` | JSON Schema (draft 2020-12) for `run.json` (§4); `run-1.0.0.schema.json` kept for 1.0.0 runs |
 | `event-1.0.0.schema.json` | JSON Schema for one line of `events.jsonl` (§5) |
 | `finding-1.0.0.schema.json` | JSON Schema for one line of `findings.jsonl` (§6), including the per-family evidence blocks and the cross-field rules of §2 and §7 |
 | `examples/findings.example.jsonl` | 21 example Findings: every family (F3 as R and W) × every verdict, plus one secondary of each class; all validate |
+| `examples/run.aborted.example.json` | a 1.1.0 `run.json` of a run stopped by the run control (`abort`, `control_summary`) |
 | `examples/events.example.jsonl`, `examples/run.example.json` | one F1 probe sequence (prefix, baseline, attack, nonexistent-id), one imported event, one gateway-blocked attack; a matching `run.json` |
 | `CHANGELOG.md` | every change to any contract, with its version bump |
 | `INVENTORY.md`, `inventory-1.0.0.schema.json`, `examples/inventory.*.example.yaml` | **input** contract for `inventory.yaml` (what the tool reads, not what it hands to evaluation); **DRAFT 1.0.0**, pending owner inspection |
@@ -86,6 +87,7 @@ One folder per run: `runs/<target>/<run_id>/exports/`
 | `findings.jsonl` | one `Finding` per line (§6), primary and secondary | **yes, 1.0.0** |
 | `registry.jsonl` | object registry, one created object per line | no, provisional 0.x (§8) |
 | `findings.sarif` | optional SARIF 2.1.0 rendering of the findings | no, derived and optional (§8) |
+| `control.jsonl` | run-control changes (kill switch and throttle), one per line (DR43) | no, provisional 0.x (§8) |
 
 All files are UTF-8; every JSON object carries `schema` and `schema_version`. Timestamps are ISO 8601 UTC. Request and response bodies are **redacted** (credentials, tokens, cookies); hashes are computed *before* redaction.
 
@@ -99,7 +101,7 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 | `run_id` | string | unique per run |
 | `target` | string | target label (e.g. `crapi`, `vampi`) |
 | `started_at`, `finished_at` | timestamp | |
-| `status` | `ok` \| `degraded` \| `aborted` | `degraded`: the evidence writer was throttled or failed closed at some point; check `queue_stats` |
+| `status` | `ok` \| `degraded` \| `aborted` | `degraded`: the evidence writer was throttled or failed closed at some point; check `queue_stats`. `aborted`: the run was stopped; see `abort`. A run only slowed by the target's rate limiting stays `ok` |
 | `seed_id` | string | id of the target's start state the run began from (e.g. a seeded-database label, or `post_capture`). Every Finding copies it as `seed`. Not a random seed: the tool is deterministic |
 | `isolation_mode` | `fresh_objects` \| `read_only` | `read_only`: writes are not probed for effect and go to `needs_review` |
 | `policy_source` | `inferred` \| `hybrid` | `hybrid` = the inventory had business-rule hints. **Report the two separately** |
@@ -109,6 +111,8 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 | `contracts` | `{bundle, run, event, finding, vocab, registry, model, families_schema}` | versions in force for this run; `bundle` is the version of this document |
 | `counts` | object, below | denominators; nothing is dropped silently |
 | `queue_stats` | object | writer health (not needed for metrics) |
+| `abort` (1.1.0, optional) | `{reason, stage, at, control_seq}` \| null | required when `status = aborted`: `reason` from the open vocabulary `abort_reason` (`kill_switch`, `stage_not_implemented`, `stage_error`, `egress_violation`, `target_server_error`, `target_unresponsive`, `retry_after_exceeds_cap`, `writer_unhealthy`); `stage` that was running; `control_seq` points into `control.jsonl` |
+| `control_summary` (1.1.0, optional) | `{decreases, holds, seconds_throttled, min_rate, final_level, resent_steps}` | how much the run was throttled; `resent_steps` = steps re-sent after a 429 (their first attempts are unjudged, §7.1). Rate-limited attack steps are re-sent once; a repeated 429 gives `needs_review` with `review_reason: throttled_response` (§6) |
 
 `counts`:
 
@@ -237,6 +241,8 @@ All keys are always present (null when not applicable), so you can join at whate
 ### 7.1 Which events become Findings
 An event gets a primary Finding only if **all** hold: `origin = system`; `step_role = attack`; `gateway_verdict = forwarded`; `response_complete = true`; the actor was available; `valid_request = true`. Every other system step is evidence only. Attack steps that fail a filter are counted in `run.json` `counts.no_verdict` by reason; they are never silently dropped.
 
+**1.1.0 addition (DR43, Q-56):** an attack step answered with 429 is re-sent once. The first attempt is kept in `events.jsonl` as evidence with `metadata.resent_as` set to the re-sent event's `event_id`; it gets no Finding and is counted in `run.json` `control_summary.resent_steps`. The re-sent event is judged as usual; if it is answered with 429 again, its Finding is `needs_review` with `review_reason: throttled_response`.
+
 ### 7.2 Unit
 The unit is the **judged event**, not the flaw. Several Findings (several sequences, actors or runs) can point at the same underlying flaw; grouping them is the evaluator's job, using its own ground-truth join on `target`.
 
@@ -255,6 +261,7 @@ Owner baselines, prefix steps, readbacks and nonexistent-id requests (evidence s
 | Object registry (`registry.jsonl`) | provisional 0.x | not accepted for freezing on 2026-12-14; you can read it, but use `Finding.target` and `evidence_family` for anything you rely on |
 | `model_vN` (the tool's inferred policy model) | provisional 0.x | frozen **only if** you need it (e.g. to compare the inferred model with ground truth); ask, and its element record (`value, source, status, support, evidence`) will be frozen as 1.0.0 |
 | Review queue | provisional 0.x | internal to the tool |
+| `control.jsonl` | provisional 0.x | one line per run-control change (source, signal, old and new level and rate, triggering `event_id`); for explaining a slowed or stopped run, not for metrics (DR43, Q-54) |
 | `findings.sarif` | optional derived export | mapping: `violation→fail`, `safe→pass`, `needs_review→review`; family → `ruleId`; extra fields under `properties` |
 | `Event.metadata`, crawler page/UI details | open | free-form |
 | All build-phase artifacts (analyzer outputs, planting, footprints, tags, crawler seeds and field-access trace) | internal 0.x | never an evaluation input |
@@ -265,7 +272,7 @@ Owner baselines, prefix steps, readbacks and nonexistent-id requests (evidence s
 
 - Every object carries `schema` + `schema_version` (Semantic Versioning 2.0.0). `run.json` `contracts` pins all versions in force, including the `families.yaml` schema version and hash.
 - **Backward-transitive inside a major:** a consumer written for `1.0.0` must be able to read every `1.y.z`.
-  - **MINOR:** add an optional field; add a value to an **open** vocabulary (`review_reason`, `probe_template`, `gateway_reason`).
+  - **MINOR:** add an optional field; add a value to an **open** vocabulary (`review_reason`, `probe_template`, `gateway_reason`, `abort_reason`).
   - **MAJOR:** remove or rename a field; make an optional field required; change a field's meaning; change a **closed** vocabulary (verdict, family, subtype, evidence level, secondary class, expectation tag, step role, gateway verdict, origin, isolation mode, policy source).
   - **PATCH:** wording fixes in this document only.
 - A field due for removal is marked `deprecated` for one MINOR release before the MAJOR that removes it.
