@@ -1,4 +1,4 @@
-"""Store and exports against the frozen contracts 1.0.0 (DR41, Q-50).
+"""Store and exports against the frozen contracts 1.x (DR41, DR43, Q-50).
 
 The examples in docs/Contracts/examples are loaded into a real Store, exported,
 and compared field by field with the originals; every exported record is
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -106,7 +107,7 @@ def _load_example_run(store: Store) -> tuple[list[dict], list[dict], dict]:
 # --- the contract files themselves ------------------------------------------------
 
 def test_pinned_versions_match_vocab_and_families_yaml():
-    vocab = yaml.safe_load((ROOT / "docs/Contracts/vocab-1.1.0.yaml").read_text(encoding="utf-8"))
+    vocab = yaml.safe_load((ROOT / "docs/Contracts/vocab.yaml").read_text(encoding="utf-8"))
     families = yaml.safe_load((ROOT / "docs/Taxonomy/families.yaml").read_text(encoding="utf-8"))
     assert contracts.CONTRACT_VERSIONS["vocab"] == vocab["schema_version"]
     assert contracts.CONTRACT_VERSIONS["families_schema"] == vocab["families_schema"] == str(families["schema_version"])
@@ -114,7 +115,7 @@ def test_pinned_versions_match_vocab_and_families_yaml():
 
 
 def test_closed_vocabularies_match_vocab_yaml():
-    closed = yaml.safe_load((ROOT / "docs/Contracts/vocab-1.1.0.yaml").read_text(encoding="utf-8"))["closed"]
+    closed = yaml.safe_load((ROOT / "docs/Contracts/vocab.yaml").read_text(encoding="utf-8"))["closed"]
     assert set(closed["origin"]) == contracts.ORIGINS
     assert set(closed["step_role"]) == contracts.STEP_ROLES
     assert set(closed["gateway_verdict"]) == contracts.GATEWAY_VERDICTS
@@ -128,14 +129,48 @@ def test_closed_vocabularies_match_vocab_yaml():
 
 
 def test_examples_validate_against_schemas():
-    contracts.validate("run", _example_run(), version="1.0.0")
-    contracts.validate("run", _example_run() | {"schema_version": "1.1.0", "contracts": contracts.CONTRACT_VERSIONS})  # 1.0.0 file readable as 1.1.0 shape
+    contracts.validate("run", _example_run())
     contracts.validate("run", _aborted_example_run())
     for event in _jsonl("events.example.jsonl"):
         contracts.validate("event", event)
     for finding in _jsonl("findings.example.jsonl"):
         contracts.validate("finding", finding)
 
+
+
+def test_contract_files_have_stable_names_and_pinned_versions():
+    """README §9.1: no version in a file name; the version inside each file equals the pin."""
+    folder = ROOT / "docs" / "Contracts"
+    assert not [p.name for p in folder.iterdir() if re.search(r"\d+\.\d+\.\d+", p.name)]
+    for kind in ("run", "event", "finding"):
+        schema = json.loads(contracts.schema_path(kind).read_text(encoding="utf-8"))
+        assert contracts.file_version(schema, kind) == contracts.CONTRACT_VERSIONS[kind]
+        assert re.match(schema["properties"]["schema_version"]["pattern"], contracts.CONTRACT_VERSIONS[kind])
+
+
+def test_loader_refuses_a_file_that_does_not_match_the_pin(monkeypatch):
+    contracts._validator.cache_clear()
+    monkeypatch.setitem(contracts.CONTRACT_VERSIONS, "event", "9.9.9")
+    with pytest.raises(ContractViolation, match="pins 9.9.9"):
+        contracts.validate("event", _jsonl("events.example.jsonl")[0])
+    contracts._validator.cache_clear()
+
+
+def test_older_1x_records_still_validate():
+    """README §9: backward-transitive inside major 1 (1.1.1 fix): 1.0.0 records pass the current schemas."""
+    run = _example_run() | {"schema_version": "1.0.0"}
+    run["contracts"] = run["contracts"] | {"bundle": "1.0.0", "run": "1.0.0", "event": "1.0.0", "finding": "1.0.0", "vocab": "1.0.0"}
+    contracts.validate("run", run)
+    aborted_1_0 = {k: v for k, v in run.items() if k not in ("abort", "control_summary")} | {"status": "aborted"}
+    contracts.validate("run", aborted_1_0)  # abort is required only from 1.1.0 on
+    with pytest.raises(ContractViolation, match="abort"):
+        contracts.validate("run", aborted_1_0 | {"schema_version": "1.1.1"})
+    for event in _jsonl("events.example.jsonl"):
+        contracts.validate("event", event | {"schema_version": "1.0.0"})
+    for finding in _jsonl("findings.example.jsonl"):
+        contracts.validate("finding", finding | {"schema_version": "1.0.0", "contracts_version": "1.0.0"})
+    with pytest.raises(ContractViolation):
+        contracts.validate("event", _jsonl("events.example.jsonl")[0] | {"schema_version": "2.0.0"})
 
 # --- round trip -------------------------------------------------------------------
 

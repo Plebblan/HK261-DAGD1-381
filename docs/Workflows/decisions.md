@@ -1,4 +1,4 @@
-# Decisions, Problems and Open Questions (v0.26)
+# Decisions, Problems and Open Questions (v0.28)
 
 Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
@@ -197,7 +197,7 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 
 **`families.yaml` and taxonomy:** D3 clause and the 2xx-without-effect rule are in the frozen file; the README is rewritten (PR-10 closed). Remaining: WSTG mapping (ATHZ-02/03/04, APIT-03, BUSL-02/05) in `survey_and_boundary.md` (PR-11).
 
-**Output contracts (DR43, accepted 2026-12-15): applied 2026-12-15** as contracts 1.1.0 in `docs/Contracts/`: `run-1.1.0.schema.json` (optional `abort`, `control_summary`; `abort` required when `status = aborted`), `vocab-1.1.0.yaml` (`review_reason: throttled_response`, open list `abort_reason`; closed lists unchanged), README §0, §3, §4, §8, §9, CHANGELOG and `examples/run.aborted.example.json`. 1.0.0 files kept unchanged. Applied in code 2026-12-15: `src/store/contracts.py` pins `run` and `vocab` 1.1.0 (bundle 1.1.0), the export writes `abort`, `control_summary` and `control.jsonl`; open: the `finding` 1.0.0 schema fixes `contracts_version` to "1.0.0" while README §6 says it equals the bundle (1.1.0). `workflow.md` §7.3 429 row: applied.
+**Output contracts (DR43, accepted 2026-12-15): applied 2026-12-15** as contracts 1.1.0 in `docs/Contracts/` (file names without versions since 2026-12-16, README §9.1): `run.schema.json` (optional `abort`, `control_summary`; `abort` required when `status = aborted`), `vocab.yaml` (`review_reason: throttled_response`, open list `abort_reason`; closed lists unchanged), README §0, §3, §4, §8, §9, CHANGELOG and `examples/run.aborted.example.json`. 1.0.0 files kept unchanged. Applied in code 2026-12-15: `src/store/contracts.py` pins `run` and `vocab` 1.1.0 (bundle 1.1.0), the export writes `abort`, `control_summary` and `control.jsonl`; open: the `finding` 1.0.0 schema fixes `contracts_version` to "1.0.0" while README §6 says it equals the bundle (1.1.0). `workflow.md` §7.3 429 row: applied.
 
 **Code and config (not documents):** store typed findings and evidence tables (PR-8, in-depth §10.6); inventory loader for the DR31 keys (PR-18); `anonymous` in target inventories (PR-22).
 
@@ -329,4 +329,6 @@ Owner rulings 2026-12-15 (Q-54 to Q-60): separate `control.jsonl`; `run` 1.1.0 a
 | v0.24 | DR43 accepted with owner rulings Q-54 to Q-60 (control.jsonl, `run` 1.1.0, 429 throttle and one re-send, 502/503 stop, 504 throttle, latency TODO, configurable floor and maximum, writer failure aborts); signals sent from `client`'s response path (DR3 kept) |
 | v0.25 | Q-56 confirmed: the first 429 attempt is kept unjudged, the re-sent step judged, a second 429 → `needs_review`; "429 means not processed" recorded as an assumption; contracts 1.1.0 applied (`control_summary.resent_steps`, README §7.1) |
 | v0.26 | DR44 pure scope gateway (owner ruling 2026-12-15): DR3, DR10, DR15, DR21, DR37 and Q-19 amended; destructiveness and approval decided before sending (`inference/send_policy.py`, `capture/unsafe_guard.py`); PR-1 note updated; §5 contracts note updated (`src/store/contracts.py` now pins 1.1.0) |
+| v0.27 | Contract files renamed without versions (`run.schema.json`, `event.schema.json`, `finding.schema.json`, `vocab.yaml`, `inventory.schema.json`); version read from inside each file; older versions at git tags `contracts-<version>` (owner request 2026-12-16, `docs/Contracts/README.md` §9.1, CHANGELOG "File layout") |
+| v0.28 | Contracts 1.1.1 (PATCH, owner 2026-12-16): schema version fields accept any 1.x; `abort` required only from `run` 1.1.0 (`docs/Contracts/README.md` §9.2); `contracts.py` pins bundle/run 1.1.1, event/finding 1.0.1 |
 | v0.12 | families.yaml frozen as base (DR32); S6 oracle-input assembly (DR33), response-class × evidence-level rule (DR34), mined F5 constraints (DR35); DR30 and DR31 amended; Q-32 to Q-37 resolved, Q-38 and Q-39 opened; PR-9, PR-10, PR-16 closed; PR-22 to PR-24 added; workflow.md v0.2; evidence labels introduced |

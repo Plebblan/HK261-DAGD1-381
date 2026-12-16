@@ -1,13 +1,19 @@
-"""Frozen output contracts 1.0.0 (DR41): versions, closed vocabularies, ids, validation.
+"""Frozen output contracts 1.x (DR41, DR43): versions, closed vocabularies, ids, validation.
 
 The JSON Schemas in ``docs/Contracts`` are normative for the exported files
 (README §3-§6). This module is the only place the store reads them.
+
+File names carry no version (README §9.1): ``<kind>.schema.json`` and
+``vocab.yaml``. Each file states its version inside it (``$id`` or
+``schema_version``); ``CONTRACT_VERSIONS`` pins what the store emits and the
+loader refuses a file whose version differs from the pin.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
@@ -16,17 +22,17 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "docs" / "Contracts"
 
 # README §4 `contracts`; registry and model are provisional 0.x (README §8).
 CONTRACT_VERSIONS: dict[str, str] = {
-    "bundle": "1.1.0",   # 1.1.0: run abort + control_summary (DR43, Q-55)
-    "run": "1.1.0",
-    "event": "1.0.0",
-    "finding": "1.0.0",
+    "bundle": "1.1.1",   # 1.1.0: run abort + control_summary (DR43, Q-55); 1.1.1: 1.x version patterns (README §9)
+    "run": "1.1.1",
+    "event": "1.0.1",
+    "finding": "1.0.1",
     "vocab": "1.1.0",
     "registry": "0.1.0",
     "model": "0.1.0",
     "families_schema": "0.1",
 }
 
-# vocab-1.1.0.yaml `closed` lists used by the store (unchanged from 1.0.0).
+# vocab.yaml `closed` lists used by the store (unchanged since 1.0.0).
 ORIGINS = frozenset({"system", "crawler", "import"})
 STEP_ROLES = frozenset({"prefix", "baseline", "attack", "readback", "nonexistent_id"})
 GATEWAY_VERDICTS = frozenset({"forwarded", "blocked", "dry_run", "imported"})
@@ -62,25 +68,47 @@ def finding_id(run_id: str, event_id: str, finding_class: str, secondary_class: 
     return "f-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
 
 
+_ID = re.compile(r"^urn:hk261:contracts:(?P<kind>[a-z_]+):(?P<version>\d+\.\d+\.\d+)$")
+
+
+def schema_path(kind: str) -> Path:
+    """Stable path of a contract schema; never contains a version (README §9.1)."""
+    return CONTRACTS_DIR / f"{kind}.schema.json"
+
+
+def file_version(schema: Mapping[str, Any], kind: str) -> str:
+    """The version a schema declares in its ``$id`` (``urn:hk261:contracts:<kind>:<semver>``)."""
+    match = _ID.match(str(schema.get("$id", "")))
+    if not match or match["kind"] != kind:
+        raise ContractViolation(f"{schema_path(kind).name}: $id {schema.get('$id')!r} is not urn:hk261:contracts:{kind}:<version>")
+    return match["version"]
+
+
 @lru_cache(maxsize=None)
-def _validator(kind: str, version: str) -> Any:
+def _validator(kind: str) -> Any:
     try:
         from jsonschema import Draft202012Validator
     except ImportError as exc:  # pragma: no cover - dependency declared in pyproject
         raise RuntimeError("jsonschema is required to validate contract exports") from exc
-    path = CONTRACTS_DIR / f"{kind}-{version}.schema.json"
-    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema = json.loads(schema_path(kind).read_text(encoding="utf-8"))
+    found, pinned = file_version(schema, kind), CONTRACT_VERSIONS[kind]
+    if found != pinned:
+        raise ContractViolation(
+            f"{schema_path(kind).name} is {kind} {found} but contracts.py pins {pinned}; "
+            "bump CONTRACT_VERSIONS with the file (README §9.1)"
+        )
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
 
 
-def validate(kind: str, record: Mapping[str, Any], *, version: str | None = None) -> None:
+def validate(kind: str, record: Mapping[str, Any]) -> None:
     """Raise :class:`ContractViolation` listing every schema error of ``record``.
 
-    ``version`` defaults to the version in force (``CONTRACT_VERSIONS``).
+    Validates against the version in force (``CONTRACT_VERSIONS``). An older
+    version is validated with the files at its git tag ``contracts-<version>``.
     """
-    version = version or CONTRACT_VERSIONS[kind]
-    errors = sorted(_validator(kind, version).iter_errors(record), key=lambda error: list(error.absolute_path))
+    version = CONTRACT_VERSIONS[kind]
+    errors = sorted(_validator(kind).iter_errors(record), key=lambda error: list(error.absolute_path))
     if errors:
         label = record.get(f"{kind}_id") or record.get("run_id") or "?"
         details = "; ".join(f"{'/'.join(map(str, error.absolute_path)) or '<root>'}: {error.message}" for error in errors[:10])

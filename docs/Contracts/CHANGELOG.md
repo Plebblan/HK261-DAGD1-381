@@ -2,6 +2,26 @@
 
 Rules: README.md §9. Every entry names the contract, the version bump and the decision that approved it.
 
+## 1.1.1 (2026-12-16)
+
+PATCH, approved by the owner 2026-12-16. The schemas now match README §9 (a 1.0.0 consumer reads every 1.x file); no field, meaning or vocabulary changed. README §9.2.
+
+- `run` 1.1.1, `event` 1.0.1, `finding` 1.0.1: `schema_version`, `run.contracts.{bundle, run, event, finding, vocab}` and `finding.contracts_version` accept any `1.y.z` instead of one exact `const`. Before, a 1.0.0 schema rejected the 1.1.0 aborted-run example 4 times (`'1.0.0' was expected`), and a finding with `contracts_version` = bundle 1.1.0 failed `finding` 1.0.0.
+- `run` 1.1.1: `abort` is required when `status = aborted` only if `schema_version` is 1.1.0 or later, so a 1.0.0 aborted run still validates.
+- `vocab` stays 1.1.0; bundle 1.1.1. Examples re-stamped with the new versions only.
+- Consumers holding 1.0.0 or 1.1.0 schema files must replace them once with these; from then on every 1.x MINOR or PATCH validates without a file change.
+
+## File layout (2026-12-16, no version change)
+
+Owner request 2026-12-16: file names no longer carry the version, so code that loads a contract does not change when the contract is bumped. No record, field or vocabulary changed; every contract keeps its version.
+
+- Renamed: `run-1.1.0.schema.json` → `run.schema.json`, `event-1.0.0.schema.json` → `event.schema.json`, `finding-1.0.0.schema.json` → `finding.schema.json`, `vocab-1.1.0.yaml` → `vocab.yaml`, `inventory-1.0.0.schema.json` → `inventory.schema.json`.
+- Removed from the branch: `run-1.0.0.schema.json`, `vocab-1.0.0.yaml`. They stay reachable, unchanged, at the git tag `contracts-1.0.0` and its release archive (README §9.1).
+- `inventory.schema.json` `$id` changed from the relative `inventory-1.0.0.schema.json` to `urn:hk261:contracts:inventory:1.0.0`, like the other schemas (JSON Schema recommends an absolute `$id`). Inventory is still DRAFT, so this is not a contract change.
+- `examples/run.example.json` now shows the version in force (`schema_version` 1.1.0 and its `contracts` block); its 1.0.0 form is at the tag.
+- `src/store/contracts.py` reads the version from each file and checks it against `CONTRACT_VERSIONS`; the `version=` argument of `validate` is removed.
+- Older entries below keep the file names that were in use at the time.
+
 ## 1.1.0 (2026-12-15)
 
 MINOR, approved by the owner 2026-12-15 (DR43; Q-55, Q-56 in `docs/Workflows/decisions.md`). 1.0.0 files are kept unchanged; every 1.1.0 file is readable by a 1.0.0 consumer.

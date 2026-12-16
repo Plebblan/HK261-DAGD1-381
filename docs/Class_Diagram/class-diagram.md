@@ -693,7 +693,7 @@ Names ending in `_` (`SeedPlanter_`, `PlantingResult_`, `RSOModel_`, `ProbeCase_
 ### Notes for implementation
 
 1. `RSOModel` in `src/model/rso.py` holds object instances (`objects: TrackedObject`), but in-depth §9 says `model_vN` holds type-level knowledge only, and instances belong in the run-scoped object registry (in-depth §10.6, PR-25). `ModelVN` above follows the docs; `RSOModel` should be reshaped into it, and `TrackedObject` should move into `ObjectRegistry`.
-2. `OracleVerdict` and `Finding` overlap. The finding contract (`docs/Contracts/finding-1.0.0.schema.json`) is the export form, so `OracleVerdict` should either be dropped or carry every contract field.
+2. `OracleVerdict` and `Finding` overlap. The finding contract (`docs/Contracts/finding.schema.json`) is the export form, so `OracleVerdict` should either be dropped or carry every contract field.
 3. `ProbePlanner` is the Phase 1 deterministic template order. The Phase 2 A5 planner (`plan_vN`, stage S6b, DR42) would replace its `plan()` without changing `ProbeStage`.
 4. The gateway no longer refuses a write that skips the send policy (DR44). Each traffic stage therefore needs the test `test_stage_asks_send_policy` (in-depth §14) once it is built.
 5. Statuses were read from `src/` on 2026-12-15, with the DR44 and DR43 changes in the working tree. Update the annotation and the table row in the same edit when a class changes status.

@@ -1,6 +1,6 @@
-# Output Contracts 1.0.0: what the tool hands to evaluation
+# Output Contracts 1.x: what the tool hands to evaluation
 
-**Status: FROZEN 1.1.0** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`). In force: `run` 1.1.0, `vocab` 1.1.0, `event` 1.0.0, `finding` 1.0.0. The 1.0.0 files stay in this folder unchanged; a 1.0.0 consumer reads every 1.1.0 file (§9).
+**Status: FROZEN 1.1.1** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`; 1.1.1 is a PATCH accepted 2026-12-16 that makes the schemas accept every 1.x version, §9.2). In force: `run` 1.1.1, `vocab` 1.1.0, `event` 1.0.1, `finding` 1.0.1. File names carry no version: each file states its own version inside it (§9.1). The exact 1.0.0 files are kept at the git tag `contracts-1.0.0` and in its release archive; a 1.0.0 consumer reads every 1.1.0 file (§9).
 **Audience:** whoever builds evaluation metrics on top of the tool's output. You should be able to read this file without the rest of the repository; where a rule comes from another document, the reference is given only so you can check it, not because you need to read it.
 
 Files in this folder:
@@ -8,15 +8,15 @@ Files in this folder:
 | File | Content |
 |---|---|
 | `README.md` (this file) | the four frozen contracts, their semantics, the export layout, the versioning rules, and what is *not* frozen |
-| `vocab-1.1.0.yaml` | the vocabularies (closed and open) as one machine-readable list; `vocab-1.0.0.yaml` kept for 1.0.0 runs |
-| `run-1.1.0.schema.json` | JSON Schema (draft 2020-12) for `run.json` (§4); `run-1.0.0.schema.json` kept for 1.0.0 runs |
-| `event-1.0.0.schema.json` | JSON Schema for one line of `events.jsonl` (§5) |
-| `finding-1.0.0.schema.json` | JSON Schema for one line of `findings.jsonl` (§6), including the per-family evidence blocks and the cross-field rules of §2 and §7 |
+| `vocab.yaml` | the vocabularies (closed and open) as one machine-readable list; version in its `schema_version` key (now 1.1.0) |
+| `run.schema.json` | JSON Schema (draft 2020-12) for `run.json` (§4); version in its `$id` (now 1.1.1) |
+| `event.schema.json` | JSON Schema for one line of `events.jsonl` (§5); version in its `$id` (now 1.0.1) |
+| `finding.schema.json` | JSON Schema for one line of `findings.jsonl` (§6), version in its `$id` (now 1.0.1), including the per-family evidence blocks and the cross-field rules of §2 and §7 |
 | `examples/findings.example.jsonl` | 21 example Findings: every family (F3 as R and W) × every verdict, plus one secondary of each class; all validate |
-| `examples/run.aborted.example.json` | a 1.1.0 `run.json` of a run stopped by the run control (`abort`, `control_summary`) |
+| `examples/run.aborted.example.json` | a 1.1.1 `run.json` of a run stopped by the run control (`abort`, `control_summary`) |
 | `examples/events.example.jsonl`, `examples/run.example.json` | one F1 probe sequence (prefix, baseline, attack, nonexistent-id), one imported event, one gateway-blocked attack; a matching `run.json` |
 | `CHANGELOG.md` | every change to any contract, with its version bump |
-| `INVENTORY.md`, `inventory-1.0.0.schema.json`, `examples/inventory.*.example.yaml` | **input** contract for `inventory.yaml` (what the tool reads, not what it hands to evaluation); **DRAFT 1.0.0**, pending owner inspection |
+| `INVENTORY.md`, `inventory.schema.json`, `examples/inventory.*.example.yaml` | **input** contract for `inventory.yaml` (what the tool reads, not what it hands to evaluation); **DRAFT 1.0.0**, pending owner inspection |
 
 The schemas and examples are generated from this file and checked against `families.yaml` (closed families, secondary classes and `evidence_required` keys). If a schema and this file disagree, this file wins and the schema is the bug. The examples are non-normative: values are illustrative, and operation names imitate crAPI, VAmPI and a multi-tenant ticket app. Where this file and `docs/Taxonomy/families.yaml` disagree, `families.yaml` wins and this file is the bug.
 
@@ -82,9 +82,9 @@ One folder per run: `runs/<target>/<run_id>/exports/`
 
 | File | Contract | Frozen? |
 |---|---|---|
-| `run.json` | `RunManifest` (§4) | **yes, 1.0.0** |
-| `events.jsonl` | one `Event` per line (§5): every system probe event, plus every event that got no verdict | **yes, 1.0.0** |
-| `findings.jsonl` | one `Finding` per line (§6), primary and secondary | **yes, 1.0.0** |
+| `run.json` | `RunManifest` (§4) | **yes, 1.x (now 1.1.1)** |
+| `events.jsonl` | one `Event` per line (§5): every system probe event, plus every event that got no verdict | **yes, 1.x (now 1.0.1)** |
+| `findings.jsonl` | one `Finding` per line (§6), primary and secondary | **yes, 1.x (now 1.0.1)** |
 | `registry.jsonl` | object registry, one created object per line | no, provisional 0.x (§8) |
 | `findings.sarif` | optional SARIF 2.1.0 rendering of the findings | no, derived and optional (§8) |
 | `control.jsonl` | run-control changes (kill switch and throttle), one per line (DR43) | no, provisional 0.x (§8) |
@@ -93,11 +93,11 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 
 ---
 
-## 4. `RunManifest` (`run.json`), schema `run` 1.0.0
+## 4. `RunManifest` (`run.json`), schema `run` 1.x
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema`, `schema_version` | `"run"`, `"1.0.0"` | |
+| `schema`, `schema_version` | `"run"`, any `"1.y.z"` (store emits 1.1.1) | |
 | `run_id` | string | unique per run |
 | `target` | string | target label (e.g. `crapi`, `vampi`) |
 | `started_at`, `finished_at` | timestamp | |
@@ -111,7 +111,7 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 | `contracts` | `{bundle, run, event, finding, vocab, registry, model, families_schema}` | versions in force for this run; `bundle` is the version of this document |
 | `counts` | object, below | denominators; nothing is dropped silently |
 | `queue_stats` | object | writer health (not needed for metrics) |
-| `abort` (1.1.0, optional) | `{reason, stage, at, control_seq}` \| null | required when `status = aborted`: `reason` from the open vocabulary `abort_reason` (`kill_switch`, `stage_not_implemented`, `stage_error`, `egress_violation`, `target_server_error`, `target_unresponsive`, `retry_after_exceeds_cap`, `writer_unhealthy`); `stage` that was running; `control_seq` points into `control.jsonl` |
+| `abort` (1.1.0, optional) | `{reason, stage, at, control_seq}` \| null | required when `status = aborted` and `schema_version` ≥ 1.1.0: `reason` from the open vocabulary `abort_reason` (`kill_switch`, `stage_not_implemented`, `stage_error`, `egress_violation`, `target_server_error`, `target_unresponsive`, `retry_after_exceeds_cap`, `writer_unhealthy`); `stage` that was running; `control_seq` points into `control.jsonl` |
 | `control_summary` (1.1.0, optional) | `{decreases, holds, seconds_throttled, min_rate, final_level, resent_steps}` | how much the run was throttled; `resent_steps` = steps re-sent after a 429 (their first attempts are unjudged, §7.1). Rate-limited attack steps are re-sent once; a repeated 429 gives `needs_review` with `review_reason: throttled_response` (§6) |
 
 `counts`:
@@ -127,13 +127,13 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 
 ---
 
-## 5. `Event`, schema `event` 1.0.0
+## 5. `Event`, schema `event` 1.x
 
 One HTTP request/response pair the tool stored. The frozen fields are below; anything else appears under `metadata` and may change.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema`, `schema_version` | `"event"`, `"1.0.0"` | |
+| `schema`, `schema_version` | `"event"`, any `"1.y.z"` (store emits 1.0.1) | |
 | `event_id`, `run_id` | string | `event_id` unique within the run |
 | `ts` | timestamp | |
 | `origin` | `system` \| `crawler` \| `import` | only `system` events are ever judged |
@@ -163,7 +163,7 @@ Lab-only labels (case ids, expected outcomes) never appear in events.
 
 ---
 
-## 6. `Finding`, schema `finding` 1.0.0
+## 6. `Finding`, schema `finding` 1.x
 
 **One Finding per judged event** (an `attack` step that passed the filters in §7), whatever the verdict: `safe` is written too. Secondary classes raised on the same event are separate Findings linked to it.
 
@@ -171,7 +171,7 @@ Lab-only labels (case ids, expected outcomes) never appear in events.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema`, `schema_version` | `"finding"`, `"1.0.0"` | |
+| `schema`, `schema_version` | `"finding"`, any `"1.y.z"` (store emits 1.0.1) | |
 | `finding_id` | string | deterministic from `(run_id, event_id, finding_class, secondary_class)`: re-judging the same events gives the same ids |
 | `finding_class` | `primary` \| `secondary` | |
 | `secondary_class` | vocab \| null | set only when `finding_class = secondary` |
@@ -278,6 +278,20 @@ Owner baselines, prefix steps, readbacks and nonexistent-id requests (evidence s
 - A field due for removal is marked `deprecated` for one MINOR release before the MAJOR that removes it.
 - A re-freeze of `families.yaml` that changes semantics, families, subtypes, secondary classes or required evidence forces a MAJOR of `vocab` and `finding`.
 - **Who may change:** any change to a 1.x contract needs the owner's sign-off and an entry in `CHANGELOG.md` (DR41). Consumers should treat unknown values of *open* vocabularies as "other" and unknown fields as ignorable.
+
+### 9.1 Where the version lives (file names carry no version)
+
+- File names are stable: `run.schema.json`, `event.schema.json`, `finding.schema.json`, `inventory.schema.json`, `vocab.yaml`. Code and consumers refer to these names only, so a version bump changes no path.
+- Each file carries its own version, in one place: a JSON Schema in its `$id`, `urn:hk261:contracts:<kind>:<MAJOR.MINOR.PATCH>`; `vocab.yaml` in its `schema_version` key. The schema's `schema_version` `const` repeats the same value and must match.
+- `src/store/contracts.py` pins the version the store emits (`CONTRACT_VERSIONS`) and reads each file's version from inside it when loading; if the two differ it refuses to validate (fails closed) instead of silently using another version.
+- One version per contract lives on the default branch. Older versions are not kept as parallel files: each released bundle has an immutable git tag `contracts-<bundle version>` (for example `contracts-1.0.0`) and a release archive of this folder. To validate against an exact older version, use the files at that tag (`git show contracts-1.0.0:docs/Contracts/run-1.0.0.schema.json`; tags made before this rule keep the old versioned names). Released files are never edited (Semantic Versioning 2.0.0, rule 3).
+- A version bump therefore touches: the file (`$id` or `schema_version`, and the `const`), `CONTRACT_VERSIONS` in `contracts.py`, the examples, `CHANGELOG.md`, and a new tag after the merge.
+
+### 9.2 How the schemas enforce the backward-transitive rule (1.1.1)
+
+- A 1.x schema never pins an exact version: `schema_version`, `contracts.*` and `contracts_version` match `^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`. The exact version of the schema itself is only in its `$id`. With an exact `const` (1.0.0 to 1.1.0), a 1.0.0 schema rejected every later 1.x record and the rule above was false for anyone who validated.
+- A field that a MINOR makes conditionally required is required only for records of that version or later. Example: `abort` when `status = aborted`, from `run` 1.1.0 on; a 1.0.0 aborted `run.json` without `abort` still validates.
+- A `2.x` record fails every 1.x schema on purpose (MAJOR).
 
 ---
 

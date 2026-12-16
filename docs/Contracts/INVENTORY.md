@@ -2,7 +2,7 @@
 
 **Status: DRAFT 1.0.0**, for owner inspection (requested by the owner 2026-12-14). Not frozen until the owner accepts it; then the `CHANGELOG.md` entry moves from draft to frozen.
 **What it is:** the tester-authored description of a target's actors and, optionally, its business rules: `config/<target>/inventory.yaml`. It is an **input** contract (what the tool reads), unlike `README.md` in this folder, which covers the **output** contracts handed to evaluation.
-**Files:** this text (normative) · `inventory-1.0.0.schema.json` (JSON Schema draft 2020-12; if it disagrees with this text, this text wins) · `examples/inventory.*.example.yaml` (non-normative; all validate).
+**Files:** this text (normative) · `inventory.schema.json` (version in its `$id`) (JSON Schema draft 2020-12; if it disagrees with this text, this text wins) · `examples/inventory.*.example.yaml` (non-normative; all validate).
 **Built on:** DR31 (inventory with sessions and optional business rules), DR41 (versioning rules), DR42 (Phase 2 AI proposal, for `provenance`), `families.yaml` D2, D3, D6, D8.
 
 ---

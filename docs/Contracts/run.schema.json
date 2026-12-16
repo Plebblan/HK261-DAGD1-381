@@ -1,15 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:hk261:contracts:run:1.1.0",
+  "$id": "urn:hk261:contracts:run:1.1.1",
   "title": "RunManifest (run.json)",
-  "description": "Frozen 1.1.0 (DR41; MINOR over 1.0.0 per DR43 / Q-55, accepted 2026-12-15): adds the optional `abort` and `control_summary` objects. Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §4.",
+  "description": "Frozen 1.1.1 (PATCH 2026-12-16: version fields accept any 1.x, README §9) (DR41; MINOR over 1.0.0 per DR43 / Q-55, accepted 2026-12-15): adds the optional `abort` and `control_summary` objects. Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §4.",
   "type": "object",
   "properties": {
     "schema": {
       "const": "run"
     },
     "schema_version": {
-      "const": "1.1.0"
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
     },
     "run_id": {
       "type": "string",
@@ -116,19 +118,29 @@
       "type": "object",
       "properties": {
         "bundle": {
-          "const": "1.1.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "run": {
-          "const": "1.1.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "event": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "finding": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "vocab": {
-          "const": "1.1.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "registry": {
           "type": "string",
@@ -403,10 +415,16 @@
         "properties": {
           "status": {
             "const": "aborted"
+          },
+          "schema_version": {
+            "not": {
+              "pattern": "^1\\.0\\."
+            }
           }
         },
         "required": [
-          "status"
+          "status",
+          "schema_version"
         ]
       },
       "then": {
