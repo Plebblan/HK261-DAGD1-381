@@ -65,23 +65,20 @@ def test_real_reverse_proxy_records_forwarded_and_blocked_runtrace_events(tmp_pa
         "allowlist_hash": "e2e-hash",
         "scope": {"in_scope_hosts": [host], "pass_hosts": []},
         "undocumented_policy": "block",
-        "approved_patterns": [{"method": "GET", "path": "/health"}],
         "entries": [
-            {"id": "health", "method": "GET", "path": "/health",
-             "allow": True, "destructiveness": "read", "tags": ["read"]},
-            {"id": "redirect", "method": "GET", "path": "/redirect",
-             "allow": True, "destructiveness": "read", "tags": ["read"]},
+            {"id": "health", "method": "GET", "path": "/health"},
+            {"id": "redirect", "method": "GET", "path": "/redirect"},
         ],
-        "budgets": {"max_requests_per_run": 10, "rate_per_second": 10},
     }
     allowlist_path = run_dir / "allowlist.generated.json"
     allowlist_path.write_text(json.dumps(allowlist), encoding="utf-8")
-    config_path = run_dir / "gateway.yaml"
+    config_path = run_dir / "config.yaml"
     config_path.write_text(yaml.safe_dump({
         "target_id": "e2e",
         "target": {"base_url": f"http://127.0.0.1:{target_port}"},
         "scope": {"in_scope_hosts": [host], "pass_hosts": []},
         "undocumented_policy": "block",
+        "budgets": {"max_requests_per_run": 10, "rate_per_second": 10},
         "dry_run": False,
     }), encoding="utf-8")
 

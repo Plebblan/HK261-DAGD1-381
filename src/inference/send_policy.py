@@ -1,27 +1,36 @@
-"""Pre-send policy of the stage planners: may this stage send this operation? (DR44)
+"""Pre-send policy of the stage planners: may this stage send this operation? (DR44, in-depth §10.0)
 
-The gateway checks scope and the allowlist only (DR44, owner ruling 2026-12-15).
+The gateway only checks scope (DR44, owner rulings 2026-12-15 and 2026-12-16).
 Whether an operation may be sent given what it does is decided here, by the
-stage that plans the request (S4 plant, S5 classify/infer, S7 probe), before
-the request reaches ``client``. A refused operation is never sent, so it
-leaves no event; the planner reports it (``skipped_by_config``).
+stage that plans the request (S4 plant, S5 classify, S7 probe), before the
+request reaches ``client``. A refused operation is never sent, so it leaves no
+event; the planner counts and reports it (``refused_by_send_policy``).
 
-Pure functions, no I/O. Rules moved unchanged from the gateway engine:
-- a safe method (GET, HEAD, OPTIONS) is sent without approval only when its
-  effective tag is ``read`` (a GET is not assumed safe; [C] VAmPI ``GET /createdb``);
-- anything else needs its effective tag in the stage's ``approval_scopes``
-  entry (DR10: approval comes from run configuration, per stage);
-- the effective tag follows Q-19: declared in ``gateway.yaml``, else learned
-  in ``tags.json``, else ``unknown``; on a conflict the more restrictive tag
-  wins and the conflict is reported.
+Pure functions, no I/O, no configuration (DR10 superseded 2026-12-16):
+- the effective tag is learned (``tags.json``), else ``create`` for an operation
+  the analyzer identifies as a resource producer, else ``unknown``; when the two
+  sources disagree the more restrictive tag wins and the conflict is reported (Q-19);
+- a safe method (GET, HEAD, OPTIONS) is sent only when its effective tag is
+  ``read`` (a GET is not assumed safe; [C] VAmPI ``GET /createdb``);
+- anything else is sent only if its tag is in the stage's fixed set,
+  :data:`STAGE_TAGS`. ``classify`` may send ``unknown`` only against a
+  sacrificial object: the caller guarantees that (§10.2).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from types import MappingProxyType
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # RFC 9110 §9.2.1
+
+# Fixed per-stage sets (owner ruling 2026-12-16). terminal, session_affecting and
+# unknown are never sent by probes.
+STAGE_TAGS = MappingProxyType({
+    "plant": frozenset({"create"}),
+    "classify": frozenset({"unknown", "create", "mutate", "advance"}),
+    "probe": frozenset({"create", "mutate", "advance"}),
+})
 
 # Restrictiveness order for Q-19 conflicts, least to most restrictive. Based on
 # the assumption that an effect on the session or a terminal state is harder to
@@ -32,8 +41,8 @@ RESTRICTIVENESS = ("read", "create", "mutate", "advance", "session_affecting", "
 @dataclass(frozen=True)
 class EffectiveTag:
     tag: str
-    source: str                  # declared | learned | none
-    conflict: tuple[str, str] | None = None  # (declared, learned) when they disagree
+    source: str                               # learned | producer | none
+    conflict: tuple[str, str] | None = None   # (learned, producer tag) when they disagree
 
 
 @dataclass(frozen=True)
@@ -43,31 +52,24 @@ class SendDecision:
     tag: str
 
 
-def effective_destructiveness(declared: str | None, learned: str | None) -> EffectiveTag:
-    """Q-19 precedence: declared, then learned, then ``unknown``; the more restrictive wins."""
-    declared = None if declared in (None, "unknown") else declared
+def effective_destructiveness(learned: str | None, producer: bool = False) -> EffectiveTag:
+    """Q-19 precedence: learned, else ``create`` for a producer, else ``unknown``; the more restrictive wins."""
     learned = None if learned in (None, "unknown") else learned
-    if declared is None and learned is None:
-        return EffectiveTag("unknown", "none")
     if learned is None:
-        return EffectiveTag(declared, "declared")  # type: ignore[arg-type]
-    if declared is None:
+        return EffectiveTag("create", "producer") if producer else EffectiveTag("unknown", "none")
+    if not producer or learned == "create":
         return EffectiveTag(learned, "learned")
-    if declared == learned:
-        return EffectiveTag(declared, "declared")
     rank = {tag: index for index, tag in enumerate(RESTRICTIVENESS)}
     # A tag outside the known order is treated as the most restrictive (fail closed).
-    pick = max((declared, learned), key=lambda tag: rank.get(tag, len(RESTRICTIVENESS)))
-    return EffectiveTag(pick, "declared" if pick == declared else "learned", conflict=(declared, learned))
+    pick = max((learned, "create"), key=lambda tag: rank.get(tag, len(RESTRICTIVENESS)))
+    return EffectiveTag(pick, "learned" if pick == learned else "producer", conflict=(learned, "create"))
 
 
-def may_send(method: str, tag: str, *, stage: str, approval_scopes: Mapping[str, Any] | None) -> SendDecision:
-    """Decide whether ``stage`` may send an operation with effective ``tag``."""
+def may_send(method: str, tag: str, *, stage: str) -> SendDecision:
+    """Decide whether ``stage`` may send an operation whose effective tag is ``tag``."""
     safe_method = str(method).upper() in SAFE_METHODS
     if safe_method and tag == "read":
         return SendDecision(True, "read_operation", tag)
-    scope = (approval_scopes or {}).get(stage) if isinstance(approval_scopes, Mapping) else None
-    if isinstance(scope, (list, tuple, set, frozenset)) and tag in scope:
-        return SendDecision(True, "stage_scope", tag)
-    # A safe method is refused only because its effect is not known to be a read.
-    return SendDecision(False, "approval_required" if safe_method else "write_requires_approval", tag)
+    if tag in STAGE_TAGS.get(stage, frozenset()):
+        return SendDecision(True, "stage_tag_set", tag)
+    return SendDecision(False, "refused_by_send_policy", tag)

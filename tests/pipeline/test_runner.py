@@ -27,9 +27,9 @@ def _manifest(outcome):
 
 
 def test_unbuilt_stage_aborts_with_reason_and_complete_export(ctx):
-    outcome = PipelineRunner(ctx).run(from_stage="ingest", to_stage="probe")
+    outcome = PipelineRunner(ctx).run(from_stage="allowlist", to_stage="probe")   # ingest and analyze are wired; allowlist is a stub
     assert outcome.status == "aborted" and outcome.export_error is None
-    assert outcome.abort["reason"] == "stage_not_implemented" and outcome.abort["stage"] == "ingest"
+    assert outcome.abort["reason"] == "stage_not_implemented" and outcome.abort["stage"] == "allowlist"
     manifest = _manifest(outcome)
     contracts.validate("run", manifest)
     assert manifest["abort"]["reason"] == "stage_not_implemented"

@@ -44,7 +44,7 @@ class RunControlConfig:
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any]) -> "RunControlConfig":
-        """Read ``run_control`` from gateway.yaml; ``rate_max`` defaults to ``budgets.rate_per_second``."""
+        """Read ``run_control`` from config.yaml; ``rate_max`` defaults to ``budgets.rate_per_second``."""
         section = dict(config.get("run_control") or {})
         rate_max = section.get("rate_max")
         if rate_max is None:

@@ -1,7 +1,8 @@
 """Sole HTTP client of the system (DR13, in-depth §5.2).
 
-Per request: read the run-control snapshot and wait for the send slot →
-normalize → ``decide()`` → admission → write-ahead commit → re-read the
+Per request: read the run-control snapshot and wait for the send slot (a
+stopped run returns here, unsent) → normalize → ``decide()`` (scope only) →
+dry run (recorded, not sent) → admission → write-ahead commit → re-read the
 snapshot → send (stdlib ``http.client``, which never follows redirects) →
 commit the response → push a run-control signal (DR43, Q-58) → return.
 
@@ -125,6 +126,7 @@ class GatewayClient:
         self.netloc = parts.netloc
         self.allowlist = allowlist
         self.config = dict(config)
+        self.dry_run = bool(self.config.get("dry_run", False))   # §5.2 step 2b: recorded, never sent
         self.store_writer = store_writer
         self.control = control
         self.budget = budget or RuntimeBudget.from_config({"max_requests_per_run": (config.get("budgets") or {}).get("max_requests_per_run", 0)})
@@ -169,6 +171,10 @@ class GatewayClient:
     async def _attempt(self, method: str, path: str, *, step: StepContext, query: str,
                        headers: Mapping[str, str] | None, body: bytes | str | None) -> ClientResponse:
         snapshot = await self._wait_for_slot()                                    # step 0
+        if snapshot.stopped:
+            # The run is stopped: return without sending; nothing was attempted, so no event (§5.2 step 0).
+            return ClientResponse(None, gateway_verdict="not_sent", gateway_reason=snapshot.reason,
+                                  error=f"not_sent:{snapshot.reason or 'stopped'}")
         event_id = self._event_ids()
         try:
             normalized = normalize_request(method=method, scheme=self.scheme, host=self.netloc, path=path,
@@ -179,12 +185,14 @@ class GatewayClient:
             await self._write_ahead(self._event(event_id, step, snapshot, verdict, None, method, path, query, body))
             return ClientResponse(None, gateway_verdict="blocked", gateway_reason="non_canonical", event_id=event_id)
 
-        verdict = decide(normalized.gateway_request, allowlist=self.allowlist,                       # step 1
-                         config={**self.config, "kill_switch": snapshot.stopped}, profile=self.profile)
+        verdict = decide(normalized.gateway_request, allowlist=self.allowlist, profile=self.profile)   # step 1 (scope only)
         if verdict.action == "forwarded":
             exhausted = self.budget.check()
             if exhausted is not None:
                 verdict = exhausted
+        if verdict.action == "forwarded" and self.dry_run:                                              # step 2b
+            verdict = VerdictRecord("dry_run", "dry_run", allowlist_rule=verdict.allowlist_rule,
+                                    tags=verdict.tags, metadata=verdict.metadata)
         event = self._event(event_id, step, snapshot, verdict, normalized, method, path, query, body)
         if verdict.action != "forwarded":
             await self._write_ahead(event)

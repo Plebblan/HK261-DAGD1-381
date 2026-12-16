@@ -20,18 +20,18 @@ def allowlist(port):
         "scope": {"in_scope_hosts": [f"127.0.0.1:{port}"]},
         "undocumented_policy": "block",
         "entries": [
-            {"id": "list_items", "operation_id": "list_items", "method": "GET", "path": "/items", "allow": True, "destructiveness": "read"},
-            {"id": "get_item", "operation_id": "get_item", "method": "GET", "path": "/items/{id}", "allow": True, "destructiveness": "read"},
-            {"id": "create_item", "operation_id": "create_item", "method": "POST", "path": "/items", "allow": True, "destructiveness": "unknown"},
-            {"id": "start", "operation_id": "start", "method": "GET", "path": "/start", "allow": True, "destructiveness": "read"},
+            {"id": "list_items", "operation_id": "list_items", "method": "GET", "path": "/items"},
+            {"id": "get_item", "operation_id": "get_item", "method": "GET", "path": "/items/{id}"},
+            {"id": "create_item", "operation_id": "create_item", "method": "POST", "path": "/items"},
+            {"id": "start", "operation_id": "start", "method": "GET", "path": "/start"},
         ],
     }
 
 
-def make_client(target, writer, control=None, **kwargs):
+def make_client(target, writer, control=None, config=None, **kwargs):
     control = control or RunControl(RunControlConfig(rate_max=100.0, rate_min=0.5))
     client = GatewayClient(base_url=f"http://127.0.0.1:{target.port}", allowlist=allowlist(target.port),
-                           config={}, store_writer=writer, control=control, timeout_s=2.0, **kwargs)
+                           config=config or {}, store_writer=writer, control=control, timeout_s=2.0, **kwargs)
     return client, control
 
 
@@ -112,12 +112,26 @@ def test_stop_published_during_write_ahead_prevents_the_send(target, evidence):
     assert contract_event(row)["response_complete"] is False
 
 
-def test_stopped_run_blocks_at_decide(target, evidence):
+def test_stopped_run_returns_unsent_before_decide(target, evidence):
+    """§5.2 step 0: the kill switch is run control's, not the gateway's; nothing is attempted."""
     store, writer = evidence
     client, control = make_client(target, writer)
     control.push(Signal("operator", "stop", "kill_switch"))
     response = asyncio.run(client.request("GET", "/items", step=step()))
-    assert response.gateway_reason == "kill_switch" and target.requests == []
+    assert response.error == "not_sent:kill_switch" and response.event_id is None and target.requests == []
+    writer.flush()
+    assert events(store) == []
+
+
+def test_dry_run_is_recorded_by_the_client_and_never_sent(target, evidence):
+    """§5.2 step 2b: dry run is the client's; decide() only answers the scope question."""
+    store, writer = evidence
+    client, _ = make_client(target, writer, config={"dry_run": True})
+    response = asyncio.run(client.request("GET", "/items", step=step()))
+    assert response.gateway_verdict == "dry_run" and response.status is None and target.requests == []
+    writer.flush()
+    [row] = events(store)
+    assert row["gateway_verdict"] == "dry_run" and row["operation_id"] == "list_items"
 
 
 def test_429_is_resent_once_and_first_attempt_is_linked(target, evidence):

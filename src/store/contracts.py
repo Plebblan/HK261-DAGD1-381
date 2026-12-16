@@ -22,11 +22,11 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "docs" / "Contracts"
 
 # README §4 `contracts`; registry and model are provisional 0.x (README §8).
 CONTRACT_VERSIONS: dict[str, str] = {
-    "bundle": "1.1.1",   # 1.1.0: run abort + control_summary (DR43, Q-55); 1.1.1: 1.x version patterns (README §9)
+    "bundle": "1.2.0",   # 1.1.0: run abort + control_summary (DR43, Q-55); 1.1.1: 1.x version patterns (README §9); 1.2.0: review_reason no_observable (Q-69)
     "run": "1.1.1",
     "event": "1.0.1",
     "finding": "1.0.1",
-    "vocab": "1.1.0",
+    "vocab": "1.2.0",
     "registry": "0.1.0",
     "model": "0.1.0",
     "families_schema": "0.1",

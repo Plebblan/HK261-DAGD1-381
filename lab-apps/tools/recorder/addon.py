@@ -87,7 +87,6 @@ class GatewayAddon:
     ):
         self.allowlist = allowlist
         self.config = dict(config or {})
-        self.config.setdefault("approval_stage", "lab_capture")
         if os.getenv("RUNTRACE_KILL_SWITCH", "").lower() == "true":
             self.config["kill_switch"] = True
         if os.getenv("RUNTRACE_DRY_RUN", "").lower() == "true":
@@ -112,7 +111,8 @@ class GatewayAddon:
         self._lock = threading.RLock()
         self._request_count = 0
         self._actors_seen: set[str] = set()
-        self._budget = RuntimeBudget.from_config((self.allowlist or {}).get("budgets"))
+        # The request cap is a config key, not an allowlist one (in-depth §3, §12).
+        self._budget = RuntimeBudget.from_config(self.config.get("budgets") or (self.allowlist or {}).get("budgets"))
         self._started_at = _now()
         if allowlist is not None:
             self.run_dir.mkdir(parents=True, exist_ok=True)
@@ -300,12 +300,15 @@ class GatewayAddon:
         )
         with self._lock:
             self._request_count += 1
-        budget_verdict = self._budget_verdict()
-        verdict = budget_verdict or decide(
-            normalized,
-            allowlist=self.allowlist,
-            config={**self.config, "kill_switch": self.kill_switch.is_enabled()},
-        )
+        # Kill switch, cap and dry run are the recorder's own controls; decide() answers only
+        # whether the request is in scope (in-depth §4, DR44).
+        if self.kill_switch.is_enabled():
+            verdict = VerdictRecord(action="blocked", reason="kill_switch")
+        else:
+            verdict = self._budget_verdict() or decide(normalized, allowlist=self.allowlist)
+        if verdict.action == "forwarded" and bool(self.config.get("dry_run", False)):
+            verdict = VerdictRecord(action="dry_run", reason="dry_run", allowlist_rule=verdict.allowlist_rule,
+                                    tags=verdict.tags, metadata=verdict.metadata)
         event_id = uuid.uuid4().hex
         request_id = _header(headers, "x-request-id") or uuid.uuid4().hex
         try:

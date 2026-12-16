@@ -65,7 +65,7 @@ curl -fsS http://127.0.0.1:8001/openapi.json -o "$RUN_DIR/openapi.json"
 
 python -m src.allowlist.builder \
   --openapi "$RUN_DIR/openapi.json" \
-  --config "config/$TARGET/gateway.yaml" \
+  --config "config/$TARGET/config.yaml" \
   --output "$RUN_DIR/allowlist.generated.json"
 ```
 
@@ -88,7 +88,7 @@ TenantDesk:
 ```bash
 PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
-  --config config/tenantdesk/gateway.yaml \
+  --config config/tenantdesk/config.yaml \
   --run-dir "$RUN_DIR" --run-id "$RUN_ID" \
   --openapi "$RUN_DIR/openapi.json" \
   --listen-host 127.0.0.1 --listen-port 8101
@@ -99,7 +99,7 @@ ShopFlow: change `tenantdesk` to `shopflow`. For the Custom mock:
 ```bash
 PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
-  --config config/custom/gateway.yaml \
+  --config config/custom/config.yaml \
   --openapi "$RUN_DIR/openapi.json" \
   --run-id "$RUN_ID" --run-dir "$RUN_DIR" \
   --listen-host 127.0.0.1 --listen-port 8088
@@ -128,7 +128,7 @@ For the Custom mock:
 python lab-apps/custom/app/runtrace.py \
   --suite lab-apps/custom/app/runtrace_traffic_suite.json \
   --scenario-id workflow-payout-release \
-  --allowlist config/custom/gateway.yaml \
+  --allowlist config/custom/config.yaml \
   --rso lab-apps/custom/app/cyber-range/model/rso.yaml \
   --run-id "$RUN_ID" --run-dir "$RUN_DIR" \
   --proxy-url http://127.0.0.1:8088
@@ -190,7 +190,7 @@ active. Then execute RunTrace with those exact values:
 python lab-apps/custom/app/runtrace.py \
   --suite lab-apps/custom/app/runtrace_traffic_suite.json \
   --scenario-id workflow-payout-release \
-  --allowlist config/custom/gateway.yaml \
+  --allowlist config/custom/config.yaml \
   --rso lab-apps/custom/app/cyber-range/model/rso.yaml \
   --run-id "$RUN_ID" --run-dir "$RUN_DIR" \
   --proxy-url http://127.0.0.1:8088
@@ -208,14 +208,16 @@ configured reset; use a disposable lab database.
 
 - Out-of-scope hosts and undocumented operations are blocked by default.
 - OpenAPI presence alone does not authorize writes.
-- Non-read requests require both a configured approval pattern and the
-  per-request `X-Range-Approval: true` signal (removed; approvals now come from run configuration). The current target configs use
-  an explicit wildcard pattern, but the request still must match a documented
-  allowlist entry. Reset is separately declared as a target-specific extra
-  method.
-- Unknown/destructive operations remain blocked without the approval signal.
-- Kill switch, request count, per-second rate, and concurrency budgets are
-  evaluated by the shared proxy adapter.
+- The gateway (`decide()`) only checks scope: host:port, then method + path
+  against the allowlist (`extra_methods` included, `excluded_operations`
+  blocked), then `undocumented_policy` (`block` | `allow_and_flag`). Nothing
+  else (DR44; owner ruling 2026-12-16). Approval patterns, approval scopes and
+  declared destructiveness were deleted; whether the system sends an operation
+  is decided per stage in `src/inference/send_policy.py`.
+- The lab reset is in `excluded_operations`: the gateway never forwards it; the lab runner calls it directly on the disposable target.
+- Kill switch, request count, per-second rate and dry run are evaluated by the
+  shared proxy adapter (and, for the system, by `client` and run control), not
+  by `decide()`.
 - The proxy binds to loopback and only target configs with loopback HTTP
   upstreams are accepted by the launcher.
 - `pass_hosts` is intentionally empty for these RunTrace reverse-proxy

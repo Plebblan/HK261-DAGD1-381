@@ -40,4 +40,5 @@ class RunContext:
     seed_id: str | None = None
     hashes: Mapping[str, str] = field(default_factory=dict)
     runs_root: Path = Path("runs")
+    inputs: Mapping[str, Any] = field(default_factory=dict)   # openapi, har, inventory paths from the entry point (in-depth §11.3)
     stage: str | None = None

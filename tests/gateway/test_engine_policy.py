@@ -17,20 +17,13 @@ def sample_allowlist():
     return {
         "scope": {"in_scope_hosts": ["127.0.0.1:8001"], "pass_hosts": []},
         "undocumented_policy": "block",
-        "approval_stage": "classify",
-        "approval_scopes": {
-            "classify": ["unknown", "create", "mutate", "advance"],
-            "probe": ["create", "mutate", "advance"],
-        },
-        "approved_patterns": [{"method": "POST", "path": "/customers", "actor": "tester"}],
-        "destructiveness": {"enabled_tags": ["read", "create", "mutate", "advance"], "disabled_tags": ["unknown", "terminal", "session_affecting"]},
         "entries": [
-            {"id": "list", "method": "GET", "path": "/customers", "allow": True, "destructiveness": "read"},
-            {"id": "create", "method": "POST", "path": "/customers", "allow": True, "destructiveness": "unknown"},
-            {"id": "one", "method": "GET", "path": "/customers/{id}", "allow": True, "destructiveness": "read"},
-            {"id": "unknown_get", "method": "GET", "path": "/legacy", "allow": True, "destructiveness": "unknown"},
-            {"id": "term_get", "method": "GET", "path": "/nuke", "allow": True, "destructiveness": "terminal"},
-            {"id": "sess_get", "method": "GET", "path": "/logout", "allow": True, "destructiveness": "session_affecting"},
+            {"id": "list", "operation_id": "list", "method": "GET", "path": "/customers"},
+            {"id": "create", "operation_id": "create", "method": "POST", "path": "/customers"},
+            {"id": "one", "operation_id": "one", "method": "GET", "path": "/customers/{id}"},
+            {"id": "unknown_get", "operation_id": "unknown_get", "method": "GET", "path": "/legacy"},
+            {"id": "term_get", "operation_id": "term_get", "method": "GET", "path": "/nuke"},
+            {"id": "sess_get", "operation_id": "sess_get", "method": "GET", "path": "/logout"},
         ],
     }
 
@@ -46,20 +39,47 @@ def test_documented_get_is_forwarded():
     assert verdict.action == "forwarded"
 
 
-@pytest.mark.parametrize("method,path,tag", [
-    ("GET", "/legacy", "unknown"),
-    ("GET", "/nuke", "terminal"),
-    ("GET", "/logout", "session_affecting"),
-    ("POST", "/customers", "unknown"),
+@pytest.mark.parametrize("method,path", [
+    ("GET", "/legacy"),
+    ("GET", "/nuke"),
+    ("GET", "/logout"),
+    ("POST", "/customers"),
 ])
-def test_gateway_never_gates_on_destructiveness(method, path, tag):
-    """DR44: the gateway checks scope and the allowlist; the planner decides on
-    destructiveness before the request arrives (src/inference/send_policy.py)."""
-    al = sample_allowlist()
-    al.pop("approval_stage")
-    verdict = decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path, actor="anyone"), allowlist=al)
+def test_gateway_forwards_any_in_scope_operation(method, path):
+    """DR44, owner ruling 2026-12-16: the gateway only checks scope; whether an operation
+    may be sent is the planner's (src/inference/send_policy.py)."""
+    verdict = decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path, actor="anyone"),
+                     allowlist=sample_allowlist())
     assert verdict.action == "forwarded"
-    assert verdict.metadata["declared_destructiveness"] == tag
+    assert set(verdict.metadata) == {"operation_id", "route_template"}
+
+
+def test_decide_takes_no_config():
+    """Kill switch and dry run are client/run control (in-depth §4, §5.2); decide() has no config input."""
+    with pytest.raises(TypeError):
+        decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/customers"),
+               allowlist=sample_allowlist(), config={"kill_switch": True})
+
+
+@pytest.mark.parametrize("key", ["term_get", "GET /nuke"])
+def test_excluded_operations_are_never_forwarded(key):
+    allowlist = {**sample_allowlist(), "excluded_operations": [key]}
+    verdict = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/nuke"), allowlist=allowlist)
+    assert verdict.action == "blocked" and verdict.reason == "excluded_operation"
+    assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/legacy"),
+                  allowlist=allowlist).action == "forwarded"
+
+
+def test_excluded_path_blocks_undocumented_request_even_under_allow_and_flag():
+    allowlist = {**sample_allowlist(), "undocumented_policy": "allow_and_flag", "excluded_operations": ["POST /_lab/reset"]}
+    verdict = decide(GatewayRequest(method="POST", host="127.0.0.1:8001", path="/_lab/reset"), allowlist=allowlist)
+    assert verdict.action == "blocked" and verdict.reason == "excluded_operation"
+
+
+def test_allow_and_flag_forwards_undocumented_with_flag():
+    allowlist = {**sample_allowlist(), "undocumented_policy": "allow_and_flag"}
+    verdict = decide(GatewayRequest(method="POST", host="127.0.0.1:8001", path="/internal/sync"), allowlist=allowlist)
+    assert verdict.action == "forwarded" and verdict.tags == ("undocumented",)
 
 
 def test_forwarded_verdict_reports_operation_and_route():
@@ -107,14 +127,11 @@ def test_missing_allowlist_fails_closed():
     assert decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/customers")).action == "blocked"
 
 
-def test_undocumented_hold_needs_specific_pattern_and_ignores_wildcards():
-    allowlist = sample_allowlist()
-    allowlist["undocumented_policy"] = "hold"
+def test_hold_is_no_longer_a_policy():
+    """`hold` with approved patterns was deleted (DR6, owner ruling 2026-12-16): anything else blocks."""
+    allowlist = {**sample_allowlist(), "undocumented_policy": "hold", "approved_patterns": [{"method": "POST", "path": "/internal/sync"}]}
     request = GatewayRequest(method="POST", host="127.0.0.1:8001", path="/internal/sync", actor="tester")
-    allowlist["approved_patterns"] = [{"method": "*", "path": "*"}]
     assert decide(request, allowlist=allowlist).reason == "undocumented_operation"
-    allowlist["approved_patterns"] = [{"method": "POST", "path": "/internal/sync"}]
-    assert decide(request, allowlist=allowlist).reason == "pre_approved_undocumented"
 
 
 @pytest.mark.parametrize("bad_path", [
@@ -148,60 +165,36 @@ def test_ordinary_percent_encoding_is_forwarded():
 
 
 def test_decide_scope_only_and_unknown_profile():
-    cfg = {"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}}
-    ok = decide(
-        GatewayRequest(method="DELETE", host="127.0.0.1:8001", path="/anything"),
-        allowlist=None,
-        config=cfg,
-        profile="scope_only",
-    )
+    scope = {"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}}
+    ok = decide(GatewayRequest(method="DELETE", host="127.0.0.1:8001", path="/anything"),
+                allowlist=scope, profile="scope_only")
     assert ok.action == "forwarded"
 
-    bad_host = decide(
-        GatewayRequest(method="GET", host="127.0.0.1:8002", path="/anything"),
-        allowlist=None,
-        config=cfg,
-        profile="scope_only",
-    )
-    assert bad_host.action == "blocked"
-    assert bad_host.reason == "out_of_scope_host"
+    bad_host = decide(GatewayRequest(method="GET", host="127.0.0.1:8002", path="/anything"),
+                      allowlist=scope, profile="scope_only")
+    assert bad_host.action == "blocked" and bad_host.reason == "out_of_scope_host"
 
-    bad_path = decide(
-        GatewayRequest(method="GET", host="127.0.0.1:8001", path="/users/%2e%2e"),
-        allowlist=None,
-        config=cfg,
-        profile="scope_only",
-    )
-    assert bad_path.action == "blocked"
-    assert bad_path.reason == "invalid_path"
+    bad_path = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/users/%2e%2e"),
+                      allowlist=scope, profile="scope_only")
+    assert bad_path.action == "blocked" and bad_path.reason == "invalid_path"
 
-    ks = decide(
-        GatewayRequest(method="GET", host="127.0.0.1:8001", path="/ok"),
-        allowlist=None,
-        config={**cfg, "kill_switch": True},
-        profile="scope_only",
-    )
-    assert ks.action == "blocked"
-    assert ks.reason == "kill_switch"
+    no_scope = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/ok"),
+                      allowlist=None, profile="scope_only")
+    assert no_scope.action == "blocked" and no_scope.reason == "out_of_scope_host"   # fails closed
 
-    unknown_prof = decide(
-        GatewayRequest(method="GET", host="127.0.0.1:8001", path="/ok"),
-        allowlist=sample_allowlist(),
-        config=cfg,
-        profile="permissive",
-    )
-    assert unknown_prof.action == "blocked"
-    assert unknown_prof.reason == "unknown_profile"
+    unknown_prof = decide(GatewayRequest(method="GET", host="127.0.0.1:8001", path="/ok"),
+                          allowlist=sample_allowlist(), profile="permissive")
+    assert unknown_prof.action == "blocked" and unknown_prof.reason == "unknown_profile"
 
 
 def test_load_config_validates_all_targets_and_rejects_wildcards(tmp_path):
     root = Path(__file__).resolve().parents[2]
     for target in ("crAPI", "custom", "shopflow", "tenantdesk"):
-        cfg = load_config(root / "config" / target / "gateway.yaml")
+        cfg = load_config(root / "config" / target / "config.yaml")
         assert "max_concurrency" not in cfg.get("budgets", {})
         assert cfg["crawler"]["enabled"] is False
         assert cfg["crawler"]["policy_profile"] == "scope_only"
-    assert load_config(root / "config" / "crAPI" / "gateway.yaml")["target_id"] == "crapi"
+    assert load_config(root / "config" / "crAPI" / "config.yaml")["target_id"] == "crapi"
 
     bad_cfg = {
         "target_id": "t",
@@ -210,7 +203,7 @@ def test_load_config_validates_all_targets_and_rejects_wildcards(tmp_path):
         "undocumented_policy": "block",
         "approved_patterns": [{"method": "*", "path": "/a"}],
     }
-    bad_file = tmp_path / "gateway.yaml"
+    bad_file = tmp_path / "config.yaml"
     bad_file.write_text(yaml.safe_dump(bad_cfg), encoding="utf-8")
     with pytest.raises(ValueError):
         load_config(bad_file)
@@ -220,9 +213,7 @@ def test_load_config_validates_all_targets_and_rejects_wildcards(tmp_path):
             "target_id": "t",
             "target": {"base_url": "http://127.0.0.1:8000"},
             "scope": {"in_scope_hosts": ["127.0.0.1:8000"]},
-            "undocumented_policy": "block",
-            "destructiveness": {"enabled_tags": ["read", "create"]},
-            "approval_scopes": {"probe": ["create", "terminal"]},
+            "undocumented_policy": "hold",   # deleted (DR6, owner ruling 2026-12-16)
         })
 
     with pytest.raises(ValueError):
@@ -275,7 +266,7 @@ def test_file_kill_switch_symlink_loop_fails_closed(tmp_path):
     assert ks.is_enabled() is True
 
 
-def test_all_target_configs_build_allowlist_and_approved_patterns_match_routes():
+def test_all_target_configs_build_allowlist_and_extra_methods_or_exclusions_match_routes():
     root = Path(__file__).resolve().parents[2]
     import sys
     sys.path.insert(0, str(root / "lab-apps"))
@@ -290,10 +281,11 @@ def test_all_target_configs_build_allowlist_and_approved_patterns_match_routes()
     }
 
     for target, spec in specs.items():
-        cfg = load_config(root / "config" / target / "gateway.yaml")
-        assert "approval_stage" not in cfg
+        cfg = load_config(root / "config" / target / "config.yaml")
         allowlist = build_allowlist(spec, cfg)
         assert allowlist["allowlist_hash"]
+        for entry in allowlist["entries"]:
+            assert set(entry) == {"id", "operation_id", "method", "path", "source"}   # nothing but scope (§3)
 
         routes = {
             (method.upper(), path)
@@ -306,18 +298,23 @@ def test_all_target_configs_build_allowlist_and_approved_patterns_match_routes()
             (str(extra["method"]).upper(), str(extra["path"]))
             for extra in (cfg.get("extra_methods") or [])
         )
-        for pattern in cfg.get("approved_patterns") or []:
-            key = (str(pattern["method"]).upper(), str(pattern["path"]))
-            assert key in routes, f"{target}: approved_patterns entry {key} not in spec or extra_methods"
+        operation_ids = {entry["operation_id"] for entry in allowlist["entries"]}
+        for key in cfg.get("excluded_operations") or []:
+            method, _, path = key.partition(" ")
+            # An operation_id must exist; "METHOD /path" may also name an undocumented route (lab reset).
+            assert key in operation_ids or (method.isupper() and path.startswith("/")), f"{target}: bad excluded_operations {key}"
+            if path:
+                verdict = decide(GatewayRequest(method=method, host=cfg["scope"]["in_scope_hosts"][0], path=path.replace("{", "x").replace("}", "")),
+                                 allowlist=allowlist)
+                assert verdict.reason == "excluded_operation", f"{target}: {key} is not blocked"
 
 
 # --- DR37 guard moved to the crawler (DR44); the scope-only gateway checks the host only ---
 
 @pytest.mark.parametrize("method,path", [("POST", "/logout"), ("DELETE", "/account/delete"), ("GET", "/x")])
 def test_scope_only_gateway_checks_host_only(method, path):
-    cfg = {"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}, "crawler": {"unsafe_methods": "block"}}
     verdict = decide(GatewayRequest(method=method, host="127.0.0.1:8001", path=path),
-                     allowlist=None, config=cfg, profile="scope_only")
+                     allowlist={"scope": {"in_scope_hosts": ["127.0.0.1:8001"]}}, profile="scope_only")
     assert verdict.action == "forwarded"
 
 
@@ -386,3 +383,19 @@ def test_crawler_config_rejected(crawler, message):
 def test_allowlist_no_longer_carries_pass_hosts():
     allowlist = build_allowlist({"operations": []}, _base_cfg())
     assert "pass_hosts" not in allowlist["scope"]
+
+
+@pytest.mark.parametrize("key", ["approval_scopes", "approved_patterns", "operation_overrides", "destructiveness"])
+def test_deleted_keys_are_rejected(key):
+    with pytest.raises(ValueError, match="deleted config keys"):
+        validate_config(_base_cfg(**{key: {}}))
+
+
+@pytest.mark.parametrize("cap", [None, 0, 5000])
+def test_request_cap_may_be_null(cap):
+    validate_config(_base_cfg(budgets={"max_requests_per_run": cap, "rate_per_second": 10}))
+
+
+def test_negative_request_cap_rejected():
+    with pytest.raises(ValueError, match="max_requests_per_run"):
+        validate_config(_base_cfg(budgets={"max_requests_per_run": -1}))
