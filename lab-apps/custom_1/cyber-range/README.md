@@ -97,7 +97,7 @@ mkdir -p "$RUN_DIR"
 curl -fsS http://127.0.0.1:8001/openapi.json -o "$RUN_DIR/openapi.json"
 python -m src.allowlist.builder \
   --openapi "$RUN_DIR/openapi.json" \
-  --config config/tenantdesk/gateway.yaml \
+  --config config/tenantdesk/config.yaml \
   --output "$RUN_DIR/allowlist.generated.json"
 ```
 
@@ -106,7 +106,7 @@ Terminal 1 — start the shared gateway directly (keep it running):
 ```bash
 PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
-  --config config/tenantdesk/gateway.yaml \
+  --config config/tenantdesk/config.yaml \
   --run-dir "$RUN_DIR" --run-id "$RUN_ID" \
   --openapi "$RUN_DIR/openapi.json" \
   --listen-host 127.0.0.1 --listen-port 8101
@@ -133,7 +133,7 @@ mkdir -p "$RUN_DIR_SF"
 curl -fsS http://127.0.0.1:8002/openapi.json -o "$RUN_DIR_SF/openapi.json"
 python -m src.allowlist.builder \
   --openapi "$RUN_DIR_SF/openapi.json" \
-  --config config/shopflow/gateway.yaml \
+  --config config/shopflow/config.yaml \
   --output "$RUN_DIR_SF/allowlist.generated.json"
 ```
 
@@ -142,7 +142,7 @@ Terminal 1 — start the shared gateway directly:
 ```bash
 PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR_SF/allowlist.generated.json" \
-  --config config/shopflow/gateway.yaml \
+  --config config/shopflow/config.yaml \
   --run-dir "$RUN_DIR_SF" --run-id "$RUN_ID_SF" \
   --openapi "$RUN_DIR_SF/openapi.json" \
   --listen-host 127.0.0.1 --listen-port 8102
@@ -204,9 +204,10 @@ gateway denials separately. Anonymous and undocumented denials are retained
 in `trace.jsonl`; they are not silently dropped. `--direct` is a debug-only
 bypass and must never be used for KPI runs.
 
-Non-read requests require a matching `approved_patterns` entry and `approval_scopes` configuration in `gateway.yaml`.
-configured approval pattern. The approval signal does not authorize
-undocumented operations. The gateway is not the authorization oracle:
+The gateway only checks scope (host:port, method + path against the allowlist
+built from the OpenAPI document and `config.yaml`); approval patterns and
+declared destructiveness were deleted (owner ruling 2026-12-16). Effect tags of
+the lab operations are lab ground truth in `ground_truth/effect_tags.yaml`. The gateway is not the authorization oracle:
 ground truth and business-state invariants remain separate inputs used only
 by evaluation.
 

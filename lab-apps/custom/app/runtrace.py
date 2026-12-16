@@ -274,7 +274,7 @@ def _resolve_run_id(run_id: str | None, run_dir: str | Path | None, *, dry_run: 
     return resolved
 
 
-def run_trace(scenario: list[dict] | None = None, *, allowlist="config/custom/gateway.yaml",
+def run_trace(scenario: list[dict] | None = None, *, allowlist="config/custom/config.yaml",
               rso="lab-apps/custom/app/cyber-range/model/rso.yaml", evidence_out="runtrace_evidence.json", dry_run=False,
               workflow_id="trace", proxy_url="http://127.0.0.1:8088", run_id=None, run_dir=None) -> list[dict]:
     """Execute a pre-authored trace. Does not inspect planner state or ground truth."""
@@ -299,7 +299,7 @@ def run_trace(scenario: list[dict] | None = None, *, allowlist="config/custom/ga
 
 def main():
     parser = argparse.ArgumentParser(description="Run fixed benign RunTrace through Safety Gateway")
-    parser.add_argument("--allowlist", default="config/custom/gateway.yaml", help="target gateway config (policy is enforced by the shared proxy)")
+    parser.add_argument("--allowlist", default="config/custom/config.yaml", help="target gateway config (policy is enforced by the shared proxy)")
     parser.add_argument("--rso", default="lab-apps/custom/app/cyber-range/model/rso.yaml", help="Synthetic actor registry; credentials may be overridden by environment variables")
     parser.add_argument("--scenario", help="JSON file containing a fixed list of DSL steps")
     parser.add_argument("--suite", help="Traffic suite JSON produced from workflows.yaml")

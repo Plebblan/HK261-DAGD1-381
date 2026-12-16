@@ -1,15 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:hk261:contracts:event:1.0.0",
+  "$id": "urn:hk261:contracts:event:1.0.1",
   "title": "Event (evaluator view)",
-  "description": "Frozen 1.0.0 (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §5.",
+  "description": "Frozen 1.0.1 (PATCH 2026-12-16: version fields accept any 1.x, README §9) (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §5.",
   "type": "object",
   "properties": {
     "schema": {
       "const": "event"
     },
     "schema_version": {
-      "const": "1.0.0"
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
     },
     "event_id": {
       "type": "string",

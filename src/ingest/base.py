@@ -165,7 +165,6 @@ def ingest_file(
             "raw_body_hash": normalized.raw_body_hash,
             "request_fingerprint": normalized.request_fingerprint,
             "response_hash": hashlib.sha256(raw_response_body).hexdigest() if exchange.response_status is not None else None,
-            "case_id": None,
             "undocumented": undocumented,
             "source_file": file_path,
             "metadata": {

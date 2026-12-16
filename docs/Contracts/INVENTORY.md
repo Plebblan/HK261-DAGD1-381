@@ -2,7 +2,7 @@
 
 **Status: DRAFT 1.0.0**, for owner inspection (requested by the owner 2026-12-14). Not frozen until the owner accepts it; then the `CHANGELOG.md` entry moves from draft to frozen.
 **What it is:** the tester-authored description of a target's actors and, optionally, its business rules: `config/<target>/inventory.yaml`. It is an **input** contract (what the tool reads), unlike `README.md` in this folder, which covers the **output** contracts handed to evaluation.
-**Files:** this text (normative) · `inventory-1.0.0.schema.json` (JSON Schema draft 2020-12; if it disagrees with this text, this text wins) · `examples/inventory.*.example.yaml` (non-normative; all validate).
+**Files:** this text (normative) · `inventory.schema.json` (version in its `$id`) (JSON Schema draft 2020-12; if it disagrees with this text, this text wins) · `examples/inventory.*.example.yaml` (non-normative; all validate).
 **Built on:** DR31 (inventory with sessions and optional business rules), DR41 (versioning rules), DR42 (Phase 2 AI proposal, for `provenance`), `families.yaml` D2, D3, D6, D8.
 
 ---
@@ -14,7 +14,7 @@
 3. **Open world.** Anything not listed is **unknown**, never deny. A deny comes only from an entry marked `exhaustive: true` (DR31; `families.yaml` D6: unknown is never treated as deny).
 4. **Every name resolves.** Operations, resources, roles and tenants named in the file must exist (§6).
 5. **Unknown keys are rejected**, except keys starting with `x-`, which are kept and never read by the pipeline (the OpenAPI extension convention).
-6. **Not scope.** The inventory never decides what the tool may send. Scope and the allowlist come only from `gateway.yaml` (§5).
+6. **Not scope.** The inventory never decides what the tool may send. Scope and the allowlist come only from `config.yaml` (§5).
 
 ## 2. Top-level keys
 
@@ -79,7 +79,7 @@ Operation → extra statuses (400–599) that count as a deny besides 401/403/40
 
 ## 5. Why `hosts` is not scope
 
-Scope and the allowlist are built at S3 from the spec and `gateway.yaml` only. Two reasons it cannot come from the inventory:
+Scope and the allowlist are built at S3 from the spec and `config.yaml` only. Two reasons it cannot come from the inventory:
 1. **One source of scope.** Two files that both define scope can disagree, and the safety KPI (zero out-of-allowlist requests) needs one authority.
 2. **Attacks are off-policy by design.** An F2 probe *is* a role calling an operation it should not use. If per-role permissions fed the gateway, the gateway would block exactly those probes. The gateway decides *may the tool send this*; `role_operations` decides *should this actor succeed*.
 

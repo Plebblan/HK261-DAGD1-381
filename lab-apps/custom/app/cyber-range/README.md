@@ -19,7 +19,7 @@ curl -fsS http://127.0.0.1:8000/openapi-source.json -o "$RUN_DIR/openapi.json"
 
 python -m src.allowlist.builder \
   --openapi "$RUN_DIR/openapi.json" \
-  --config config/custom/gateway.yaml \
+  --config config/custom/config.yaml \
   --output "$RUN_DIR/allowlist.generated.json"
 ```
 
@@ -28,7 +28,7 @@ Start the shared reverse proxy in terminal 1:
 ```bash
 PYTHONPATH=lab-apps/tools python -m recorder.run \
   --allowlist "$RUN_DIR/allowlist.generated.json" \
-  --config config/custom/gateway.yaml \
+  --config config/custom/config.yaml \
   --openapi "$RUN_DIR/openapi.json" \
   --run-id "$RUN_ID" \
   --run-dir "$RUN_DIR" \
@@ -42,7 +42,7 @@ the target:
 python lab-apps/custom/app/runtrace.py \
   --suite lab-apps/custom/app/runtrace_traffic_suite.json \
   --scenario-id workflow-payout-release \
-  --allowlist config/custom/gateway.yaml \
+  --allowlist config/custom/config.yaml \
   --rso lab-apps/custom/app/cyber-range/model/rso.yaml \
   --run-id "$RUN_ID" --run-dir "$RUN_DIR" \
   --proxy-url http://127.0.0.1:8088
@@ -75,10 +75,9 @@ runs/custom/<run-id>/
 
 - Run only against the local disposable lab target.
 - Out-of-scope hosts and undocumented routes are default-deny.
-- Non-read operations require run-configuration approval (`approved_patterns` + `approval_scopes`);
-  approval does not bypass the documented-operation allowlist.
-- The lab reset endpoint is an explicit configured extra method and is approved
-  only when RunTrace sends its control approval header.
+- The gateway only checks scope (host:port, method + path against the allowlist);
+  approval patterns and declared destructiveness were deleted (owner ruling 2026-12-16).
+- The lab reset endpoint is in `excluded_operations`: the gateway never forwards it; the lab runner resets the disposable target directly.
 - A gateway allow decision is not a vulnerability verdict. Ground truth remains
   outside the gateway and RunTrace inputs.
 - Mutable workflows should start from a clean seed and must not run concurrently.
@@ -149,7 +148,7 @@ trace, pass its JSON file explicitly:
 ```bash
 python lab-apps/custom/app/runtrace.py \
   --scenario lab-apps/custom/app/cyber-range/traces/probes/trace_01_access_boundaries.json \
-  --allowlist config/custom/gateway.yaml \
+  --allowlist config/custom/config.yaml \
   --rso lab-apps/custom/app/cyber-range/model/rso.yaml \
   --run-id "$RUN_ID" --run-dir "$RUN_DIR" \
   --proxy-url http://127.0.0.1:8088
