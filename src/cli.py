@@ -22,7 +22,9 @@ from src.allowlist.builder import AllowlistBuildError, build_allowlist
 from src.common.config import load_config
 from src.common.hashing import sha256_hex
 from src.common.ids import make_run_id
+from src.control.kill_file import install_signal_handlers
 from src.pipeline import PipelineRunner, RunContext
+from src.pipeline.run_control import RunControl, RunControlConfig
 from src.spec.loader import SpecLoadError, load_spec
 from src.store import Store
 
@@ -101,7 +103,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             seed_id=args.seed_id, hashes=hashes, runs_root=runs_root,
             inputs={"openapi": args.openapi, "har": tuple(args.har), "inventory": args.inventory},
         )
-        outcome = PipelineRunner(ctx).run()
+        ctx.control = RunControl(RunControlConfig.from_config(config),
+                                 sink=lambda record: store.append_control_event(run_id=run_id, record=record))
+        restore_signals = install_signal_handlers(ctx.control)   # Ctrl-C / SIGTERM -> stop(kill_switch), DR43
+        try:
+            outcome = PipelineRunner(ctx).run()
+        finally:
+            restore_signals()
     finally:
         store.close()
 

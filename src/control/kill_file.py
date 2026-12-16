@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import signal
+from typing import Callable
 import threading
 from pathlib import Path
 
@@ -44,9 +45,19 @@ class KillFileWatcher:
             self._halt.wait(self.interval_s)
 
 
-def install_signal_handlers(control: ControlPort) -> None:
-    """SIGINT and SIGTERM push ``stop(kill_switch)``; call from the main thread only."""
+def install_signal_handlers(control: ControlPort) -> Callable[[], None]:
+    """SIGINT and SIGTERM push ``stop(kill_switch)``; call from the main thread only.
+
+    Returns a function that puts the previous handlers back. The run then ends at
+    the next stage boundary or send, and the exports are still written (DR29, DR43).
+    """
     def handler(signum: int, frame: object) -> None:
         control.push(Signal("operator", "stop", "kill_switch"))
-    signal.signal(signal.SIGINT, handler)
-    signal.signal(signal.SIGTERM, handler)
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    for sig in previous:
+        signal.signal(sig, handler)
+
+    def restore() -> None:
+        for sig, old in previous.items():
+            signal.signal(sig, old)
+    return restore

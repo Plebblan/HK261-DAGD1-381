@@ -98,3 +98,24 @@ def test_lazy_stage_keeps_real_import_errors(tmp_path, monkeypatch):
     stage = _lazy("x", "broken_mod:stage_x", "")
     with pytest.raises(ModuleNotFoundError):
         stage(None)
+
+
+def test_ctrl_c_stops_the_run_cleanly_and_restores_the_handler(files, tmp_path, monkeypatch):
+    """DR43: SIGINT pushes stop(kill_switch); the run ends with exports written."""
+    import os
+    import signal
+
+    from src.pipeline.context import StageResult
+    from src.pipeline.stages import STAGE_REGISTRY
+
+    def interrupted_ingest(ctx):
+        os.kill(os.getpid(), signal.SIGINT)
+        return StageResult("ingest")
+
+    monkeypatch.setitem(STAGE_REGISTRY, "ingest", interrupted_ingest)
+    before = signal.getsignal(signal.SIGINT)
+    assert main(_argv(files, tmp_path)) == 4
+    (run_dir,) = [p for p in (tmp_path / "runs" / "demo").iterdir() if p.is_dir()]
+    manifest = json.loads((run_dir / "exports" / "run.json").read_text(encoding="utf-8"))
+    assert manifest["abort"]["reason"] == "kill_switch"
+    assert signal.getsignal(signal.SIGINT) is before
