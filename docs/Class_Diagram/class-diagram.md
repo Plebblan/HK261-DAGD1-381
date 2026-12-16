@@ -661,16 +661,16 @@ Names ending in `_` (`SeedPlanter_`, `PlantingResult_`, `RSOModel_`, `ProbeCase_
 |---|---|---|---|---|
 | all traffic stages | `SendPolicy`, `EffectiveTag`, `SendDecision` | done | `src/inference/send_policy.py` | in-depth §4.1, DR44, Q-19 |
 | S1b | `UnsafeGuard` | done | `src/capture/unsafe_guard.py` | DR37, in-depth §10.5 |
-| all traffic stages | `ApprovalScopes` | not started (config key only; no loader) | `config/<target>/gateway.yaml` | in-depth §12, DR10 |
+| all traffic stages | `ApprovalScopes` | deleted 2026-12-16: per-stage tag sets are constants in `send_policy.py` (DR10 superseded, Q-71) | `src/inference/send_policy.py` | in-depth §10.0 |
 | S4 | `PlantingStage` | stub | `src/pipeline/stages.py` | workflow §S4 |
-| S4 | `SeedPlanter` | stub | `src/planting/planter.py` | in-depth §10 |
+| S4 | `SeedPlanter` | stub | `src/planting/planter.py` | in-depth §10.1 |
 | S4 | `PlantingResult`, `PlantedObject` | done (records) | `src/planting/planter.py` | workflow §S4 |
 | S5 | `InferStage` | stub | `src/pipeline/stages.py` | workflow §S5 |
-| S5 | `UnknownOpClassifier` | not started | — | in-depth §10.1, DR21 |
+| S5 | `UnknownOpClassifier` | not started | — | in-depth §10.2, DR21 |
 | S5 | `Footprints` (`normalized_hash`, `compute_footprint`) | stub | `src/inference/footprints.py` | DR25, DR26 |
 | S5 | `EffectFootprint` | done (record) | `src/inference/footprints.py` | DR25 |
 | S5 | `Tagging`, `DestructivenessTag` | stub (enum done) | `src/inference/tagging.py` | workflow §S5 item 3 |
-| S5 | `TagOverlay` (`tags.json`) | not started | — | Q-19, in-depth §10.1 item 8 |
+| S5 | `TagOverlay` (`tags.json`) | not started | — | Q-19, in-depth §10.2 |
 | S5 | `StateObservation` | not started | — | workflow §S5 item 4 |
 | S6 | `AssembleStage` | stub | `src/pipeline/stages.py` | workflow §S6 |
 | S6 | `ModelAssembler` | not started | — | in-depth §9, DR33 |
@@ -684,7 +684,7 @@ Names ending in `_` (`SeedPlanter_`, `PlantingResult_`, `RSOModel_`, `ProbeCase_
 | S7 | `ProbeSequence`, `ProbeStep` | not started | — | workflow §6, contracts `Event.step_role` |
 | S7 | `ProbeCase` | done (record) | `src/probes/templates.py` | workflow §6 |
 | S7 | `ExpectationLint` | not started | — | workflow §S7, DR36 |
-| S7 | `ObjectRegistry` | not started | — | in-depth §10.6 |
+| S7 | `ObjectRegistry` | not started | — | in-depth §10.3 |
 | S8 | `OracleStage` | stub | `src/pipeline/stages.py` | workflow §S8 |
 | S8 | `OracleEvaluator` (`evaluate_probes`) | stub | `src/oracle/evaluator.py` | workflow §7.5 |
 | S8 | `D7Classifier`, `ExpectationLookup`, `EffectEvidence` | not started | — | workflow §7.2–§7.4, DR34 |
@@ -692,7 +692,7 @@ Names ending in `_` (`SeedPlanter_`, `PlantingResult_`, `RSOModel_`, `ProbeCase_
 
 ### Notes for implementation
 
-1. `RSOModel` in `src/model/rso.py` holds object instances (`objects: TrackedObject`), but in-depth §9 says `model_vN` holds type-level knowledge only, and instances belong in the run-scoped object registry (in-depth §10.6, PR-25). `ModelVN` above follows the docs; `RSOModel` should be reshaped into it, and `TrackedObject` should move into `ObjectRegistry`.
+1. `RSOModel` in `src/model/rso.py` holds object instances (`objects: TrackedObject`), but in-depth §9 says `model_vN` holds type-level knowledge only, and instances belong in the run-scoped object registry (in-depth §10.3, PR-25). `ModelVN` above follows the docs; `RSOModel` should be reshaped into it, and `TrackedObject` should move into `ObjectRegistry`.
 2. `OracleVerdict` and `Finding` overlap. The finding contract (`docs/Contracts/finding.schema.json`) is the export form, so `OracleVerdict` should either be dropped or carry every contract field.
 3. `ProbePlanner` is the Phase 1 deterministic template order. The Phase 2 A5 planner (`plan_vN`, stage S6b, DR42) would replace its `plan()` without changing `ProbeStage`.
 4. The gateway no longer refuses a write that skips the send policy (DR44). Each traffic stage therefore needs the test `test_stage_asks_send_policy` (in-depth §14) once it is built.

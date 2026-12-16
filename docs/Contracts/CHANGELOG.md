@@ -2,6 +2,22 @@
 
 Rules: README.md §9. Every entry names the contract, the version bump and the decision that approved it.
 
+## 1.2.0 (2026-12-16)
+
+MINOR, approved by the owner 2026-12-16 (Q-69 in `docs/Workflows/decisions.md`). Bundle 1.2.0; only `vocab` changes.
+
+- `vocab` 1.2.0: open `review_reason` gains `no_observable`: no observation can decide the step, for example an F2 attack when the model has no permitted actor to give the baseline. Not a duplicate: `write_without_readback` stays the reason for a write that has a baseline and lacks only a readback; `unknown_expectation` stays the reason for a missing expectation.
+- Consumers accept unknown open values already (README §9), so no consumer change is needed.
+- `src/store/contracts.py` pins `vocab` and the bundle at 1.2.0; examples re-stamped (`contracts.bundle`, `contracts.vocab`, `contracts_version`) with the new versions only. `tests/store`: 40 passed.
+
+## Wording clarifications (2026-12-16, no version change)
+
+Approved by the owner 2026-12-16 (Q-66, Q-69 in `docs/Workflows/decisions.md`). No schema, field or vocabulary changed; the schemas already allowed these values.
+
+- README §5 `sequence_id`, `step_idx`: also set on build-phase steps (planting, classification), with ids `b-<stage>-<n>`.
+- README §5 `step_role`: null also for build-phase steps; they are never judged (§7.1 unchanged).
+- README §5 `valid_request` (c): the baseline condition applies where the template has a baseline (owner for F1, F3-W, F4; a permitted actor for F2); F3-R and F5 have none.
+
 ## 1.1.1 (2026-12-16)
 
 PATCH, approved by the owner 2026-12-16. The schemas now match README §9 (a 1.0.0 consumer reads every 1.x file); no field, meaning or vocabulary changed. README §9.2.

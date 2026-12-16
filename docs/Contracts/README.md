@@ -1,6 +1,6 @@
 # Output Contracts 1.x: what the tool hands to evaluation
 
-**Status: FROZEN 1.1.1** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`; 1.1.1 is a PATCH accepted 2026-12-16 that makes the schemas accept every 1.x version, §9.2). In force: `run` 1.1.1, `vocab` 1.1.0, `event` 1.0.1, `finding` 1.0.1. File names carry no version: each file states its own version inside it (§9.1). The exact 1.0.0 files are kept at the git tag `contracts-1.0.0` and in its release archive; a 1.0.0 consumer reads every 1.1.0 file (§9).
+**Status: FROZEN 1.2.0** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`; 1.1.1 is a PATCH accepted 2026-12-16 that makes the schemas accept every 1.x version, §9.2; 1.2.0 is a MINOR accepted 2026-12-16 that adds `review_reason: no_observable`, Q-69). In force (bundle 1.2.0): `run` 1.1.1, `vocab` 1.2.0, `event` 1.0.1, `finding` 1.0.1. File names carry no version: each file states its own version inside it (§9.1). The exact 1.0.0 files are kept at the git tag `contracts-1.0.0` and in its release archive; a 1.0.0 consumer reads every 1.1.0 file (§9).
 **Audience:** whoever builds evaluation metrics on top of the tool's output. You should be able to read this file without the rest of the repository; where a rule comes from another document, the reference is given only so you can check it, not because you need to read it.
 
 Files in this folder:
@@ -137,9 +137,9 @@ One HTTP request/response pair the tool stored. The frozen fields are below; any
 | `event_id`, `run_id` | string | `event_id` unique within the run |
 | `ts` | timestamp | |
 | `origin` | `system` \| `crawler` \| `import` | only `system` events are ever judged |
-| `sequence_id`, `step_idx` | string, int \| null | position in a probe sequence (zero-based); null for imports and crawler |
+| `sequence_id`, `step_idx` | string, int \| null | position in a sequence (zero-based): a probe sequence (`s-<n>`) or a build-phase sequence of planting or classification (`b-<stage>-<n>`); null for imports and crawler |
 | `action_id` | string \| null | `<sequence_id>:<step_idx>`; identical across replays of the same sequence |
-| `step_role` | `prefix` \| `baseline` \| `attack` \| `readback` \| `nonexistent_id` \| null | what the step is for inside its sequence; **only `attack` steps are judged** (§7) |
+| `step_role` | `prefix` \| `baseline` \| `attack` \| `readback` \| `nonexistent_id` \| null | what the step is for inside its sequence; null for imports, crawler and build-phase steps; **only `attack` steps are judged** (§7) |
 | `probe_template` | string \| null | template key `<family>.<template>` that produced the sequence (open vocabulary) |
 | `actor`, `session_id` | string | inventory actor label (or a throwaway sign-up label, see `Finding.target.test_actor_kind`) |
 | `operation_id` | string \| null | null = undocumented operation |
@@ -149,7 +149,7 @@ One HTTP request/response pair the tool stored. The frozen fields are below; any
 | `gateway_reason`, `rule_id` | string \| null | why the gateway decided so |
 | `status` | int \| null | HTTP status; null if no response |
 | `response_complete` | bool | false = the request was sent but no response was recorded (`incomplete`) |
-| `valid_request` | bool \| null | for system probe steps: true when the request matches its operation's schema except the template's one deliberate mutation, its prefix producers succeeded, and the owner baseline of the sequence succeeded. The response never decides validity (a 403 to a valid probe is a valid request). null on import and crawler events |
+| `valid_request` | bool \| null | for system probe steps: true when the request matches its operation's schema except the template's one deliberate mutation, its prefix producers succeeded, and the baseline of the sequence succeeded where the template has one (owner for F1, F3-W, F4; a permitted actor for F2; none for F3-R and F5). The response never decides validity (a 403 to a valid probe is a valid request). null on import and crawler events |
 | `undocumented` | bool | operation not in the OpenAPI document |
 | `request_redacted`, `response_redacted` | object | headers and body after redaction |
 | `raw_body_hash` | string | SHA-256 of the unredacted body |

@@ -9,7 +9,7 @@
     "schema_version": { "const": "1.0.0" },
     "target_id": { "$ref": "#/$defs/name" },
     "hosts": {
-      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is gateway.yaml only.",
+      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is config.yaml only.",
       "type": "array",
       "items": {
         "oneOf": [

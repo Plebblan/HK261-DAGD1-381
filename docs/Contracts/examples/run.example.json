@@ -23,11 +23,11 @@
   },
   "model_version": "m3",
   "contracts": {
-    "bundle": "1.1.1",
+    "bundle": "1.2.0",
     "run": "1.1.1",
     "event": "1.0.1",
     "finding": "1.0.1",
-    "vocab": "1.1.0",
+    "vocab": "1.2.0",
     "registry": "0.1.0",
     "model": "0.1.0",
     "families_schema": "0.1"
