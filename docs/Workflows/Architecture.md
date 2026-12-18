@@ -1,4 +1,4 @@
-# Architecture: Overall Structure (v0.15)
+# Architecture: Overall Structure (v0.16)
 
 Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
@@ -88,7 +88,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 19 | `capture` (crawler, field-access) | optional crawl stage S1b, after ingest; start pages seeded from imported HAR page loads with guards (DR38); optional permission discovery for non-exhaustive inventories (`api_permission_discovery`, DR40); every browser request is fulfilled through `client` with the host-only `scope_only` profile plus the unsafe-method guard; writes `field_access.json` directly (not via ingest); runs only when `crawler.enabled` (DR23, DR37) | 7 | OPTIONAL | later |
 | L1 | `lab/runtrace` + mitmproxy recorder | HAR emitter for apps without a frontend | lab only | lab | exists, relocate |
 | L2 | `lab/sidecar` | run labels for evaluation | lab only | lab | next |
-| L3 | `eval/` | join ground truth after run; metrics, coverage | lab only | lab | later |
+| L3 | `eval/` | join ground truth after run; metrics, coverage; the four evaluation baselines (manual/Burp, role-matrix, random mutation, schema-negative), compared on the same output contracts (Q-96) | lab only | lab | later |
 
 Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 16 (the runner grows as stages land). The traffic-free parts of 12 to 15 can be built in parallel against fixtures (in-depth §15.1). Details and planning: `architecture_indepth.md` §15. Delivery is best effort on the full pipeline; the Phase 1 cut line in §15.2 is a fallback only (owner ruling, 2026-12-13).
 
@@ -159,7 +159,7 @@ Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12
 | `tags.json`, `volatile_masks.json`, `footprints.jsonl`, `state_observations.jsonl`, `projections.jsonl` (internal 0.x) | `inference` (S5) | send policy, `model`, `probes`, `oracle` (masks) |
 | `model_vN` (immutable; `actors`, `resources`, `access_policy`, `allowed_field_set`, `state_model`, `conflicts`) | `model` (S6) | `oracle`, `probes` |
 | object registry (run-scoped, `registry.jsonl`), `sequences.jsonl` | `probes` | `oracle` |
-| review queue (`review_queue.json`) | `model` (S6), `oracle` | `control`, next model version |
+| review queue (`review_queue.json`, Q-95) | `model` (S6), `oracle` | `control`, the tester (applying rulings automatically is pending, Q-92) |
 | `Finding` (producers in doc 2 §10.4; evaluator form frozen as `finding` 1.0.0 in `docs/Contracts/`, DR41) | `oracle` | report, review queue, evaluator |
 | `run.json` RunManifest, `events.jsonl`, `findings.jsonl` (frozen 1.0.0, `docs/Contracts/`, DR41) | `pipeline`, `store` export | evaluator |
 | `allowlist.generated.json` | `allowlist` | `gateway` |
@@ -209,4 +209,4 @@ repo/
 
 ## 9. Decisions, problems and open questions
 
-Tracked in `decisions.md`: the decision log (DR1 to DR49; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.
+Tracked in `decisions.md`: the decision log (DR1 to DR50; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.

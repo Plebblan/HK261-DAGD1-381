@@ -1,4 +1,4 @@
-# Architecture In-Depth: Module Details and Planning (v0.15)
+# Architecture In-Depth: Module Details and Planning (v0.16)
 
 Companion to `Architecture.md` (current design, kept clean), `decisions.md` (decisions, problems, open questions, rationale) and `workflow.md` (stage semantics, oracle rules). This file holds module internals, contracts and planning. Tags and status values are the same as in part 1. `docs/Taxonomy/families.yaml` is frozen and is the base every contract here must satisfy (DR32). Evidence labels [P] paper, [S] specification, [C] case, [A] assumption, [T] team decision are defined in `workflow.md`.
 
@@ -26,7 +26,7 @@ Planning: verify `redact_payload` against the test suite and add the hash-before
 
 Separate database file from the target's. Append-only events; WAL mode; all SQL inside `Store`; no generic `query(sql)`.
 
-**Tables:** `schema_version`, `runs` (isolation_mode, allowlist/config hashes, seed_id, queue_stats), `actor_sessions` (labels only, never tokens), `events` (request side), `event_responses` (response side, merged by the adapter), `model_versions` (immutable), `findings`.
+**Tables:** `schema_version`, `runs` (isolation_mode, allowlist/config hashes, seed_id, queue_stats), `actor_sessions` (labels only, never tokens), `events` (request side), `event_responses` (response side, merged by the adapter), `model_versions` (immutable), `findings` (typed: one column per top-level `finding` 1.x field, `target`, `expectation`, `evidence_common` and `evidence_family` as JSON; Q-97), `finding_evidence` (`finding_id`, `event_id`, `role`: the events a finding cites, e.g. baseline, attack, readback; Q-97).
 
 **Event fields:** run/workflow/sequence/step ids, ts, origin (`system | crawler | import`; `runtrace` imports arrive as `import`), actor, operation_id, method/host/path/query, gateway_verdict/reason/rule_id, valid_request, redacted request/response, `raw_body_hash`, `request_fingerprint`, `response_hash`, `normalized_hash` + `normalization_version`, before/after state hashes, case_id (import only, see §13), tag, undocumented, source_file, metadata.
 
@@ -306,7 +306,7 @@ def stage_assemble_freeze(ctx) -> StageResult
 
 **No object instances.** Instance facts (creator, tenant, state, producing event) live in the run-scoped object registry (§10.3), evidence, not model. An object created inside a probe sequence is strong by construction. [T] principle 3, DR21.
 
-**Review queue entries** written at S6: every inferred binding, projection and ownership tier, every mined constraint (with `runtime_counterexample` when present), every conflict. Entries the tester accepts become `human_confirmed` in a later model version (lineage: Block 5).
+**Review queue entries** written at S6: every inferred binding, projection and ownership tier, every mined constraint (with `runtime_counterexample` when present), every conflict. How accepted entries reach a later model (write-back, lineage, re-judging) is pending until the full pipeline is built (Q-92); in Phase 1 the queue is a report the tester reads, and confirmed rules are added to the inventory by hand.
 
 **Storage and freeze** (Q-91). `freeze` writes `artifacts/model/model_v1.json` (canonical JSON, sorted keys) in the run folder and a row `(run_id, version, sha256, reason)` in `model_versions`; N counts within the run and starts at 1. `model_vN` is immutable; the oracle reads only a frozen snapshot and refuses an event whose `model_version` differs (§10.4). Provisional 0.x (contracts §8).
 
@@ -762,7 +762,7 @@ For violation decisions 401, 403 and 404 stay equivalent (D3).
 | F5: `attempted_edge`, `violated_invariant`, `before_after_state` | probes, registry, model | |
 | `fingerprint` | oracle | advisory hash, contracts §7.3 |
 
-Store impact: needs a typed `findings` table and an evidence table (PR-8).
+Store impact: the typed `findings` table and the `finding_evidence` link table (§2, Q-97; PR-8).
 
 **Outputs.** Findings in the store; `exports/findings.jsonl` via the existing export; `review_queue.json` entries for every `needs_review` (grouped by operation or resource type so one ruling covers many, DR29); `oracle_report.json` (verdicts by family × level × expectation tag; `counts.no_verdict` by reason for `run.json`).
 
@@ -803,8 +803,12 @@ Store impact: needs a typed `findings` table and an evidence table (PR-8).
 
 | Module | Summary | Key rule |
 |---|---|---|
-| `control` | file-based review queue (`review_queue.json`; decisions stored as reusable per-endpoint or per-resource-type policy) and a kill-switch control file read through the run-control snapshot (§11.2) | file-based; no web UI |
+| `control` | file-based review queue (`review_queue.json`, entry format below, Q-95) and a kill-switch control file read through the run-control snapshot (§11.2); applying rulings is pending (Q-92) | file-based; no web UI |
 | `capture` (crawler) | optional HAR capture assistant for apps with a frontend | every request fulfilled through `client`, scope-only profile, runs only when `crawler.enabled` (§10.5); capture evidence only |
+
+**Review queue entry** (Q-95; provisional 0.x): `{entry_id, kind (binding | projection | tier | permission | field_set | constraint | conflict | finding), key (resource type or operation_id), element (the model element or finding id), evidence [event ids], proposed (status the tool proposes), decision (accept | reject | null), decided_by, decided_at}`. Entries are grouped by `key`, so one ruling covers every entry of a type or operation (DR29).
+
+**Replay files** (S9, Q-94). For every `violation` and `needs_review` Finding, S9 writes `exports/replay/<finding_id>.http`: the whole sequence (prefix, baseline, readbacks, attack, `nonexistent_id`), each step commented with its `step_role` and `action_id`; ids returned by a create are captured into variables and reused by later steps; credentials are placeholders (`{{alice_token}}`) because tokens are never stored; bodies come from `sequences.jsonl` and `recipes.json` (stored request bodies are redacted, Q-51). It is for manual confirmation: sent by hand (REST Client, Postman, curl), it bypasses the gateway and egress guard, like a manual Burp check, and is outside the safety KPI. Automatic re-execution through `client` is pending (Q-93). [C] Burp "Copy as curl command"; Postman collection variables.
 
 `planting`, `inference`, `probes` and `oracle` were summarised here until v0.10; they now have full sections (§10.1 to §10.4).
 
@@ -827,7 +831,7 @@ Store impact: needs a typed `findings` table and an evidence table (PR-8).
 | assemble + freeze (S6) | analyzer, plant and infer outputs, crawler trace, inventory | `model_vN` (oracle inputs), review queue entries | no |
 | probe (§10.3) | `model_vN`, recipes, `f3_candidates.json`, tags, volatile masks, inventory | evidence events with `step_role`, object registry, `sequences.jsonl` | yes |
 | oracle (§10.4) | `model_vN`, evidence, object registry, sequences | findings, review queue entries | no |
-| report | findings | queue, exports | no |
+| report | findings, `sequences.jsonl`, recipes | review queue, exports, replay files `exports/replay/<finding_id>.http` (Q-94) | no |
 
 **Run lifecycle (owned by `runner.py`):** make `run_id` → reset the target's log directory → configure component loggers → copy config snapshot and generated allowlist into the run folder → write the run record (including `isolation_mode`, hashes) → run the stages → drain the writer, record `queue_stats`, close the store. Traffic stages refuse to start without an allowlist, a configured isolation mode and a passing ready check (§5.5: egress guard active, allowlist present, liveness per actor). The run record stores `seed_id` from the configuration (Q-82).
 
@@ -1114,7 +1118,7 @@ Workflow, operation, role/object-pair coverage; valid-sequence rate; provenance 
 ### 15.2 Schedule risk (fallback only)
 Owner ruling 2026-12-13: delivery is best effort on the full pipeline; the cut line below applies only if the schedule slips.
 
-Phase 1 ends with the roadmap's W14–W15 freeze (12/2026–01/2027), and the Phase 1 deliverables include the safety gateway, replay harness and the four baselines (manual/Burp, role-matrix regression, random mutation, schema-based negative testing). The baselines need `client` plus simple deterministic probe generators, so `client` is on the critical path ahead of `model`. Proposed cut line: **minimum** = `inventory`, `ingest`, analyzer a to c, `client`, role-matrix and negative-test generators, evaluator join and coverage; **stretch** = `model` freeze and `planting`; **Phase 2 / later** = `inference`, full `probes` and `oracle`. This follows the Phase 1 boundary in `research_questions.md`, which excludes the AI planner and the quantitative HITL study.
+Phase 1 ends with the roadmap's W14–W15 freeze (12/2026–01/2027), and the Phase 1 deliverables include the safety gateway, replay harness (in Phase 1: the generated replay files, Q-94; automatic replay pending, Q-93) and the four evaluation baselines (manual/Burp, role-matrix regression, random mutation, schema-based negative testing). The baselines are **outside the system** (Q-96, owner ruling 2026-12-18): the system builds its artifacts end to end, and the evaluation side runs the baselines and compares them on the same output contracts; their design belongs to the evaluation workstream. Proposed cut line: **minimum** = `inventory`, `ingest`, analyzer a to c, `client`, evaluator join and coverage (the baselines run on the evaluation side, Q-96); **stretch** = `model` freeze and `planting`; **Phase 2 / later** = `inference`, full `probes` and `oracle`. This follows the Phase 1 boundary in `research_questions.md`, which excludes the AI planner and the quantitative HITL study.
 
 ### 15.3 Milestone alignment
 M3 Replay/Evidence MVP (11/2026) maps to steps 2, 3, 5; M4 Phase 1 acceptance (01/2027) maps to steps 1 to 6 plus the baselines.
