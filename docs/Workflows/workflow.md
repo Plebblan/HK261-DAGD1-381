@@ -411,7 +411,7 @@ Additional rules agreed earlier and kept:
 
 ## 10. Safety path (summary)
 
-One outbound path through `client` (normalize → `decide()` → admission → write-ahead → send → response commit); runtime egress guard; serial execution; host/path/method allowlist (the gateway checks scope only, DR44); before calling `client`, each stage's send policy checks the effective tag against the stage's fixed set (`plant`, `classify`, `probe`); explicit `undocumented_policy`; no client follows redirects, every hop re-enters `decide()`; blocked requests are recorded with `gateway_verdict=blocked`; fail closed on audit failure. Crawler traffic uses the host-only `scope_only` profile with the unsafe-method guard and HAR-seed guards (S1b). Details in `architecture_indepth.md` §4–§5. [T] DR3, DR5, DR6, DR10, DR13, DR15, DR18, DR23, DR28, DR44.
+One outbound path through `client` (normalize → `decide()` → admission → write-ahead → send → response commit); runtime egress guard; serial execution; host/path/method allowlist (the gateway checks scope only, DR44); before calling `client`, each stage's send policy checks the effective tag against the stage's fixed set (`plant`, `classify`, `probe`); explicit `undocumented_policy`; no client follows redirects, every hop re-enters `decide()`; blocked requests are recorded with `gateway_verdict=blocked`; fail closed on audit failure. Crawler traffic uses the host-only `scope_only` profile with the unsafe-method guard and HAR-seed guards (S1b). Details in `architecture_indepth.md` §4–§5. [T] DR3, DR5, DR6, DR13, DR15, DR18, DR23, DR28, DR44.
 
 ---
 

@@ -93,7 +93,7 @@ def validate_config(config: dict[str, Any]) -> None:
 
 _ISOLATION_MODES = {"fresh_objects", "read_only"}
 
-# Deleted by owner rulings 2026-12-16 (DR6, DR10 superseded, DR44 amended).
+# Deleted by owner rulings 2026-12-16 (DR6, DR44 amended, Q-71).
 DELETED_KEYS = frozenset({"approval_scopes", "approved_patterns", "operation_overrides", "destructiveness"})
 
 

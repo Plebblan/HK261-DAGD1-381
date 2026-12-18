@@ -6,7 +6,7 @@ stage that plans the request (S4 plant, S5 classify, S7 probe), before the
 request reaches ``client``. A refused operation is never sent, so it leaves no
 event; the planner counts and reports it (``refused_by_send_policy``).
 
-Pure functions, no I/O, no configuration (DR10 superseded 2026-12-16):
+Pure functions, no I/O, no configuration (Q-71, 2026-12-16):
 - the effective tag is learned (``tags.json``), else ``create`` for an operation
   the analyzer identifies as a resource producer, else ``unknown``; when the two
   sources disagree the more restrictive tag wins and the conflict is reported (Q-19);

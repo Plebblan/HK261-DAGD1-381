@@ -661,7 +661,7 @@ Names ending in `_` (`SeedPlanter_`, `PlantingResult_`, `RSOModel_`, `ProbeCase_
 |---|---|---|---|---|
 | all traffic stages | `SendPolicy`, `EffectiveTag`, `SendDecision` | done | `src/inference/send_policy.py` | in-depth §4.1, DR44, Q-19 |
 | S1b | `UnsafeGuard` | done | `src/capture/unsafe_guard.py` | DR37, in-depth §10.5 |
-| all traffic stages | `ApprovalScopes` | deleted 2026-12-16: per-stage tag sets are constants in `send_policy.py` (DR10 superseded, Q-71) | `src/inference/send_policy.py` | in-depth §10.0 |
+| all traffic stages | `ApprovalScopes` | deleted 2026-12-16: per-stage tag sets are constants in `send_policy.py` (Q-71) | `src/inference/send_policy.py` | in-depth §10.0 |
 | S4 | `PlantingStage` | stub | `src/pipeline/stages.py` | workflow §S4 |
 | S4 | `SeedPlanter` | stub | `src/planting/planter.py` | in-depth §10.1 |
 | S4 | `PlantingResult`, `PlantedObject` | done (records) | `src/planting/planter.py` | workflow §S4 |

@@ -1,8 +1,10 @@
-# Decisions, Problems and Open Questions (v0.30)
+# Decisions, Problems and Open Questions (v0.31)
 
 Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
 ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **PR#** known problem. AU-# items refer to `related_works.md` §9.
+
+Retired IDs: DR2, DR4, DR7, DR10 and Q-2 were superseded or dropped and were removed in v0.31; their numbers are not reused and git history keeps their text. Revision-history rows below still name them as history.
 
 Evidence labels (from DR32 on, every decision names its support): **[P]** research paper (`related_works.md`) · **[S]** specification, ranked with [P] · **[C]** case example from a public application (crAPI, VAmPI, Juice Shop or another documented public app; lab apps are not case examples from 2026-12-14) · **[A]** assumption, written as "based on the assumption that ..." · **[T]** earlier team decision.
 
@@ -13,15 +15,11 @@ Evidence labels (from DR32 on, every decision names its support): **[P]** resear
 | ID | Decision | Status |
 |---|---|---|
 | DR1 | SQLite for events and models behind a narrow `Store` adapter | active |
-| DR2 | mitmproxy as the system's proxy engine | superseded by DR13; mitmproxy survives only as the lab recorder (DR17) |
 | DR3 | Gateway engine is a pure function, separate from any transport; it checks scope and the allowlist only (DR44) | active (amended 2026-12-15) |
-| DR4 | Two proxy modes (capture, reverse test) | superseded by DR13 and DR17 |
 | DR5 | Direction-based scope; blocked requests recorded with their own verdict | active |
 | DR6 | `undocumented_policy` has no default; unset refuses to start; values `block` or `allow_and_flag` (`hold` and approved patterns deleted 2026-12-16) | active (amended 2026-12-16) |
-| DR7 | TLS terminated in the proxy adapter | superseded by DR13 |
 | DR8 | Spec parsing split: thin loader, heavier analyzer | active |
 | DR9 | Imported HAR is ingestion, not traffic | active |
-| DR10 | Approvals come from run configuration, per stage scope, never from a client header; read by the planner's send policy before a request reaches the gateway (DR44) | superseded 2026-12-16 (owner): approval scopes deleted from configuration; each stage's allowed tags are fixed in `send_policy.py` (plant {create}; classify {unknown, create, mutate, advance} on sacrificial objects; probe {create, mutate, advance}) |
 | DR11 | State restoration as an opaque per-app trigger: reserved for Phase 2. Phase 1 assumes the target has no reset switch; `state_restoration` is rejected by config validation; the modules a Phase 2 trigger would touch are listed in the DR11 rationale (§6) | reserved (owner ruling 2026-12-14; supersedes the 2026-12-13 "optional cleanup" ruling) |
 | DR12 | Durable group-commit writer; no Kafka, no journal for now | active |
 | DR13 | Normalizer plus in-process gateway client; the client is the only HTTP path for system traffic | active |
@@ -83,7 +81,6 @@ The other documents describe only what is built in Phase 1. This table is the si
 | ID | Decision | Recorded in |
 |---|---|---|
 | Q-1 | Enforce at runtime with a process-level egress guard | DR18 |
-| Q-2 | Superseded by Q-26: hybrid flow generation | DR30 |
 | Q-3 | Three evidence tiers (spec, HAR-observed, runtime-confirmed); automatic prune and re-rank by runtime feedback in the build phase; normative rules still need a human or probe evidence | DR19 |
 | Q-4 | JSON artifacts, stable IDs, normalization version pinned in the model | in-depth §8, §9 |
 | Q-5 | Actor identity from the inventory; per-actor HAR as fallback | in-depth §6, §7 |
@@ -219,23 +216,19 @@ Retracted: an earlier note that `decide()` is default-allow and that `redact_pay
 ## 6. Decision rationale
 **DR1 SQLite for events and models.** Concurrent writes and UI reads, cross-run queries, Phase 2 aggregates over 10+ seeds, one file in the reproducibility package. Narrow `Store` adapter limits reversal cost. Rejected: JSON files (whole-file rewrites), Postgres or Mongo (overkill now).
 
-**DR2 (superseded) mitmproxy as the system's proxy engine.** Dropped by DR13 because the gateway originates its own requests. mitmproxy returns only as the lab recorder (DR17).
 
 **DR3 Engine separate from any transport.** Pure and unit-testable; shared by every producer; supports "100% of system requests through the gateway". Amended 2026-12-15 (DR44): the engine checks scope, allowlist, budget and kill switch only; destructiveness and approval moved to the sender side.
 
-**DR4 (superseded) two proxy modes.** Human capture moved to external tools; system traffic uses a fixed upstream in the client.
 
 **DR5 Direction-based scope, explicit gateway verdict.** Outbound checked, inbound passed; blocked requests recorded with their own verdict so the oracle cannot mistake them for application denies.
 
 **DR6 No default for `undocumented_policy`.** Shadow-API handling is a deliberate per-run choice.
 
-**DR7 (superseded) TLS terminated in the proxy.** Replaced by the client as the only TLS endpoint (client role), with explicit host-scoped trust.
 
 **DR8 Spec parsing split.** Thin loader first for the allowlist builder; heavier analyzer later on top.
 
 **DR9 Imported HAR is ingestion.** Stored with its own origin and verdict; excluded from oracle verdicts and forwarding/safety KPIs; still feeds coverage and inference.
 
-**DR10 Approvals are pre-configured.** No interactive hold in the first iteration; the approved set is part of the config hash recorded with each run. Updated: approval is granted by run configuration, not by a per-request client header. Amended 2026-12-15 (DR44): `approval_scopes` are read by the planner's send policy (`may_send`), not by `decide()`.
 
 **DR11 history.** First pending the supervisor's answers; ruled optional cleanup on 2026-12-13; re-ruled reserved for Phase 2 on 2026-12-14 (below). Throughout, the tool treats a trigger as opaque and never parses seed data.
 
@@ -349,3 +342,4 @@ Owner rulings 2026-12-15 (Q-54 to Q-60): separate `control.jsonl`; `run` 1.1.0 a
 | v0.12 | families.yaml frozen as base (DR32); S6 oracle-input assembly (DR33), response-class × evidence-level rule (DR34), mined F5 constraints (DR35); DR30 and DR31 amended; Q-32 to Q-37 resolved, Q-38 and Q-39 opened; PR-9, PR-10, PR-16 closed; PR-22 to PR-24 added; workflow.md v0.2; evidence labels introduced |
 | v0.29 | DR45 proposed: module sections for `planting`, `inference`, `probes`, `oracle` (in-depth §10.0–§10.4) and the entry point (in-depth §11.3); old in-depth §10.1–§10.4 and §10.6 moved into them (crawler stays §10.5; later modules now §10.6); Q-61 to Q-69 opened and, except Q-67, accepted the same day; DR44 amended (gateway scope only; declared destructiveness, approval scopes and approved patterns deleted; one central config, Q-71; request cap nullable, Q-67; DR10 superseded; PR-27); Q-70 (stop on an unbuilt stage) accepted; cross-references updated |
 | v0.30 | Central configuration file renamed `config/<target>/gateway.yaml` → `config/<target>/config.yaml` (owner 2026-12-16); PR-27 mostly closed (code now follows the DR44 amendment); ingest stage wired (`src/ingest/stage.py`); analyze stage wired for steps a–c (`src/spec/analyzer/stage.py`; step d flows still a stub, so runs stop there); lab reset moved to `excluded_operations` (owner 2026-12-16), lab runner resets the target directly; an exclusion also blocks undocumented requests |
+| v0.31 | Compacted (owner request 2026-12-18): removed the superseded or dropped records DR2 (mitmproxy as system proxy), DR4 (two proxy modes), DR7 (TLS in the proxy), DR10 (approval scopes) and Q-2 (superseded by Q-26), from the log and the rationale; IDs of the remaining records unchanged; cross-references in `workflow.md`, `architecture_indepth.md`, the class diagram and two code comments now cite DR44 or Q-71 |
