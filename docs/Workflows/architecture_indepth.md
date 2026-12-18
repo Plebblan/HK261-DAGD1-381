@@ -1,8 +1,8 @@
-# Architecture In-Depth: Module Details and Planning (v0.12)
+# Architecture In-Depth: Module Details and Planning (v0.13)
 
 Companion to `Architecture.md` (current design, kept clean), `decisions.md` (decisions, problems, open questions, rationale) and `workflow.md` (stage semantics, oracle rules). This file holds module internals, contracts and planning. Tags and status values are the same as in part 1. `docs/Taxonomy/families.yaml` is frozen and is the base every contract here must satisfy (DR32). Evidence labels [P] paper, [S] specification, [C] case, [A] assumption, [T] team decision are defined in `workflow.md`.
 
-Contents: 1 common · 2 store · 3 spec loader and allowlist · 4 gateway engine (4.1 send policy) · 5 normalizer, client and egress guard · 6 inventory · 7 ingest · 8 analyzer · 9 model (oracle inputs) · 10 testing core (10.0 shared rules, send policy, request synthesis `synth`, 10.1 planting S4, 10.2 inference S5: classification, volatility, HAR trust levels, 10.3 probes S7: templates, owner baseline, object registry, 10.4 oracle S8: evidence levels, secondary findings, finding producers, 10.5 crawler, 10.6 later modules) · 11 pipeline (11.1 stage interface, 11.2 run control: kill switch and throttle, 11.3 entry point) · 12 config · 13 lab side · 14 boundary tests · 15 planning
+Contents: 1 common · 2 store · 3 spec loader and allowlist · 4 gateway engine (4.1 send policy) · 5 normalizer, client, egress guard and session (5.5) · 6 inventory · 7 ingest · 8 analyzer · 9 model (oracle inputs) · 10 testing core (10.0 shared rules, send policy, request synthesis `synth`, 10.1 planting S4, 10.2 inference S5: classification, volatility, HAR trust levels, 10.3 probes S7: templates, owner baseline, object registry, 10.4 oracle S8: evidence levels, secondary findings, finding producers, 10.5 crawler, 10.6 later modules) · 11 pipeline (11.1 stage interface, 11.2 run control: kill switch and throttle, 11.3 entry point) · 12 config · 13 lab side · 14 boundary tests · 15 planning
 
 ---
 
@@ -124,7 +124,18 @@ Purpose: make "one outbound path" true at runtime, so a stray `requests` import,
 - **Not in scope:** the lab recorder and RunTrace run in a separate process outside the system.
 - **Tests:** a module importing `requests` and connecting directly raises; the client path passes; an admission for host A cannot connect to host B; `curl` via subprocess is denied; a raw thread without the admission context is denied.
 
-Planning: next module after `ingest` and the analyzer start; it is on the critical path for the Phase 1 baselines (§15).
+### 5.5 Session (`src/session/`, DR47)
+Purpose: turn an inventory credential reference into a live session, attach it to requests, keep it alive, and prove which identity it carries. Authentication is used, never tested ([T] `families.yaml` D2).
+- **Acquire.** `acquire(actor, session) -> Credential` (memory only, never stored or logged; `actor_sessions` holds labels only). From the inventory `auth` block (§6; next to the sessions it serves, Q-78): the login `operation_id`, a body template whose placeholders are filled from the session's `credential` reference (`env:`, `dotenv:`), where the token is in the response (JSON path, or `Set-Cookie`), and the injection scheme (from OpenAPI `securitySchemes` unless `auth.inject` overrides it). `credential: login_flow` means "log in with the inventory `auth` block"; a bare `env:` token reference is injected as is.
+- **Send rule.** Auth requests go through `client` like every request, under the fixed send set `auth` = {login operation, refresh operation} (§10.0); logout, password reset and wrong-credential attempts are never sent (workflow §9).
+- **Inject.** `inject(request, credential)` adds the header or cookie before `client` normalizes the request; identity is attached by the caller's run context, never read back from headers (§5.2).
+- **Refresh.** Proactively before the token's `exp` (JWT) or every `auth.refresh_interval_s`. After **any 401** to an actor believed live, run liveness: if it fails, re-acquire once and give the 401 step no verdict (`actor_unavailable`, contracts §7.1); if it passes, the 401 is a normal deny (and the evidence `wrong_401` needs, DR22). A second failed acquire retires the actor for the stage.
+- **Liveness and identity.** `liveness(actor)`: the identity read (Q-73, sent under Q-77) as that actor; ok when it answers 2xx and carries the actor's identifier and, where known, the frozen role and tenant. Also the post-probe check for `identity_risk` attacks (§10.3 step 7).
+- **Ready check** (traffic stages, §11): egress guard active, allowlist present, liveness per actor. A failing actor is `actor_unavailable`; with no live non-anonymous actor the stage ends `ok` with every work item `actor_unavailable` (no new abort reason).
+- Evidence: [C] EvoMaster `auth.md` (declarative login endpoint and token extraction); [C] RESTler `Authentication.md` (token acquisition plus mandatory `token_refresh_interval`); [S] OpenAPI 3.x `securitySchemes`; [S] RFC 6750 §3.1 (`invalid_token` for an expired token). [A] based on the assumption that the identity read is not itself denied to a live session.
+- Tests: tokens never reach the store, logs or exports; an expired token gives `actor_unavailable`, not `safe`; a 401 with passing liveness is judged as a deny; logout is never sent; the ready check blocks a stage with the guard inactive.
+
+Planning (§5): next module after `ingest` and the analyzer start; it is on the critical path for the Phase 1 baselines (§15).
 
 ---
 
@@ -133,17 +144,24 @@ Planning: next module after `ingest` and the analyzer start; it is on the critic
 **In:** `config/<target>/inventory.yaml`.
 
 ```yaml
-hosts: [{base_url: ..., allowed_paths: [...]}]          # feed scope and the allowlist
+hosts: [{base_url: ...}]      # HAR attribution and the login base URL; NOT scope (scope is config only, INVENTORY.md §5)
 actors:
   - label: alice
     role: customer            # optional, may be unknown
     tenant: tenant_a          # optional
     identifiers: [alice@lab, u-101]                     # for HAR attribution
     sessions:                 # sessions available for this actor (several allowed)
-      - {session_id: alice-1, credential_source: env:ALICE_PW_1}
-      - {session_id: alice-2, credential_source: login_flow}
+      - {session_id: alice-1, credential: env:ALICE_PW_1}
+      - {session_id: alice-2, credential: login_flow}   # login described by `auth` below (§5.5)
   - label: anonymous
 seed_objects: []              # optional, declared only
+auth:                         # optional; required when a session uses credential: login_flow (§5.5, Q-78)
+  login_operation: login        # operation_id or "METHOD /path"
+  body: {username: "{identifier.username}", password: "{secret}"}   # placeholders only, never values
+  token_from: $.auth_token      # JSON path in the response, or "set-cookie:<name>"
+  inject: null                  # null = from OpenAPI securitySchemes; or bearer | cookie:<name> | header:<name>
+  refresh_operation: null       # optional; else re-login
+  refresh_interval_s: null      # null = from the token exp when it is a JWT
 business_rules:               # OPTIONAL (DR31); tester-authored
   object_bindings:
     - {resource: cart,     id: cart_id,     bound_to: user,   owner_field: user_id}
@@ -209,7 +227,7 @@ All stages read the `NormalizedSpec` and imported events only. They read no poli
 | b. Field classifier | `fields.json` | per resource schema: `user_writable`, `server_controlled`, `ownership_bearing`, `sensitive_candidate`, each with its signals; also the mass-assignment candidate list |
 | c. Dependency graph | `deps.json` | edges `producer.op.field → consumer.op.param`, `source` (`openapi_link`, `name_type`, `har_observed`), `confidence` |
 | d. Flows and prefix chains | `flows.json` | observed flows from HAR (deduplicated by operation sequence); no tool-side declared workflows (DR30 amended); plus `prefix(op)`, computed on demand: the shortest dependency-satisfying chain that reaches an operation, preferring higher-tier edges, deterministic tie-breaks (DR30) |
-| e. Resource map | `resources.json` | per resource **type** (collection path segment merged with the schema the operations return); per operation its `kind` (`create`, `item_read`, `item_write`, `item_delete`, `collection_read`, `action`) and target type; actions on a query or body parameter (e.g. [C] crAPI `return_order?order_id=`) mapped through the `deps.json` consumer parameter; the **snapshot pair** per type (item GET + collection GET on the same collection path); the **identity read** if detected (authenticated GET, no path parameter, response carries the caller's identifier); unmapped operations listed, never guessed. S4 and S5 add runtime facts to `resource_feedback.jsonl`, never to this file; S6 merges both (Q-72, DR46) |
+| e. Resource map | `resources.json` | per resource **type** (collection path segment merged with the schema the operations return); per operation its `kind` (`create`, `item_read`, `item_write`, `item_delete`, `collection_read`, `action`) and target type; actions on a query or body parameter (e.g. [C] crAPI `return_order?order_id=`) mapped through the `deps.json` consumer parameter; the **snapshot pair** per type (item GET + collection GET on the same collection path); the **identity read** if detected (authenticated GET, no path parameter, response carries the caller's identifier); unmapped operations listed, never guessed. Inventory `resources` entries (INVENTORY.md §4.1) take precedence over inferred mappings for the operations they name; every mapping records `source: inventory | spec | har` (Q-72 amended 2026-12-18). S4 and S5 add runtime facts to `resource_feedback.jsonl`, never to this file; S6 merges both (Q-72, DR46) |
 
 **F3 candidates** (`f3_candidates.json`): ranked candidate list for F3-W and F3-R probes (workflow §4 S2). HAR fields, undeclared fields, write-only asymmetry and cross-actor differences only rank candidates; they never define the allowed field set (D8).
 
@@ -281,7 +299,7 @@ Contents: 10.0 shared rules · 10.1 `planting` (S4) · 10.2 `inference` (S5) · 
 | Every request goes `send_policy.may_send()` → `client` (send policy below, §5.2). The stage name passed to `may_send` selects the stage's fixed rule | S4, S5, S7 | [T] DR44 |
 | A refused request is not an error: it is counted in the stage metrics by reason (`skipped_by_config`, `refused_by_send_policy`) and the work item is reported, never silently dropped | S4, S5, S7 | [T] D6 spirit; DR21 |
 | Deterministic: work items are sorted by (resource type, operation_id, actor, session) before any request; ids are derived from run id and counters, never from time or randomness. Same inputs and same target responses give the same sequence of requests | all four | [T] principle 7, invariant 12 |
-| Before the first request of a stage and after any `session_affecting` effect, a liveness check per actor (session valid, identity unchanged); failure marks the actor `actor_unavailable` for the rest of the stage | S4, S5, S7 | [T] `workflow.md` §9 |
+| Before the first request of a stage and after any `session_affecting` effect, a liveness check per actor (`session.liveness`, §5.5: identity read answers and carries the actor's identity); failure marks the actor `actor_unavailable` for the rest of the stage | S4, S5, S7 | [T] `workflow.md` §9; DR47 |
 | When the request cap is reached (`budgets.max_requests_per_run`; `null` = uncapped, Q-67), the current traffic stage ends with `status=ok` and `metrics.budget_exhausted=true`, not the run; a `stop` from run control ends the stage at the next send | S4, S5, S7 | [T] Q-60, Q-67, §11.2 rule 3 |
 | Request synthesis lives in a shared library `src/synth/` (L5; a library, not a stage): `fill_body`, `fill_params`, `nonexistent_id(type, sample_ids)` (observed id format, deterministic from the run id: integers far above the largest observed id, UUIDs as a v4-shaped hash of the run id, strings `r<run>-ghost-<n>`). Used by S4 (creates), S5 (writes on sacrificial objects) and S7 (baselines, attacks, the `nonexistent_id` step) | S4, S5, S7 | [T] Q-75; [P] RESTler ICSE 2019 (values from schema and dictionary); [A] an id in the observed format never created in the run does not exist |
 | Run-scoped names: created objects carry `r<run_short>-<actor>-<n>` in a free-text field where the schema has one, so leftovers are identifiable without a reset | S4, S5, S7 | [T] DR11 (tool-created data tagged) |
@@ -291,7 +309,7 @@ Contents: 10.0 shared rules · 10.1 `planting` (S4) · 10.2 `inference` (S5) · 
 
 Whether an operation may be sent is decided by the stage that plans it, before it calls `client`. `src/inference/send_policy.py` holds the two functions every traffic stage uses:
 - `effective_destructiveness(learned, producer)`: learned in `tags.json` (classification, §10.2), else `create` for an operation the analyzer identifies as the producer of a resource (`deps.json`, §10.1), else `unknown`; if the two disagree the more restrictive wins and the conflict is reported (Q-19). There is no declared tag any more (owner ruling 2026-12-16). Events record the allowlist hash and the tags hash they ran under.
-- `may_send(method, tag, stage)`: a safe method (GET, HEAD, OPTIONS) on a `read` operation is always sent; any other operation is sent only if its effective tag is in the stage's **fixed** set, a constant in `send_policy.py` (no longer configuration; Q-71, 2026-12-16): `plant` {create}; `classify` {unknown, create, mutate, advance}, always on a sacrificial object (§10.2); `probe` {create, mutate, advance}. `terminal`, `session_affecting` and `unknown` are never sent by probes.
+- `may_send(method, tag, stage)`: a safe method (GET, HEAD, OPTIONS) on a `read` operation is always sent; any other operation is sent only if its effective tag is in the stage's **fixed** set, a constant in `send_policy.py` (no longer configuration; Q-71, 2026-12-16): `plant` {create}; `classify` {unknown, create, mutate, advance}, always on a sacrificial object (§10.2); `probe` {create, mutate, advance}; `auth` {the configured login and refresh operations only, §5.5, DR47}. `terminal`, `session_affecting` and `unknown` are never sent by probes.
 - **GETs without an object target** (collections, the identity read; Q-77): effective tag `read`, so sendable by every stage from the first one on, unless (a) the operation is in `excluded_operations` (never in scope, §3), or (b) its path or `operation_id` matches `classification.suspected_destructive_tokens` and it is not listed in `classification.safe_gets` (§12); then it stays `unknown` and is not sent. S5 verifies each sendable one once (§10.2 step 1b); a learned tag then replaces `read`. GETs with an object target keep the S5 GET-first rule. Evidence: [S] RFC 9110 §9.2.1 (safe by intent, not guarantee); [C] VAmPI `GET /createdb` (caught by rule b); [A] based on the assumption that destructive no-target GETs are named after what they do.
 - Crawler requests use `src/capture/unsafe_guard.py` instead: write budget, destructive-token block and `crawler.unsafe_methods` for methods other than GET, HEAD and OPTIONS (DR37).
 
@@ -768,7 +786,7 @@ Store impact: needs a typed `findings` table and an evidence table (PR-8).
 | oracle (§10.4) | `model_vN`, evidence, object registry, sequences | findings, review queue entries | no |
 | report | findings | queue, exports | no |
 
-**Run lifecycle (owned by `runner.py`):** make `run_id` → reset the target's log directory → configure component loggers → copy config snapshot and generated allowlist into the run folder → write the run record (including `isolation_mode`, hashes) → run the stages → drain the writer, record `queue_stats`, close the store. Traffic stages refuse to start without an allowlist, a configured isolation mode and a passing ready check.
+**Run lifecycle (owned by `runner.py`):** make `run_id` → reset the target's log directory → configure component loggers → copy config snapshot and generated allowlist into the run folder → write the run record (including `isolation_mode`, hashes) → run the stages → drain the writer, record `queue_stats`, close the store. Traffic stages refuse to start without an allowlist, a configured isolation mode and a passing ready check (§5.5: egress guard active, allowlist present, liveness per actor). The run record stores `seed_id` from the configuration (Q-82).
 
 **CLI:** thin: `run --config FILE --openapi FILE --har FILE… --inventory FILE [--dry-run]` runs every stage from the start and exits at the first unbuilt one (§11.3).
 
@@ -926,6 +944,7 @@ excluded_operations: []         # never sent; keyed by operation_id or "METHOD /
 budgets: {max_requests_per_run: 5000, rate_per_second: 10}   # max_requests_per_run: null = uncapped (Q-67); serial execution (DR28)
 tls: {upstream_trust: config/<target>/certs/lab-upstream.pem}
 dry_run: false
+seed_id: null                    # Q-82: label of the target's start state (e.g. crapi-fresh-2026-12-18); null = unlabeled-<run start, ISO UTC>
 classification:                  # DR21
   unknown_ops: classify          # classify | skip
   order: [read, create, mutate, advance, suspected_destructive]
@@ -1037,6 +1056,7 @@ Workflow, operation, role/object-pair coverage; valid-sequence rate; provenance 
 | 2 | `ingest` (HAR) | adapter, shared stage, coverage report, lab-header rejection | recorder HAR imports with 0 rejected, all entries attributed |
 | 3 | recorder + RunTrace relocation | move out of `src/`, per-actor raw HAR, strip labels, sidecar writer | clean HAR passes the no-labels test |
 | 4 | `spec/analyzer` c, b, a, d, e | deps first, then fields, operations, flows, resource map (Q-72) | deterministic artifacts for the custom app |
+| 5b | `session` (§5.5) | acquire, inject, refresh, liveness and identity read, ready check | expired token gives `actor_unavailable`; tokens never stored |
 | 5 | `client` + `egress_guard` | normalizer, admission, write-ahead, no redirects, run-control check before send, runtime guard; send policy on the planner side (§10.0) | boundary and egress tests pass; replays one workflow through it |
 | 6 | sidecar join + coverage | evaluator join, unjoined reporting | first coverage report from real events |
 | 7 | `model` (S6 assembly) | access policy, allowed field set, state model, mined constraints, versioning | `model_v1` frozen from recorder HAR with all three oracle inputs populated |

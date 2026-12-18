@@ -49,6 +49,10 @@ MINOR, approved by the owner 2026-12-15 (DR43; Q-55, Q-56 in `docs/Workflows/dec
 - New example `examples/run.aborted.example.json`.
 - The store still emits 1.0.0 until `src/store/contracts.py` pins the 1.1.0 versions.
 
+## inventory 1.0.0 DRAFT, amended 2026-12-18
+
+Added optional top-level `auth` (INVENTORY.md §3.1): how `login_flow` sessions log in (login operation, body template with placeholders, token location, injection, refresh). `login_flow` now refers to it instead of "named in config". Still DRAFT, so no version change. DR47, Q-78.
+
 ## inventory 1.0.0 DRAFT (2026-12-14)
 
 Input contract for `config/<target>/inventory.yaml`, requested by the owner 2026-12-14 for inspection; not frozen. Normative text `INVENTORY.md`, schema `inventory-1.0.0.schema.json`, three non-normative examples. Based on DR31 and the revised INV-1 to INV-5 of `reviews/ai-assist-and-inventory-proposal.md`: `allowed_paths` removed from `hosts` (scope is `gateway.yaml` only); per-role and per-tenant permissions in `business_rules.role_operations`; new `resources` section; `provenance` reserved for DR42. Current `config/*/inventory.yaml` files validate with deprecated forms once `schema_version` and `target_id` are added.

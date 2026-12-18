@@ -9,7 +9,7 @@
 
 ## 1. Rules of the file
 
-1. **No secrets.** Credentials are references (`env:NAME`, `dotenv:NAME`, `login_flow`); values are resolved at use time and never stored or logged.
+1. **No secrets.** Credentials are references (`env:NAME`, `dotenv:NAME`, `login_flow`, which logs in with the `auth` block, §3.1); values are resolved at use time and never stored or logged.
 2. **Required:** `schema_version`, `target_id`, `actors`. Everything else is optional; the tool runs with no `resources` and no `business_rules` (DR31).
 3. **Open world.** Anything not listed is **unknown**, never deny. A deny comes only from an entry marked `exhaustive: true` (DR31; `families.yaml` D6: unknown is never treated as deny).
 4. **Every name resolves.** Operations, resources, roles and tenants named in the file must exist (§6).
@@ -27,6 +27,7 @@
 | `tenants` | no | registry `[name]`; if present, every tenant used elsewhere must be listed |
 | `actors` | yes | §3 |
 | `seed_objects` | no | objects that exist before the run: `{resource, id, owner, tenant, state}` |
+| `auth` | no | §3.1; required when any session uses `credential: login_flow` |
 | `resources` | no | §4.1: ties resource names to the OpenAPI document |
 | `business_rules` | no | §4.2–4.6 |
 | `x-*` | no | free extension keys |
@@ -43,6 +44,19 @@
 
 - **`anonymous`** always exists: the loader adds it when absent (D2). Declared, it may not have `sessions`, `role` or `tenant`.
 - Two actors may not share an identifier value for the same claim (the loader rejects it).
+
+### 3.1 `auth` (how sessions log in)
+
+| Key | Required | Content |
+|---|---|---|
+| `login_operation` | yes | `operationId` or `"METHOD /template"` of the login operation |
+| `body` | no | request body template; placeholders `{secret}` (the session's resolved `credential`) and `{identifier.<claim>}` (the actor's identifier for that claim); never literal secrets |
+| `token_from` | yes | JSON path in the login response (e.g. `$.auth_token`), or `set-cookie:<name>` |
+| `inject` | no | `bearer`, `cookie:<name>` or `header:<name>`; omitted = from the OpenAPI `securitySchemes` of the operations |
+| `refresh_operation` | no | operation that refreshes a token; omitted = log in again |
+| `refresh_interval_s` | no | seconds between refreshes; omitted = from the token's `exp` when it is a JWT |
+
+Used only by the tool's `session` module (`architecture_indepth.md` §5.5, DR47). Login and refresh are sent through the safety path and are never test steps (`families.yaml` D2). `auth` is not a business rule: it changes `inventory_hash`, not `hints_hash` or `policy_source`.
 
 ## 4. Resources and business rules
 
@@ -98,7 +112,7 @@ Scope and the allowlist are built at S3 from the spec and `config.yaml` only. Tw
 
 ## 7. `provenance` (reserved for Phase 2)
 
-Any element in `roles`, `resources` and `business_rules` may carry `provenance: {origin: human | llm, source {doc_sha256, quote, locator}, model, prompt_id, prompt_sha256, review {status, by, at}}`. Optional and ignored by the Phase 1 pipeline. Under DR42 (proposal A1), model output goes to a separate `inventory.candidates.yaml` with the same schema and required provenance; the loader never reads that file, and only reviewed elements are copied into `inventory.yaml`. A model may not propose `hosts`, sessions or credentials, any `exhaustive: true`, or `safe_status_overrides`.
+Any element in `roles`, `resources` and `business_rules` may carry `provenance: {origin: human | llm, source {doc_sha256, quote, locator}, model, prompt_id, prompt_sha256, review {status, by, at}}`. Optional and ignored by the Phase 1 pipeline. Under DR42 (proposal A1), model output goes to a separate `inventory.candidates.yaml` with the same schema and required provenance; the loader never reads that file, and only reviewed elements are copied into `inventory.yaml`. A model may not propose `hosts`, `auth`, sessions or credentials, any `exhaustive: true`, or `safe_status_overrides`.
 
 ## 8. Changes from the earlier sketch, and migration
 

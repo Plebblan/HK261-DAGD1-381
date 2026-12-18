@@ -70,6 +70,21 @@
         "additionalProperties": false
       }
     },
+    "auth": {
+      "description": "How sessions log in (INVENTORY.md §3.1, DR47). Placeholders only, never secrets.",
+      "type": "object",
+      "required": ["login_operation", "token_from"],
+      "properties": {
+        "login_operation": { "type": "string" },
+        "body": { "type": "object" },
+        "token_from": { "type": "string", "pattern": "^(\\$\\S*|set-cookie:\\S+)$" },
+        "inject": { "type": "string", "pattern": "^(bearer|cookie:\\S+|header:\\S+)$" },
+        "refresh_operation": { "type": "string" },
+        "refresh_interval_s": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
     "resources": {
       "description": "Anchors resource names used in business_rules to the OpenAPI document.",
       "type": "array",
@@ -99,7 +114,7 @@
     },
 
     "credential": {
-      "description": "Reference to a secret, never the secret. env:NAME, dotenv:NAME, or login_flow (interactive/scripted login named in config). A bare NAME is the deprecated form of env:NAME.",
+      "description": "Reference to a secret, never the secret. env:NAME, dotenv:NAME, or login_flow (log in with the inventory `auth` block, INVENTORY.md §3.1). A bare NAME is the deprecated form of env:NAME.",
       "type": "string",
       "anyOf": [
         { "pattern": "^(env|dotenv):[A-Z_][A-Z0-9_]*$" },

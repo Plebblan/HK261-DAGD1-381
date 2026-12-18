@@ -1,4 +1,4 @@
-# Architecture: Overall Structure (v0.12)
+# Architecture: Overall Structure (v0.13)
 
 Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
@@ -14,7 +14,7 @@ Status values: **done** · **scaffold** (stub exists) · **next** · **later** �
 **Inputs (the only three).**
 1. OpenAPI specification(s)
 2. Passive HTTP traffic captures (HAR)
-3. Inventory data, where available (hosts, actors and their sessions, credential sources, and optional business-logic hints: object bindings, role-to-operation lists, field policy, safe-status overrides, partial state rules; tester-authored YAML)
+3. Inventory data, where available (hosts for HAR attribution and login, never scope; actors and their sessions, credential sources, and optional business-logic hints: object bindings, role-to-operation lists, field policy, safe-status overrides, partial state rules; tester-authored YAML)
 
 Everything else (ownership, roles, state rules, dependencies, field sensitivity) is inferred or discovered by the system and carried as `inferred` until probed or confirmed by a human. HAR is a discovery and seed input only; it never defines what is allowed (D8, workflow principle 8).
 
@@ -54,7 +54,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | **L6 Judgement** | decide violation / safe / needs_review from evidence and the frozen model | `oracle`, findings |
 | **L5 Testing** | produce valid state and targeted probes | `planting`, `inference`, `probes` |
 | **L4 Model** | versioned, immutable representation the oracle reads | `model` |
-| **L3 Safety and transport** | decide which requests may leave, and send them | `allowlist`, `gateway` (engine), `proxy/normalizer`, `client` (+ `egress_guard`) |
+| **L3 Safety and transport** | decide which requests may leave, and send them | `allowlist`, `gateway` (engine), `proxy/normalizer`, `client` (+ `egress_guard`), `session` |
 | **L2 Understanding** | turn the three inputs into typed structure | `spec` (loader, analyzer), `ingest`, `inventory` |
 | **L1 Persistence** | durable, append-only evidence | `store` (+ `StoreWriter`) |
 | **L0 Common** | dependency-free shared utilities | `common` |
@@ -73,6 +73,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 5 | `gateway` | pure scope gateway: `decide()` checks that a request is in scope (host and port; method and path in the allowlist) and nothing else. Whether to send (learned or producer tags, fixed per-stage sets): the stage's send policy; kill switch, rate, caps, dry-run and audit: `client` and run control (DR44, amended 2026-12-16) | 1, 4 | CORE | done (fail-closed); kill-switch and dry-run checks to move out (PR-27) |
 | 6 | `proxy/normalizer` | raw request → canonical `GatewayRequest` + hashes | 1 | CORE | done |
 | 7 | `client` + `egress_guard` | only HTTP client of the system (admission, write-ahead, response commit) plus a process-level runtime guard that denies any other socket or subprocess | 2, 5, 6 | CORE | next |
+| 7b | `session` | login from the inventory `auth` block, token injection and refresh, liveness by identity read, ready check; tokens in memory only (DR47; in-depth §5.5) | 6, 7, 8 | CORE | next |
 | 8 | `inventory` | actors, sessions, hosts, credential sources, token→actor map, optional business-logic hints (bindings, role operations, field policy, safe-status overrides, state rules) | 1 | CORE | done (DR31 delta pending) |
 | 9 | `ingest` | HAR → events `origin=import`; crawler seed list `crawl_seeds.json` (DR38) | 2, 6, 8 | CORE | next |
 | 10 | `spec/analyzer` | operation classes, field classes, dependency graph, observed flows and on-demand prefix chains, resource map `resources.json` (types, operation kinds, snapshot pairs, identity read; DR46) | 3, 9 | CORE | next |
@@ -182,6 +183,7 @@ repo/
 │   ├── gateway/    engine.py  rules.py                # scope check only (DR44); budgets, audit, kill switch move to client/ (PR-27)
 │   ├── proxy/      normalizer.py                    # canonicalization only; no transport
 │   ├── client/     gateway_client.py  egress_guard.py  budgets.py  audit.py  kill_switch.py   # the only HTTP client; runtime egress guard; caps, audit and kill-switch read (PR-27)
+│   ├── session/    session.py                     # login, inject, refresh, liveness (DR47)
 │   ├── inventory/  loader.py
 │   ├── ingest/     base.py  har.py
 │   ├── model/
@@ -207,4 +209,4 @@ repo/
 
 ## 9. Decisions, problems and open questions
 
-Tracked in `decisions.md`: the decision log (DR1 to DR46; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.
+Tracked in `decisions.md`: the decision log (DR1 to DR47; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.
