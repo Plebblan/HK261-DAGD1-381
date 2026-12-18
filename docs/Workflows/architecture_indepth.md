@@ -1,4 +1,4 @@
-# Architecture In-Depth: Module Details and Planning (v0.13)
+# Architecture In-Depth: Module Details and Planning (v0.14)
 
 Companion to `Architecture.md` (current design, kept clean), `decisions.md` (decisions, problems, open questions, rationale) and `workflow.md` (stage semantics, oracle rules). This file holds module internals, contracts and planning. Tags and status values are the same as in part 1. `docs/Taxonomy/families.yaml` is frozen and is the base every contract here must satisfy (DR32). Evidence labels [P] paper, [S] specification, [C] case, [A] assumption, [T] team decision are defined in `workflow.md`.
 
@@ -309,7 +309,7 @@ Contents: 10.0 shared rules · 10.1 `planting` (S4) · 10.2 `inference` (S5) · 
 
 Whether an operation may be sent is decided by the stage that plans it, before it calls `client`. `src/inference/send_policy.py` holds the two functions every traffic stage uses:
 - `effective_destructiveness(learned, producer)`: learned in `tags.json` (classification, §10.2), else `create` for an operation the analyzer identifies as the producer of a resource (`deps.json`, §10.1), else `unknown`; if the two disagree the more restrictive wins and the conflict is reported (Q-19). There is no declared tag any more (owner ruling 2026-12-16). Events record the allowlist hash and the tags hash they ran under.
-- `may_send(method, tag, stage)`: a safe method (GET, HEAD, OPTIONS) on a `read` operation is always sent; any other operation is sent only if its effective tag is in the stage's **fixed** set, a constant in `send_policy.py` (no longer configuration; Q-71, 2026-12-16): `plant` {create}; `classify` {unknown, create, mutate, advance}, always on a sacrificial object (§10.2); `probe` {create, mutate, advance}; `auth` {the configured login and refresh operations only, §5.5, DR47}. `terminal`, `session_affecting` and `unknown` are never sent by probes.
+- `may_send(method, tag, stage)`: a safe method (GET, HEAD, OPTIONS) on a `read` operation is always sent; any other operation is sent only if its effective tag is in the stage's **fixed** set, a constant in `send_policy.py` (no longer configuration; Q-71, 2026-12-16): `plant` {create}; `classify` {unknown, create, mutate, advance}, always on a sacrificial object (§10.2); `probe` {create, mutate, advance, terminal_planted}, with `terminal_planted` only on an object the registry shows was created in the **same sequence** (Q-83); `auth` {the configured login and refresh operations only, §5.5, DR47}. `terminal`, `session_affecting` and `unknown` are never sent by probes.
 - **GETs without an object target** (collections, the identity read; Q-77): effective tag `read`, so sendable by every stage from the first one on, unless (a) the operation is in `excluded_operations` (never in scope, §3), or (b) its path or `operation_id` matches `classification.suspected_destructive_tokens` and it is not listed in `classification.safe_gets` (§12); then it stays `unknown` and is not sent. S5 verifies each sendable one once (§10.2 step 1b); a learned tag then replaces `read`. GETs with an object target keep the S5 GET-first rule. Evidence: [S] RFC 9110 §9.2.1 (safe by intent, not guarantee); [C] VAmPI `GET /createdb` (caught by rule b); [A] based on the assumption that destructive no-target GETs are named after what they do.
 - Crawler requests use `src/capture/unsafe_guard.py` instead: write budget, destructive-token block and `crawler.unsafe_methods` for methods other than GET, HEAD and OPTIONS (DR37).
 
@@ -369,7 +369,7 @@ def stage_plant(ctx) -> StageResult: ...
 1. `select_targets` (sorted by resource). A HAR GET or a system-level operation (`createdb`-like, §10.2 "No creatable target") is never a plant target.
 2. For each target, for each actor with a non-anonymous session, for up to two sessions per actor: run the chain's producers (each a `prefix` request in the build sequence), then the create. Goal per type: ≥ 2 objects from ≥ 2 sessions per actor (`workflow.md` S4 outputs table), so that S6's support threshold can be met. [T] workflow S4; [A] two sessions per actor are enough, based on the assumption that the threshold (≥ 2 objects, ≥ 2 sessions) is the binding constraint.
 3. **Runtime feedback** (per request): 2xx → success; 400/409 → unmet precondition: requeue once after the other targets (another type may create the missing precondition), refill the body once (e.g. unique-title retry, VAmPI); 401/403/404 → access-boundary note for S6 (`create_denied`), no retry; 5xx other than 502/503 → counted as a failed attempt (500 is no run-control signal, §11.2); 429 → handled by `client` (re-send once). Two failed attempts with satisfied preconditions → `unplanted`. [T] workflow S4 step 2; the two-attempt limit mirrors the dependency-refutation rule [T] DR19 ("two independent attempts").
-4. **Readback and binding observation** after each success: the creator's own GET of the object (if the type has one) and the collection endpoint as the creator. Record `BindingObservation` (below). Owner-field rule: a field whose value equals one of the creator's inventory `identifiers`, or equals the creator's value on every object of that creator and differs between creators; candidates first from `fields.json` `ownership_bearing`. [A] based on the assumption that an owner field carries an identifier the inventory lists or a value constant per creator; [C] VAmPI `owner: "alice"` (workflow S4 example).
+4. **Readback and binding observation** after each 2xx: the creator's own GET of the object and the collection endpoint as the creator. **Planted** means the readback finds the new id (item GET 2xx, or the collection lists it). A 2xx whose object is not found, and any create of a type with neither an item GET nor a collection GET, is `unplanted` with reason `not_observable`: nothing can be judged on an object whose existence and state cannot be read (Q-85). Record `BindingObservation` (below). Owner-field rule: a field whose value equals one of the creator's inventory `identifiers`, or equals the creator's value on every object of that creator and differs between creators; candidates first from `fields.json` `ownership_bearing`. [A] based on the assumption that an owner field carries an identifier the inventory lists or a value constant per creator; [C] VAmPI `owner: "alice"` (workflow S4 example).
 5. **Tenant-requirement check** once per type (workflow S4 step 4), as an **authenticated** actor without a tenant. An anonymous deny on a secured operation is explained by authentication and is not recorded as tenant evidence (Q-62, accepted 2026-12-16).
 6. **Dependency feedback**: every producer value that a consumer accepted, with a readback showing the same object, is appended to `dep_feedback.jsonl` as a `confirmed` observation; two failures with satisfied preconditions as a `refuted` candidate. S6 applies them to the frozen graph (§8 "When: only in the build phase"). Within S4 the planner keeps an in-memory overlay so later targets benefit. [T] DR19, DR27. Snapshot pairs confirmed by the readback (the item GET returns the created id, the collection lists it) go to `resource_feedback.jsonl` (Q-72).
 
@@ -394,7 +394,7 @@ class CreateRecipe:          # "working create chain and body template per type"
 class Unplanted:
     operation_id: str; resource: str | None
     reason: str   # no_create_operation | needs_actor | precondition_unmet | out_of_band_value |
-                  # create_denied | refused_by_send_policy | server_error | budget_exhausted | actor_unavailable
+                  # create_denied | not_observable | refused_by_send_policy | server_error | budget_exhausted | actor_unavailable
     evidence: tuple[str, ...]
 ```
 
@@ -406,7 +406,7 @@ class Unplanted:
 
 | Case | Behaviour |
 |---|---|
-| no creatable type at all (read-only API) | stage ends `ok`; `isolation_mode` should be `read_only`; report says so |
+| no creatable type at all (read-only API) | stage ends `ok`; the report recommends `isolation.mode: read_only` for the next run; S4 never changes the configured mode (Q-86) |
 | every create of a type fails | type `unplanted`; S5 skips writes on that type; S6 leaves its bindings `unknown` |
 | actor liveness fails | that actor's targets `actor_unavailable`; other actors continue |
 | a create changes something outside its own object (collection shows another object changed or vanished) | stop planting that type; mark `terminal` suspicion in `plant_report` for S5 to confirm; liveness check | 
@@ -473,7 +473,7 @@ def stage_infer(ctx) -> StageResult: ...
 | in `excluded_operations` | never run (not in scope, §3); stays `unknown` | [T] owner ruling 2026-12-16 |
 | safe method, no change after masking | `read` | [S] RFC 9110 §9.2.1 |
 | new entry in the collection, or new id readable by its creator | `create` | [T] DR26 footprint |
-| object GET 404 afterwards, or the object left every list | `terminal` | [P] RESTler use-after-free (C1.1) |
+| only the sacrificial object is gone (object GET 404 afterwards, or it left every list) or taken over (its owner or tenant field changed) | `terminal_planted` (Q-83) | [P] RESTler use-after-free (C1.1) |
 | a state-variable candidate changed | `advance` | [T] workflow §5.3.2 |
 | other non-volatile paths changed | `mutate` | [T] DR25 |
 | liveness of the calling actor fails afterwards, or session or credential fields changed | `session_affecting` | [T] workflow S5 item 3 |
@@ -481,9 +481,9 @@ def stage_infer(ctx) -> StageResult: ...
 | 2xx, no change anywhere | `unknown`: the write was either refused silently or its effect cannot be seen with the reads the system knows (Q-64, owner ruling 2026-12-16). Cost: probes never send `unknown`, so F2 and F3-W probes on such operations are `skipped_by_config` and counted in the report | [T] Q-64 |
 | non-2xx, or not run (refused, budget, no creatable target) | `unknown` (treated as destructive) with the reason | [T] DR21 |
 
-Precedence when several rows match: the most restrictive (`terminal` > `session_affecting` > `advance` > `mutate` > `create` > `read`), as in the send policy's conflict rule. [T] Q-19.
+Precedence when several rows match: the most restrictive (`terminal` > `session_affecting` > `terminal_planted` > `advance` > `mutate` > `create` > `read`), as in the send policy's conflict rule. [T] Q-19.
 
-**HAR trust levels per operation** (moved from v0.10 §10.4; thresholds unchanged): high = ≥ 2 observations from two sessions or actors with consistent response shape, or one observation plus runtime confirmation; medium = one observation plus successful planting; low = spec only. Low-trust operations keep the tag `unknown` and their write verdicts go to `needs_review`. Counts per level are reported. Thresholds are tuned on development apps only and frozen before held-out runs (Q-10). [T] DR24, Q-9.
+**HAR trust levels per operation** (moved from v0.10 §10.4; thresholds unchanged): high = ≥ 2 observations from two sessions or actors with consistent response shape, or one observation plus runtime confirmation; medium = one observation plus successful planting; low = spec only. A spec-only operation that S5 ran with a complete footprint is **medium** (runtime evidence alone, Q-84; [P] RESTler ICSE 2019 and EvoMaster test from the spec with runtime feedback). Operations still low (S5 could not run them) keep the tag `unknown` and their write verdicts go to `needs_review`. Counts per level are reported. Thresholds are tuned on development apps only and frozen before held-out runs (Q-10). [T] DR24, Q-9.
 
 **No creatable target** (v0.10 §10.1 step 5): a **write** with no object it could run on is skipped and reported `skipped_by_config` (Q-18). GETs without an object target follow step 1b and §10.0 (Q-77): `/me` is sent as the identity read; [C] VAmPI's unauthenticated `GET /createdb` matches a destructive token and is not sent unless listed in `classification.safe_gets`. Suspected tags come from method and name tokens (`classification.suspected_destructive_tokens`, §12); they order the work and never skip an operation by themselves, **except** a GET without an object target (Q-77).
 
@@ -586,7 +586,7 @@ Baselines (Q-69, owner ruling 2026-12-16). **F2:** the baseline is a legitimate 
 1. `enumerate_intents` from the model: F1/F4 for every (type with a recipe, object operation, actor pair) by binding and tenant; F2 for every `deny` cell; F3-R per (operation, actor context) with an `allowed_field_set` entry or the sensitive-pattern list; F3-W per `f3_candidate` of a write operation; F5 per declared rule or mined constraint. Throwaway sign-up only for sign-up operations with candidates, capped by `signup_probes.max_throwaway_accounts` (Q-42).
 2. `order`: sort deterministically (family, operation, actor pair, field or edge). No prioritization: sequences run in that order until the request cap is reached (if one is set), then the stage ends and the report lists the intents not sent (Q-67, owner ruling 2026-12-16). Sending speed is set by run control (rate, §11.2).
 3. Per intent: `lint` (DR36). A failing lint still runs, with `expectation_missing = true` and a fixed `needs_review` verdict for S8.
-4. Send-policy check for the attack's operation (stage `probe`): a tag outside the probe set (`terminal`, `session_affecting`, `unknown`) → `skipped_by_config` (workflow S7), counted, no sequence sent.
+4. Send-policy check for the attack's operation (stage `probe`): a tag outside the probe set (`terminal`, `session_affecting`, `unknown`) → `skipped_by_config` (workflow S7), counted, no sequence sent. A `terminal_planted` attack (delete or takeover) is sent only on the object created in this sequence's prefix (Q-83); this is how delete BOLA/BFLA ([C] crAPI Challenge 7) and `F5.reverse_final` are reached.
 5. `instantiate` + `run_sequence`: each step asks `may_send` then `client`; every created object goes to the registry (`creator_actor`, `creator_session`, `tenant`, `producing_event_id`, `sequence_id`, state after each step).
 6. `valid_request` is computed at send time for the attack (workflow §7.1 a–c) and written on the event. If the `prefix` or `baseline` fails, the attack is **not sent**; the sequence is recorded in `probe_report.json` as `baseline_failed` or `prefix_failed` (Q-65, accepted 2026-12-16).
 7. `identity_risk` attacks (target field is role, tenant, owner or permission) are followed by a liveness and identity check of the attacker; a changed identity is recorded on the event metadata for S8 and the actor is retired for the rest of the stage (workflow §9).
@@ -792,7 +792,7 @@ Store impact: needs a typed `findings` table and an evidence table (PR-8).
 
 **Run folder:** `runs/<target>/<run_id>/` holds `run.json`, `config.snapshot.yaml`, `allowlist.generated.json`, `artifacts/`, `exports/`; `runs/<target>/store.db` holds events and findings; `runs/<target>/logs/` holds the latest run's logs.
 
-**Isolation modes** (recorded per run, never compared across modes unknowingly): `fresh_objects` (plant per sequence; objects are left behind), `read_only` (writes go to `needs_review`); any other value is rejected (DR11). Benchmark runs reset every configuration to the same initial state on the lab side; the tool never triggers it.
+**Isolation modes** (recorded per run, never compared across modes unknowingly): `fresh_objects` (plant per sequence; objects are left behind), `read_only` (S5 sends no writes; S7 sends reads only; Q-86); any other value is rejected (DR11). The mode comes from the configuration only; S4 never changes it. Benchmark runs reset every configuration to the same initial state on the lab side; the tool never triggers it.
 
 **Testing:** stages tested directly with pytest against a temp target directory; one smoke test calls `main([...])` with `--dry-run`; later an end-to-end test against the custom mock with a fixture spec and HAR.
 
