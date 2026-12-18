@@ -1,4 +1,4 @@
-# Architecture: Overall Structure (v0.14)
+# Architecture: Overall Structure (v0.15)
 
 Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
@@ -77,7 +77,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 8 | `inventory` | actors, sessions, hosts, credential sources, token→actor map, optional business-logic hints (bindings, role operations, field policy, safe-status overrides, state rules) | 1 | CORE | done (DR31 delta pending) |
 | 9 | `ingest` | HAR → events `origin=import`; crawler seed list `crawl_seeds.json` (DR38) | 2, 6, 8 | CORE | next |
 | 10 | `spec/analyzer` | operation classes, field classes, dependency graph, observed flows and on-demand prefix chains, resource map `resources.json` (types, operation kinds, snapshot pairs, identity read; DR46) | 3, 9 | CORE | next |
-| 11 | `model` | S6 assembly of the oracle inputs (`access_policy`, `allowed_field_set`, `state_model` with mined constraints), type-level only; review queue entries; freeze/versioning (DR33) | 2, 10 | CORE | stretch |
+| 11 | `model` | S6 assembly of the oracle inputs (`actors`, `resources`, `access_policy`, `allowed_field_set`, `state_model` with constraints mined from HAR object traces and confirmed in S5), type-level only; inventory always wins; review queue entries; `model_v1.json` + hash row (DR33, DR49; in-depth §9) | 2, 10 | CORE | stretch |
 | 12a | `synth` | shared request synthesis for S4, S5, S7: body and parameter fill, nonexistent ids in the observed format (library, not a stage; DR46, Q-75) | 10 | CORE | next (pure) |
 | 12 | `planting` | S4: creatable types from analyzer flows and HAR create templates; ≥ 2 objects from ≥ 2 sessions per actor; binding observations, tenant-requirement check, create recipes per type, `unplanted` report (in-depth §10.1) | 7, 10 | CORE | stretch; pure parts can start now |
 | 13 | `inference` | S5: GET-first volatility masks, list projections, footprints (object GET + collection endpoint) on sacrificial objects, normalized hashing + flat path diff, tag table → `tags.json`, state observations (in-depth §10.2); send policy (`send_policy.py`: effective tag and per-stage approval, DR44) | 7, 12 | CORE | send policy done; rest after cut line |
@@ -153,7 +153,7 @@ Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12
 | `Event` (request side) + `EventResponse` (response side) | `client`, `ingest` | oracle, coverage, export |
 | `Inventory` | `inventory` | `ingest`, `client`, `planting`, `model` |
 | `crawl_seeds.json` (per actor page loads from HAR) | `ingest` | `capture` (crawler) |
-| `operations`, `fields`, `deps`, `flows`, `resources` | `spec/analyzer` | `model`, `planting`, `inference`, `probes` |
+| `operations`, `fields`, `deps`, `flows`, `resources`, `traces` | `spec/analyzer` | `model`, `planting`, `inference`, `probes` |
 | `resource_feedback.jsonl` (internal 0.x) | `planting`, `inference` | `model` (S6 merges it into `model_vN.resources`, Q-72) |
 | `planted.jsonl`, `recipes.json`, `unplanted.json`, `dep_feedback.jsonl` (internal 0.x) | `planting` (S4) | `inference`, `model`, `probes` |
 | `tags.json`, `volatile_masks.json`, `footprints.jsonl`, `state_observations.jsonl`, `projections.jsonl` (internal 0.x) | `inference` (S5) | send policy, `model`, `probes`, `oracle` (masks) |
@@ -209,4 +209,4 @@ repo/
 
 ## 9. Decisions, problems and open questions
 
-Tracked in `decisions.md`: the decision log (DR1 to DR48; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.
+Tracked in `decisions.md`: the decision log (DR1 to DR49; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.

@@ -1,4 +1,4 @@
-# Architecture In-Depth: Module Details and Planning (v0.14)
+# Architecture In-Depth: Module Details and Planning (v0.15)
 
 Companion to `Architecture.md` (current design, kept clean), `decisions.md` (decisions, problems, open questions, rationale) and `workflow.md` (stage semantics, oracle rules). This file holds module internals, contracts and planning. Tags and status values are the same as in part 1. `docs/Taxonomy/families.yaml` is frozen and is the base every contract here must satisfy (DR32). Evidence labels [P] paper, [S] specification, [C] case, [A] assumption, [T] team decision are defined in `workflow.md`.
 
@@ -228,6 +228,7 @@ All stages read the `NormalizedSpec` and imported events only. They read no poli
 | c. Dependency graph | `deps.json` | edges `producer.op.field → consumer.op.param`, `source` (`openapi_link`, `name_type`, `har_observed`), `confidence` |
 | d. Flows and prefix chains | `flows.json` | observed flows from HAR (deduplicated by operation sequence); no tool-side declared workflows (DR30 amended); plus `prefix(op)`, computed on demand: the shortest dependency-satisfying chain that reaches an operation, preferring higher-tier edges, deterministic tie-breaks (DR30) |
 | e. Resource map | `resources.json` | per resource **type** (collection path segment merged with the schema the operations return); per operation its `kind` (`create`, `item_read`, `item_write`, `item_delete`, `collection_read`, `action`) and target type; actions on a query or body parameter (e.g. [C] crAPI `return_order?order_id=`) mapped through the `deps.json` consumer parameter; the **snapshot pair** per type (item GET + collection GET on the same collection path); the **identity read** if detected (authenticated GET, no path parameter, response carries the caller's identifier); unmapped operations listed, never guessed. Inventory `resources` entries (INVENTORY.md §4.1) take precedence over inferred mappings for the operations they name; every mapping records `source: inventory | spec | har` (Q-72 amended 2026-12-18). S4 and S5 add runtime facts to `resource_feedback.jsonl`, never to this file; S6 merges both (Q-72, DR46) |
+| f. Object traces | `traces.json` | one trace per (object id, session) from imported HAR: the object id is followed through `deps.json` id flow; each call carries the state-variable values last seen for that object before it (from the latest response that carried them); calls whose before-state was never seen are kept but marked `pre_state: unknown` and excluded from `allowed_from` mining. Input to S6 F5 mining (Q-89). [P] Synoptic FSE 2011 (per-execution traces); [P] BLOCK ACSAC 2011 (per-session request/response traces) |
 
 **F3 candidates** (`f3_candidates.json`): ranked candidate list for F3-W and F3-R probes (workflow §4 S2). HAR fields, undeclared fields, write-only asymmetry and cross-actor differences only rank candidates; they never define the allowed field set (D8).
 
@@ -255,32 +256,73 @@ Planning: stage a is mostly the loader plus a classifier; start with c (highest 
 
 ---
 
-## 9. `model` (L4): oracle inputs, assembled at S6 [CORE, later]
+## 9. `model` (L4): oracle inputs, assembled at S6 [CORE]
 
-S6 is traffic-free. It reads analyzer artifacts, S4/S5 observations, the crawler trace (if any) and the inventory, and writes an immutable `model_vN` whose sections are exactly what the `families.yaml` oracle types require (DR33). Semantics, evidence and thresholds: `workflow.md` §5.
+**Purpose.** Turn the build-phase outputs into one frozen, type-level `model_vN` whose sections are exactly what the `families.yaml` oracle types require (DR33), with provenance on every element. Traffic-free and deterministic. Semantics, evidence and thresholds: `workflow.md` §5. Module design ruled in design-gap Block 4 (DR49, Q-87 to Q-91).
 
-**Element record:** `value`, `source` (`inventory | openapi | crawler | inferred_har | inferred_runtime | human_review`), `status` (`inferred | probed | human_confirmed | rejected`), `support` {objects, sessions, actors}, `evidence` [event ids]. Declared beats inferred; inventory beats OpenAPI; conflicts are listed, never resolved silently.
+**Evidence for the approach.** Assembly with provenance and "observed is not normative": [P] Xu & Stoller 2014 (mined policies are a lower bound and can contain grants that should not exist). Type-level ownership from objects the test created: [P] Atlidakis et al. ICST 2020 (user-namespace rule). Mined F5 constraints from traces: [P] Synoptic FSE 2011; [P] BLOCK ACSAC 2011.
 
-| Section | Contents | Required by |
-|---|---|---|
-| `actors` | labels, sessions (references only), role, tenant, each with its source: inventory first, else the actor's identity read (`inferred_runtime`; a role string, or `admin` / `non_admin` from a boolean flag). **Actor context** = (role, tenant); the actor label when no role is known (Q-73) | all |
-| `resources` | merged `resources.json` + `resource_feedback.jsonl`: types, operation kinds and target types, snapshot pairs, identity read (Q-72) | S7, S8 (type of an operation) |
-| `access_policy.operation_permissions` | (actor context, operation) → `allow / deny / unknown`; deny only from inventory (exhaustive roles) or OpenAPI `security` for anonymous; inferred cells are allow-only, ≥ 2 sessions | `differential_authorization`; D7 for every family |
-| `access_policy.object_bindings` | per resource **type**: `user`, `tenant` flags, `unknown`; tenant-bound only when creation requires a tenant (tenant rule, DR33); plus `public_projection` per (type, list operation): keys of the list entry carrying a planted object's ID, minus sensitive-pattern fields; `inferred`, reviewed (DR39). A type with no declared or learned binding, under an actor context that fell back to the actor label, gets a **weak-tier `user` binding** → `mined` → `needs_review` (`likely_violation`), never `violation` (Q-74) | F1, F4 |
-| `access_policy.ownership_rules` | per type: owner field, tenant field or tenant path parameter, rule tier (strong, medium, weak → `visible_to`) | F1, F4 |
-| `access_policy.safe_status_overrides` | per operation, from the inventory only | D3 |
-| `allowed_field_set` | (operation, actor context, R/W) → field set + `allowed_field_source` (`inventory`, `crawler`, `openapi`); frozen sensitive-pattern list | `property_policy_diff` |
-| `state_model` | state variables per type; observed edges; declared `state_rules`; mined constraints (`allowed_from`, `precedes`, `single_use`, `final`, optional value bounds) with support and status | `state_invariant` |
-| `conflicts` | declared vs inferred disagreements | review queue |
-| `normalization_version`, `tags_hash`, `allowlist_hash`, `hints_hash` | reproducibility | all |
+**Element record:** `value`, `source` (`inventory | openapi | crawler | inferred_har | inferred_runtime | human_review`), `status` (`inferred | human_confirmed | rejected`), `support` {objects, sessions, actors}, `evidence` [event ids]. `probed` is never emitted: probes never write the model (principle 3), and runtime evidence from S4/S5 is counted in `support` (Q-88). The frozen contract keeps `probed` in its enum (DR41); the tool simply does not produce it.
 
-**No object instances.** Objects are created during S7 (fresh per sequence), so instance facts (creator, tenant, state, producing event) live in the run-scoped object registry (§10.3), which is evidence, not model. The ownership tiers describe how reliable a type's rule is; an object created inside a probe sequence is strong by construction. [T] principle 3, DR21; Joichiro 2026-12-13.
+**Precedence and conflicts** (Q-90). Inventory beats every inferred source, always; then human review; then OpenAPI (for the facts D2 and D8 allow); then inferred. When an inferred element disagrees with a declared one, the declared value is the one in the model and the one the oracle uses, and the disagreement is written to `conflicts` and the review queue (never silently dropped). [T] workflow §5, DR31.
 
-**Review before freeze.** Mined F5 constraints and inferred bindings are written to the review queue at S6. Entries the tester accepts become `human_confirmed` in the next model version (`vN+1`, reason `review`).
+**Interface sketch** (structure only):
 
-- **Element lifecycle:** `inferred → probed → human_confirmed | rejected`. Inventory elements start as `human_confirmed`, source `inventory`.
-- **Freeze:** `model_vN` is immutable; the oracle reads only a frozen snapshot; any change makes `vN+1` with a reason.
-- Tests: duplicate version raises; weak evidence never becomes `owned_by`; probes cannot write to a frozen model; inferred permission cells are never `deny`; a type with an observed tenant-less instance is never tenant-bound; a returned field outside the type's public projection is never implicitly allowed; `field_policy` outranks crawler and OpenAPI sources; a declared `state_rules` entry overrides a mined constraint; no instance data appears in `model_vN`; a label-fallback default binding never yields `violation` (Q-74); `resources.json` bytes do not change after S5 (Q-72).
+```python
+# model/assemble.py   one pure builder per section; no I/O
+def build_actors(inventory, identity_reads) -> Actors
+def build_resources(resources_json, resource_feedback, inventory) -> Resources          # Q-72
+def build_permissions(inventory, openapi, har_events, s4_s5_results, crawler, actors) -> Permissions
+def build_bindings(binding_obs, projections, list_snapshots, tenant_checks, inventory, actors) -> Bindings   # tiers, Q-87
+def build_field_sets(inventory, crawler_trace, openapi) -> FieldSets
+def build_state_model(inventory, traces_json, state_observations) -> StateModel           # Q-89
+def assemble(inputs) -> ModelDraft            # calls the builders, collects conflicts and review entries
+# model/freeze.py
+def freeze(draft, run) -> FrozenModel         # canonical JSON, hash, version; raises on an existing version
+# model/stage.py
+def stage_assemble_freeze(ctx) -> StageResult
+```
+
+**Inputs.** `operations.json`, `fields.json`, `deps.json` (with `dep_feedback.jsonl` applied), `flows.json`, `resources.json` + `resource_feedback.jsonl`, `traces.json` (§8 f); S4 `planted.jsonl`, `tenant_checks.json`, create runtime feedback; S5 `tags.json`, `volatile_masks.json`, `projections.jsonl`, `state_observations.jsonl`, footprints with their collection snapshots; crawler `field_access.json` and crawler events (if any); the inventory; the actors' identity reads.
+
+**Sections.**
+
+| Section | Built from | Rule | Required by |
+|---|---|---|---|
+| `actors` | inventory, identity read | labels, sessions (references only), role, tenant, each with its source: inventory first, else the identity read (`inferred_runtime`; a role string, or `admin` / `non_admin` from a boolean flag). **Actor context** = (role, tenant); the actor label when no role is known (Q-73) | all |
+| `resources` | `resources.json`, `resource_feedback.jsonl`, inventory `resources` | types, operation kinds and target types, snapshot pairs, identity read; inventory entries win (Q-72) | S7, S8 |
+| `access_policy.operation_permissions` | inventory `role_operations`, OpenAPI `security`, HAR, S4/S5 successes, crawler (DR40) | (actor context, operation) → `allow / deny / unknown`; deny only from inventory (exhaustive) or OpenAPI `security` for anonymous; inferred cells are allow-only and need ≥ 2 sessions in the context | `differential_authorization`; D7 |
+| `access_policy.object_bindings` | inventory `object_bindings`, S4 binding observations, S4 tenant checks, S5 projections | per type: `user`, `tenant` flags, `unknown`; tenant rule (DR33); `public_projection` per (type, list operation) (DR39); label-fallback default = weak `user` binding (Q-74) | F1, F4 |
+| `access_policy.ownership_rules` | as above, plus list snapshots | per type: owner field, tenant field or path parameter, and **tier**: **strong** = the owner field equals the creator on every planted object, *or* the list is scoped to its creator (Q-87, below); **weak** = otherwise, with `visible_to` = the actor contexts whose lists showed the object. `medium` is never emitted (kept in the frozen enum) | F1, F4 |
+| `access_policy.safe_status_overrides` | inventory only | per operation | D3 |
+| `allowed_field_set` | inventory `field_policy`, crawler trace, OpenAPI | (operation, actor context, R/W) → field set + `allowed_field_source`; D8 order; frozen sensitive-pattern list | `property_policy_diff` |
+| `state_model` | inventory `state_rules`, `traces.json`, S5 state observations | state variables (workflow §5.3.1), edges, declared rules, mined constraints with support and status (Q-89, below) | `state_invariant` |
+| `conflicts` | all builders | declared vs inferred disagreements; the declared value is used | review queue |
+| `normalization_version`, `tags_hash`, `allowlist_hash`, `hints_hash`, `inventory_hash` | run | reproducibility | all |
+
+**Scoped list ⇒ strong tier** (Q-87, owner ruling 2026-12-18: an object that other actors cannot see in their lists is owner-bound, whether by design or for lack of a role or tenant check). Strong only when all three hold, so that pagination, default sorting or a filter is not mistaken for scoping: (a) the creator's collection GET lists the object; (b) the same collection GET as ≥ 2 other sessions does not; (c) each of those lists does contain that actor's own planted objects of the type. Any guard missing → weak. Support ≥ 2 objects. [P] Atlidakis et al. ICST 2020; [A] based on the assumption that a list which shows each actor its own objects and not the others' is scoped by owner.
+
+**Mined state constraints** (Q-89). Candidates are mined Synoptic-style from `traces.json` (one trace per object id and session, §8 f): `allowed_from`, `precedes`, `single_use`, `final`, with support ≥ 2 objects and ≥ 2 sessions and no counterexample **in the HAR**. S5 confirms them: each state-changing write runs on two sacrificial objects from two sessions (§10.2 step 3). An S5 edge that agrees adds support; an S5 edge that **contradicts** a HAR-mined constraint does **not** delete it (the app may be accepting an invalid transition): the constraint stays `mined`, its review entry carries `runtime_counterexample` (event ids), and the tester rules it a vulnerability or a wrong rule. HAR alone never makes a transition valid (principle 8). Declared `state_rules` override both. [P] Synoptic FSE 2011 (counterexample semantics deliberately softened); [P] Xu & Stoller 2014; [T] DR35, principle 2.
+
+**No object instances.** Instance facts (creator, tenant, state, producing event) live in the run-scoped object registry (§10.3), evidence, not model. An object created inside a probe sequence is strong by construction. [T] principle 3, DR21.
+
+**Review queue entries** written at S6: every inferred binding, projection and ownership tier, every mined constraint (with `runtime_counterexample` when present), every conflict. Entries the tester accepts become `human_confirmed` in a later model version (lineage: Block 5).
+
+**Storage and freeze** (Q-91). `freeze` writes `artifacts/model/model_v1.json` (canonical JSON, sorted keys) in the run folder and a row `(run_id, version, sha256, reason)` in `model_versions`; N counts within the run and starts at 1. `model_vN` is immutable; the oracle reads only a frozen snapshot and refuses an event whose `model_version` differs (§10.4). Provisional 0.x (contracts §8).
+
+**Outputs.** `artifacts/model/model_v1.json`, `review_queue.json` entries, `model_report.json` (elements per section × source × status; conflicts; types per tier; constraints mined, confirmed, with counterexamples).
+
+**Failure handling.**
+
+| Case | Behaviour |
+|---|---|
+| a required input artifact is missing (stage did not run) | the sections that need it stay empty (`unknown` everywhere); recorded in `model_report.json`; S7 lint then marks the affected probes `expectation_missing` |
+| contradictory inventory entries | config/inventory validation already fails closed before the run; S6 never sees them |
+| a version already exists | `freeze` raises (`stage_error`) |
+
+**Tests.** Duplicate version raises; weak evidence never becomes strong; a list missing the other actor's own objects never makes a type strong (Q-87 guard c); no `medium` tier and no `probed` status emitted; probes cannot write a frozen model; inferred permission cells are never `deny`; a type with an observed tenant-less instance is never tenant-bound; a returned field outside the type's public projection is never implicitly allowed; `field_policy` outranks crawler and OpenAPI; inventory beats every inferred value and the conflict is listed (Q-90); a declared `state_rules` entry overrides a mined constraint; an S5 counterexample keeps the constraint and attaches `runtime_counterexample` (Q-89); no instance data in `model_vN`; a label-fallback default binding never yields `violation` (Q-74); `resources.json` bytes do not change after S5 (Q-72); identical inputs give byte-identical `model_v1.json`.
+
+**Build order.** (1) element record, `freeze` and storage; (2) `actors`, `resources`, `operation_permissions` (enough for F2 and D7); (3) `object_bindings` and `ownership_rules` with the Q-87 guards (F1); (4) `allowed_field_set` (F3); (5) `state_model` with mining and S5 confirmation (F5); (6) review entries and the report.
 
 ---
 
@@ -461,6 +503,7 @@ def stage_infer(ctx) -> StageResult: ...
 2. **List visibility** (workflow §5.1 "How it is observed"). For each list operation and each planted type: once as `anonymous` (only where OpenAPI declares it unsecured) and once as another actor; record the keys of the entry carrying the planted id → `ProjectionObservation`. Assigned to S5, as §5.1 says (Q-63, accepted 2026-12-16; the workflow S4 outputs table now points here).
 3. **Writes by order** (v0.10 §10.1 step 3): creates (already proven by S4, re-tagged `create` from their footprint), then mutate and advance candidates, then suspected-destructive operations last, one at a time. Each write runs **once** on a **fresh sacrificial object** created from `recipes.json` for that write only; never on S4's planted objects (those stay for S6 support), seed objects, the actor's own account or shared objects.
    - `before = snapshot(obj)`, send the write, `after = snapshot(obj)`, `fp = compute_footprint(...)`.
+   - A write whose footprint changes a state-variable candidate is run once more on a second sacrificial object from a second session, so that state edges reach the ≥ 2 objects, ≥ 2 sessions support of S6 mining (Q-89).
    - Collection entries other than the sacrificial object that changed or vanished → **stop on surprise**: tag `terminal`, liveness check for every actor, abort the stage with `actor_unavailable` if any fails (v0.10 §10.1 step 6).
 4. **Tag decision** from the footprint (table below); `write_overlay` → `tags.json` with `tags_hash`.
 5. **State observations**: for every changed path that is a state-variable candidate (workflow §5.3.1 a and b), emit `StateObservation(resource, state_var, from, to, operation, role, event_id)`; this is condition (c) of §5.3.1, the confirming one.
@@ -578,7 +621,7 @@ def stage_probe(ctx) -> StageResult: ...
 | `F3.W.one_extra_property` | owner creates X | valid owner write | same write + one `f3_candidate` | before/after as owner | no |
 | `F3.W.signup` | — | throwaway sign-up, valid body | throwaway sign-up + one candidate | each throwaway reads its own profile | no |
 | `F4.cross_tenant_read` / `_write` / `_list` | tenant-2 owner creates X | owner op on X | tenant-1 actor op on X / list | writes: before/after; list contents | yes |
-| `F5.skip_step` / `repeat_single_use` / `reverse_final` / `disallowed_source` | owner drives X into the constraint's source state via recipe and declared or observed transitions | — | permitted actor calls the attempted edge | state variable and side-effect records before/after | no |
+| `F5.skip_step` / `repeat_single_use` / `reverse_final` / `disallowed_source` | owner drives X from its initial state to the constraint's source state: the shortest path over declared and observed edges using only operations in the probe send set (deterministic ties); no path → intent `source_state_unreachable`, nothing sent (Q-89) | — | permitted actor calls the attempted edge | state variable and side-effect records before/after | no |
 
 Baselines (Q-69, owner ruling 2026-12-16). **F2:** the baseline is a legitimate user of the operation, an actor whose `operation_permissions` cell is `allow`. When the model has no such actor (e.g. [C] VAmPI's "Only Admins" `DELETE /users/v1/{username}` with no admin in the inventory), the attack is still sent, `valid_request` is judged on (a) and (b), and the verdict is fixed in advance to `needs_review` with `review_reason: no_observable` (vocab 1.2.0, accepted 2026-12-16; general for any step no observation can decide). Reason: without a permitted actor's successful call, a deny cannot be told apart from a request the app refuses from anyone. **F3-R and F5:** no baseline; `valid_request` (c) reads "the prefix succeeded". F3-R compares each actor's response with what that actor's frontend displays (`allowed_field_set`, D8), so it needs no owner comparison.
 
