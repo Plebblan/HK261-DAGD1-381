@@ -80,7 +80,8 @@ async def _get_first(ctx: RunContext, session: SessionManager, resources: Mappin
         recipe = recipes[resource]
         creator = next((o for o in planted if o["resource"] == resource and session.is_available(o["creator_actor"], o["creator_session"])), None)
         reads = [op for op in (types.get(resource) or {}).get("item_reads") or ()
-                 if set(records[op]["path_params"]) <= {records[op]["item_param"], *recipe["tenant_path_params"]}]
+                 if records[op].get("item_param") is not None
+                 and set(records[op]["path_params"]) <= {records[op]["item_param"], *recipe["tenant_path_params"]}]
         if creator is None or not reads:
             continue
         actor, session_id = creator["creator_actor"], creator["creator_session"]
@@ -131,6 +132,19 @@ async def _get_first(ctx: RunContext, session: SessionManager, resources: Mappin
             learned.tags[op] = {"tag": "unknown" if unstable else "read", "source": "learned",
                                 "reason": "baseline_unstable" if unstable else "two_reads_stable",
                                 "evidence": evidence, "trust_level": "medium"}
+
+
+def unfillable_gets(resources: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """GETs whose object id travels outside the path: never sent until the request filler places such ids."""
+    out = []
+    for op, record in sorted((resources.get("operations") or {}).items()):
+        if record.get("method") != "GET":
+            continue
+        ref = record.get("object_ref")
+        if (ref and ref.get("in") != "path") or (ref is None and record.get("target_inputs")):
+            out.append({"operation_id": op, "reason": "object_ref_not_fillable",
+                        "object_ref": ref, "target_inputs": list(record.get("target_inputs") or ())})
+    return out
 
 
 async def _snapshot(session: SessionManager, resources: Mapping[str, Any], planted: list[Mapping[str, Any]],
@@ -286,11 +300,13 @@ def stage_infer(ctx: RunContext) -> StageResult:
     counts: dict[str, int] = {}
     for entry in learned.tags.values():
         counts[entry["tag"]] = counts.get(entry["tag"], 0) + 1
-    report = {"tags": counts, "unverified_no_target_gets": sorted(learned.unverified),
+    skipped = unfillable_gets(resources)
+    report = {"tags": counts, "unverified_no_target_gets": sorted(learned.unverified), "skipped": skipped,
               "sacrificial_objects": learned.sacrificial, "surprise": learned.surprise, "ready_check": ready,
               "writes_classified": False, "tags_hash": overlay["tags_hash"]}
     write_json(out / "infer_report.json", report)
     return StageResult("infer", outputs={"infer": str(out)},
                        metrics={"learned_tags": len(learned.tags), "read": counts.get("read", 0),
-                                "projections": len(learned.projections), "surprise": learned.surprise is not None,
+                                "projections": len(learned.projections), "skipped": len(skipped),
+                                "surprise": learned.surprise is not None,
                                 "tags_hash": overlay["tags_hash"]})
