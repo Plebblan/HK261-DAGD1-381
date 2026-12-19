@@ -65,7 +65,7 @@ Exactly one primary family per finding; other applicable families go in `seconda
 |---|---|---|
 | `declared` | inventory, human review, or an OpenAPI fact the taxonomy allows | `violation` |
 | `inferred_strong` | strong inferred type rule (object created in the sequence by its owner; type is user- or tenant-bound) | `violation` |
-| `mined` | any weaker inferred rule (mined F5 constraint, medium/weak ownership rule) | `needs_review`, reason `likely_violation` |
+| `mined` | any weaker inferred rule (mined F5 constraint, weak ownership rule) | `needs_review`, reason `likely_violation` |
 | `unknown` | nothing to compare against | `needs_review` |
 
 `expectation.source` says *where from* (`inventory`, `openapi`, `crawler`, `inferred_har`, `inferred_runtime`, `human_review`); `expectation.tag` says *how strong*.
@@ -102,7 +102,7 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 | `target` | string | target label (e.g. `crapi`, `vampi`) |
 | `started_at`, `finished_at` | timestamp | |
 | `status` | `ok` \| `degraded` \| `aborted` | `degraded`: the evidence writer was throttled or failed closed at some point; check `queue_stats`. `aborted`: the run was stopped; see `abort`. A run only slowed by the target's rate limiting stays `ok` |
-| `seed_id` | string | id of the target's start state the run began from (e.g. a seeded-database label, or `post_capture`). Every Finding copies it as `seed`. Not a random seed: the tool is deterministic |
+| `seed_id` | string | id of the target's start state the run began from (e.g. a seeded-database label; when none is configured, `unlabeled-<run start, ISO 8601 UTC>`). Every Finding copies it as `seed`. Not a random seed: the tool is deterministic |
 | `isolation_mode` | `fresh_objects` \| `read_only` | `read_only`: writes are not probed for effect and go to `needs_review` |
 | `policy_source` | `inferred` \| `hybrid` | `hybrid` = the inventory had business-rule hints. **Report the two separately** |
 | `crawler` | `{enabled: bool, api_permission_discovery: bool}` | the second switch adds crawler-derived "allowed" permissions; runs with different values are not directly comparable |
@@ -186,7 +186,7 @@ Lab-only labels (case ids, expected outcomes) never appear in events.
 | `secondary_families` | [family] | |
 | `provisional` | bool | the operation permission was unknown, so the family is the probe template's family, not a decided one |
 | `tenant_unknown` | bool | an object-access flaw was classified F1 because a tenant was unknown (it might be F4) |
-| `expectation` | `{tag, source, status, tier}` | §2.4. `status` ∈ `inferred, probed, human_confirmed, rejected`; `tier` ∈ `strong, medium, weak` or null |
+| `expectation` | `{tag, source, status, tier}` | §2.4. `status` ∈ `inferred, probed, human_confirmed, rejected`; `tier` ∈ `strong, medium, weak` or null. The tool never emits `probed` or `medium`; both stay in the 1.x enums so files stay valid |
 | `expectation_missing` | bool | the pre-probe check found no expectation; verdict is then `needs_review`, reason `unknown_expectation` |
 | `evidence_level` | `E3`–`E0` | §2.3 |
 | `target` | object, §6.2 | **join keys** for matching ground truth |
@@ -306,7 +306,7 @@ A primary F1 violation:
  "timestamp":"2026-12-14T09:12:03Z","seed":"crapi-seed-v1",
  "verdict":"violation","review_reason":null,"family":"F1","subtype":null,"secondary_families":[],
  "provisional":false,"tenant_unknown":false,
- "expectation":{"tag":"inferred_strong","source":"inferred_runtime","status":"probed","tier":"strong"},
+ "expectation":{"tag":"inferred_strong","source":"inferred_runtime","status":"inferred","tier":"strong"},
  "expectation_missing":false,"evidence_level":"E1",
  "target":{"operation_id":"get_vehicle_location","method":"GET","route_template":"/identity/api/v2/vehicle/{vehicleId}/location",
    "resource_type":"vehicle","test_actor":"user_b","test_actor_kind":"inventory",

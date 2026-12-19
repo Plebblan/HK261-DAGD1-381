@@ -1,25 +1,31 @@
-# Inventory schema: hosts, actors, optional seed_objects.
-# Credentials are environment variable names only; values are resolved at runtime.
+# Inventory contract 1.0.0 (docs/Contracts/INVENTORY.md). Sessions reference env vars here;
+# lab credentials may also be written in a session as password or token (DR51).
+schema_version: "1.0.0"
+target_id: custom
 hosts:
-  - "127.0.0.1:8000"
+  - {base_url: "http://127.0.0.1:8000"}
 actors:
   - label: actor-customer-a
     role: customer
-    credential_source: LAB_CUSTOMER_A_PASSWORD
+    sessions:
+      - {session_id: actor-customer-a-1, credential: env:LAB_CUSTOMER_A_PASSWORD}
     identifiers:
       sub: actor-customer-a
   - label: actor-admin-a
     role: admin
-    credential_source: LAB_ADMIN_PASSWORD
+    sessions:
+      - {session_id: actor-admin-a-1, credential: env:LAB_ADMIN_PASSWORD}
     identifiers:
       sub: actor-admin-a
   - label: actor-support-a
     role: support
-    credential_source: LAB_SUPPORT_A_PASSWORD
+    sessions:
+      - {session_id: actor-support-a-1, credential: env:LAB_SUPPORT_A_PASSWORD}
     identifiers:
       sub: actor-support-a
   - label: actor-supplier-a
     role: supplier
-    credential_source: LAB_SUPPLIER_A_PASSWORD
+    sessions:
+      - {session_id: actor-supplier-a-1, credential: env:LAB_SUPPLIER_A_PASSWORD}
     identifiers:
       sub: actor-supplier-a

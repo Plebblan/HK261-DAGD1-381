@@ -1,4 +1,4 @@
-# Decisions, Problems and Open Questions (v0.38)
+# Decisions, Problems and Open Questions (v0.39)
 
 Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
@@ -177,6 +177,7 @@ The other documents describe only what is built in Phase 1. This table is the si
 | Q-95 | Review-queue entry format | accepted 2026-12-18 (owner): `{entry_id, kind, key, element, evidence, proposed, decision, decided_by, decided_at}`, grouped by `key` (resource type or operation) so one ruling covers many entries. Provisional 0.x. [T] DR29. In-depth §10.6 |
 | Q-96 | Where do the evaluation baselines live? | accepted 2026-12-18 (owner): outside the system, all four (manual/Burp, role-matrix regression, random mutation, schema-based negative testing); the system builds its artifacts end to end and the evaluation side runs the baselines and compares them on the same output contracts (DR41). [P] Klees et al. CCS 2018 (comparisons need identical evaluation conditions). In-depth §15.2; Architecture L3 |
 | Q-97 | Store tables for findings | accepted 2026-12-18 (owner): typed `findings` table mirroring `finding` 1.x (nested parts as JSON) and a `finding_evidence` link table (`finding_id`, `event_id`, `role`). In-depth §2, §10.4. Closes the design part of PR-8 |
+| Q-98 | F3-R: who may read the object, and what evidence level a field check gets (audit m4) | accepted 2026-12-19 (owner): a legitimate reader is the object's owner or an actor whose `operation_permissions` cell for the read is `allow`; the allowed field set only narrows which fields that reader may see, never who may read; a disallowed field found in the response alone is E1. The crawler stays optional for F3-R (owner, 2026-12-19): D8 order unchanged (inventory `field_policy` > crawler trace when it ran > OpenAPI), and the sensitive-pattern list is a needs_review fallback, not a source. [T] D8, workflow §5.2; [P] EDEFuzz ICSE 2024 (exposure = sent minus used) |
 | Q-37 | Strong-tier ownership → `violation`; thresholds ≥ 2 objects and ≥ 2 sessions; specifications ranked with papers; tenant rule; instances not frozen | DR33, DR35 |
 
 ---
@@ -218,11 +219,11 @@ The other documents describe only what is built in Phase 1. This table is the si
 | PR-15 | Boundary freeze names crAPI as primary range; `proposal.md` puts ShopFlow and TenantDesk first | `survey_and_boundary.md`, `proposal.md` | open, low; lab and evaluation owner |
 | PR-16 | `workflow.md` and `families.yaml` assume reset and DB readback in places | `workflow.md` C2, §5.1 | **closed 2026-12-13**: workflow.md v0.2 |
 | PR-17 | Target gateway configs still set `max_concurrency: 2` and the addon code keeps a concurrency budget | `config/*/gateway.yaml`, `src/proxy/addon.py` | **closed 2026-12-13** (src audit): no `max_concurrency` in configs; addon moved to the lab |
-| PR-18 | Inventory loader rejects unknown keys and allows one credential source per actor; DR31 needs `sessions`, optional `business_rules` and preserved reserved keys | `src/inventory/loader.py` | open; DR31 |
+| PR-18 | Inventory loader rejects unknown keys and allows one credential source per actor; DR31 needs `sessions`, optional `business_rules` and preserved reserved keys | `src/inventory/loader.py` | fixed 2026-12-19: loader validates against `inventory.schema.json` and reads sessions, `auth`, registries, `resources`, `business_rules`, `x-*` |
 | PR-19 | The host-block backstop test uses a hostname (`localhost`); the lab targets are loopback IP literals, which resolver rules may not cover | `tests/capture/dr23` | open; verify, fall back to a dead-proxy launch option |
 | PR-20 | `/users/` and `/users` normalise to the same path; the client must forward the canonical path so the decided and sent paths agree | normalizer, engine, client | open; client contract |
 | PR-21 | `src/capture` crawler has no redirect handling and no host-block backstop; must not be run until rebuilt on `client` | `src/capture/` | open; DR23, Q-30 |
-| PR-22 | Target inventories do not follow the documented schema (hosts as strings, one credential source, no sessions); `anonymous` is added by the loader, so D2 holds | `config/*/inventory.yaml` | open, low; PR-18 |
+| PR-22 | Target inventories do not follow the documented schema (hosts as strings, one credential source, no sessions); `anonymous` is added by the loader, so D2 holds | `config/*/inventory.yaml` | fixed 2026-12-19: the three files migrated to 1.0.0 (`schema_version`, `target_id`, `{base_url}`, `sessions`) |
 | PR-23 | Lab ground truth: many cases list `expected_safe_status: [403]` only (D3 makes 401/403/404 equivalent); AUTHZ-113 (separation of duties) is primary F5 but D7 makes a user-context prohibition F2; other F5/F2 cases need the D7 order re-checked | `lab-apps/custom_1/cyber-range/ground_truth/` | open, lab and evaluation owner |
 | PR-25 | Implementation lags the v0.2/v0.3 contracts; see `reviews/src-audit-2026-12-13.md` (model holds instances, Finding lacks D7 flags, no egress guard, crawler uses the lab `SafetyGateway`, `collect_flows` takes declared workflows, no tag overlay) | `src/` | open |
 | PR-26 | Code must follow the 2026-12-14 rulings: config validation rejects `state_restoration`; `isolation_mode` drops `restoration`; the crawl stage, when added to `STAGE_ORDER`, sits after ingest and reads `crawl_seeds.json`; `ingest` writes the seed list | `src/pipeline`, `src/common/config.py`, `src/ingest`, `src/capture` | open, medium |
@@ -394,3 +395,4 @@ Owner rulings 2026-12-15 (Q-54 to Q-60): separate `control.jsonl`; `run` 1.1.0 a
 | v0.36 | DR50 accepted (design-gap Block 5: replay files, review-queue format, baselines outside the system, findings tables); Q-94 to Q-97 accepted; Q-92 (review loop) and Q-93 (automatic replay) pending until the full pipeline is built; PR-8 design fixed |
 | v0.37 | DR45 accepted (sections were amended by DR46–DR50; no further change); class diagram redrawn to DR50 |
 | v0.38 | DR51 accepted: lab credentials (`password`, `token`) may be written in an inventory session; value-based redaction and redacted view as the guard |
+| v0.39 | Q-98 accepted (F3-R readers and evidence level; crawler stays optional); contracts README wording fixed (no version change); inventory loader reads the full 1.0.0 contract (PR-18, PR-22 closed) |

@@ -21,8 +21,11 @@ def _clear_registered_secrets():
     clear_secret_values()
 
 
-def _write_inventory(tmp_path: Path, text: str) -> Path:
+def _write_inventory(tmp_path: Path, text: str, *, header: bool = True) -> Path:
+    """Write an inventory; the contract header (schema_version, target_id) is added unless given."""
     path = tmp_path / "inventory.yaml"
+    if header and "schema_version" not in text:
+        text = f"schema_version: '1.0.0'\ntarget_id: {tmp_path.name}\n" + text
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -47,7 +50,7 @@ def test_secret_rejected(tmp_path: Path) -> None:
 
 
 def test_anonymous_unknown_and_no_credentials(tmp_path: Path) -> None:
-    path = _write_inventory(tmp_path, "hosts: ['127.0.0.1:8000']\nactors: []\n")
+    path = _write_inventory(tmp_path, "hosts: ['127.0.0.1:8000']\nactors:\n  - label: anonymous\n")
     inventory = load_inventory(path)
     assert inventory.resolve_actor() == "anonymous"
     assert inventory.resolve_actor(headers={}) == "anonymous"
@@ -228,7 +231,7 @@ def test_auth_block_and_login_flow(tmp_path: Path) -> None:
 
 
 def test_no_auth_block_means_no_auth_operations(tmp_path: Path) -> None:
-    inventory = load_inventory(_write_inventory(tmp_path, "hosts: []\nactors: []\n"))
+    inventory = load_inventory(_write_inventory(tmp_path, "hosts: []\nactors:\n  - label: anonymous\n"))
     assert inventory.auth is None and inventory.auth_operations() == frozenset()
 
 
@@ -246,7 +249,7 @@ def test_no_auth_block_means_no_auth_operations(tmp_path: Path) -> None:
     ],
 )
 def test_invalid_auth_rejected(tmp_path: Path, auth_text: str, message: str) -> None:
-    path = _write_inventory(tmp_path, "hosts: []\nactors: []\n" + auth_text)
+    path = _write_inventory(tmp_path, "hosts: []\nactors:\n  - label: anonymous\n" + auth_text)
     with pytest.raises(InventoryLoadError, match=message):
         load_inventory(path)
 
@@ -254,7 +257,7 @@ def test_invalid_auth_rejected(tmp_path: Path, auth_text: str, message: str) -> 
 def test_secret_scan_still_covers_everything_but_auth(tmp_path: Path) -> None:
     path = _write_inventory(
         tmp_path,
-        "hosts: []\nactors: []\nseed_objects: [{api_key: inline}]\n" + AUTH_BLOCK,
+        "hosts: []\nactors:\n  - label: anonymous\nseed_objects: [{api_key: inline}]\n" + AUTH_BLOCK,
     )
     with pytest.raises(InventoryLoadError, match="inline secret"):
         load_inventory(path)
@@ -295,6 +298,122 @@ def test_secret_keys_outside_sessions_are_still_rejected(tmp_path: Path) -> None
     )
     with pytest.raises(InventoryLoadError):
         load_inventory(path)
-    path = _write_inventory(tmp_path, "hosts: []\nactors: []\nseed_objects: [{token: abc}]\n")
+    path = _write_inventory(tmp_path, "hosts: []\nactors:\n  - label: anonymous\nseed_objects: [{token: abc}]\n")
     with pytest.raises(InventoryLoadError, match="inline secret"):
         load_inventory(path)
+
+
+# --- contract 1.0.0: header, registries, resources, business rules (PR-18, PR-22) ---
+
+def test_header_is_required_and_target_id_matches_the_folder(tmp_path: Path) -> None:
+    path = _write_inventory(tmp_path, "actors:\n  - label: anonymous\n", header=False)
+    with pytest.raises(InventoryLoadError, match="schema_version"):
+        load_inventory(path)
+    path = _write_inventory(tmp_path, "schema_version: '1.0.0'\ntarget_id: other\nactors:\n  - label: anonymous\n")
+    with pytest.raises(InventoryLoadError, match="target_id"):
+        load_inventory(path)
+
+
+def test_hosts_base_url_and_deprecated_shorthand(tmp_path: Path) -> None:
+    path = _write_inventory(
+        tmp_path,
+        "hosts: [{base_url: 'http://127.0.0.1:5000'}, '127.0.0.1:8000']\nactors:\n  - label: anonymous\n",
+    )
+    inventory = load_inventory(path)
+    assert inventory.hosts == ("http://127.0.0.1:5000", "http://127.0.0.1:8000")
+    assert any("deprecated" in w for w in inventory.warnings)
+
+
+def test_schema_rejects_what_the_contract_rejects(tmp_path: Path) -> None:
+    path = _write_inventory(
+        tmp_path,
+        "actors:\n  - label: anonymous\nbusiness_rules:\n  object_bindings:\n    - {resource: cart, bound_to: user}\n",
+    )
+    with pytest.raises(InventoryLoadError, match="does not match the contract"):
+        load_inventory(path)     # bound_to user needs owner_field
+
+
+def test_registries_are_closed(tmp_path: Path) -> None:
+    path = _write_inventory(
+        tmp_path,
+        "roles: [{name: user}]\ntenants: [acme]\nactors:\n"
+        "  - label: a\n    role: admin\n    tenant: acme\n",
+    )
+    with pytest.raises(InventoryLoadError, match="roles registry"):
+        load_inventory(path)
+    path = _write_inventory(
+        tmp_path,
+        "roles: [{name: user}]\ntenants: [acme]\nactors:\n"
+        "  - label: a\n    role: user\n    tenant: globex\n",
+    )
+    with pytest.raises(InventoryLoadError, match="tenants registry"):
+        load_inventory(path)
+
+
+BOOKS = (
+    "resources:\n"
+    "  - {name: book, id_params: [book_title], operations: ['GET /books/v1/{book_title}']}\n"
+    "business_rules:\n"
+    "  object_bindings:\n"
+    "    - {resource: book, bound_to: user, owner_field: owner}\n"
+    "    - {resource: ghost, bound_to: public}\n"
+    "  role_operations:\n"
+    "    - {role: user, exhaustive: true, operations: [get_book], paths: ['GET /users/v1/*']}\n"
+    "  field_policy:\n"
+    "    - {resource: book, read: {user: [title, secret_ref]}, exhaustive: false}\n"
+    "  safe_status_overrides: {get_book: [400]}\n"
+    "  state_rules:\n"
+    "    - {resource: book, state_field: status, transitions: [{op: publish, from: [draft], to: published}]}\n"
+    "x-note: kept\n"
+)
+
+
+def test_resources_and_business_rules(tmp_path: Path) -> None:
+    path = _write_inventory(tmp_path, "actors:\n  - label: alice\n    role: user\n" + BOOKS)
+    inventory = load_inventory(path)
+    rules = inventory.business_rules
+    assert inventory.policy_source == "hybrid" and inventory.hints_hash()
+    assert list(inventory.resources) == ["book"]
+    assert [b.resource for b in rules.object_bindings] == ["book"]          # ghost ignored
+    assert any("ghost" in w for w in inventory.warnings)
+    assert rules.role_operations[0].exhaustive and rules.field_policy[0].read == {"user": ("title", "secret_ref")}
+    assert rules.safe_status_overrides == {"get_book": (400,)}
+    assert rules.state_rules[0].transitions[0].from_states == ("draft",)
+    assert inventory.extensions == {"x-note": "kept"}
+
+
+def test_inventory_hash_is_stable_and_never_over_secrets(tmp_path: Path) -> None:
+    text = "actors:\n  - label: alice\n    sessions: [{session_id: a-1, token: lab-token-AAAA}]\n"
+    first = load_inventory(_write_inventory(tmp_path, text)).inventory_hash()
+    other = load_inventory(_write_inventory(tmp_path, text.replace("AAAA", "BBBB"))).inventory_hash()
+    assert first == other            # the hash is over the redacted view
+
+
+def test_resolve_against_spec_expands_globs_and_warns(tmp_path: Path) -> None:
+    from src.spec.loader import NormalizedOperation
+
+    ops = [
+        NormalizedOperation("get_book", "GET", "/books/v1/{book_title}"),
+        NormalizedOperation("get_user", "GET", "/users/v1/{username}"),
+        NormalizedOperation("delete_user", "DELETE", "/users/v1/{username}"),
+        NormalizedOperation("get_user_email", "GET", "/users/v1/{username}/email"),
+    ]
+    path = _write_inventory(tmp_path, "actors:\n  - label: alice\n    role: user\n" + BOOKS)
+    resolution = load_inventory(path).resolve_against_spec(ops)
+    (entry, allowed), = resolution.role_operations
+    assert allowed == {"get_book", "get_user"}       # * is one segment; DELETE excluded by method
+    assert set(resolution.unresolved) == {"publish"}
+    assert any("publish" in w for w in resolution.warnings)
+
+
+@pytest.mark.parametrize("name", ["vampi", "crapi", "multitenant"])
+def test_contract_examples_load(tmp_path: Path, name: str) -> None:
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    raw = yaml.safe_load((root / "docs" / "Contracts" / "examples" / f"inventory.{name}.example.yaml").read_text())
+    folder = tmp_path / raw["target_id"]
+    folder.mkdir()
+    (folder / "inventory.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    inventory = load_inventory(folder / "inventory.yaml")
+    assert inventory.target_id == raw["target_id"]

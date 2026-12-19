@@ -10,6 +10,16 @@ from src.inventory.loader import (
     SessionConfig,
     load_inventory,
 )
+from src.inventory.rules import (
+    BusinessRules,
+    FieldPolicy,
+    ObjectBinding,
+    ResourceDecl,
+    RoleOperations,
+    SpecResolution,
+    StateRule,
+    StateTransition,
+)
 
 __all__ = [
     "ActorConfig",
@@ -18,4 +28,12 @@ __all__ = [
     "InventoryLoadError",
     "SessionConfig",
     "load_inventory",
+    "BusinessRules",
+    "FieldPolicy",
+    "ObjectBinding",
+    "ResourceDecl",
+    "RoleOperations",
+    "SpecResolution",
+    "StateRule",
+    "StateTransition",
 ]

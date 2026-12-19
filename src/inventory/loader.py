@@ -1,6 +1,8 @@
 """Inventory loader for hosts, actors, their sessions, the ``auth`` block, and token-to-actor resolution.
 
-Implements inventory contract 1.0.0 (draft). A session's
+Implements inventory contract 1.0.0 (draft) and validates every file against
+its JSON Schema; resources and business rules are parsed in
+``src.inventory.rules``. A session's
 secret is either written in the inventory (``password`` or ``token``, lab
 targets only) or referenced (``env:NAME``, ``dotenv:NAME``, ``login_flow``).
 Values are never repr-ed; every literal value is registered with
@@ -17,12 +19,28 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
 import yaml
 
+from src.common.hashing import canonical_fingerprint
 from src.common.redaction import register_secret_values
+from src.inventory.rules import (
+    BusinessRules,
+    ResourceDecl,
+    SpecResolution,
+    drop_undeclared_resources,
+    parse_business_rules,
+    parse_resources,
+    resolve_against_spec,
+    rule_roles,
+    rule_tenants,
+)
+
+SCHEMA_VERSION = "1.0.0"
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs" / "Contracts" / "inventory.schema.json"
 
 
 class InventoryLoadError(ValueError):
@@ -83,13 +101,39 @@ class Inventory:
     """In-memory target inventory used by ingest, client, and planting."""
 
     target_id: str                           # name of the inventory's folder
-    hosts: tuple[str, ...] = ()
+    hosts: tuple[str, ...] = ()              # base URLs; for HAR attribution and login, never scope
     actors: dict[str, ActorConfig] = field(default_factory=dict)   # label -> actor; always has "anonymous"
     seed_objects: tuple[dict[str, Any], ...] = ()                  # objects known to exist before the run
     auth: AuthConfig | None = None
+    schema_version: str = SCHEMA_VERSION
+    roles: tuple[str, ...] | None = None     # role registry; None when the file declares none
+    tenants: tuple[str, ...] | None = None   # tenant registry; None when the file declares none
+    resources: dict[str, ResourceDecl] = field(default_factory=dict)   # name -> declared resource
+    business_rules: BusinessRules | None = None                        # tester hints; None = none given
+    extensions: dict[str, Any] = field(default_factory=dict)           # top-level x-* keys, kept, never read
+    warnings: tuple[str, ...] = ()                                     # ignored elements and deprecated forms
     _env: Mapping[str, str] | None = field(default=None, repr=False, compare=False)            # read before os.environ; tests
     _env_files: tuple[Path, ...] = field(default_factory=tuple, repr=False, compare=False)     # .env files, in lookup order
     _bound_token_hashes: dict[str, str] = field(default_factory=dict, repr=False, compare=False)   # SHA-256 of token -> actor label
+
+    @property
+    def policy_source(self) -> str:
+        """``hybrid`` when the file has business rules, else ``inferred``."""
+        return "hybrid" if self.business_rules is not None else "inferred"
+
+    def inventory_hash(self) -> str:
+        """SHA-256 of the canonical redacted view, so it never depends on a secret value."""
+        return canonical_fingerprint(self.redacted_view())
+
+    def hints_hash(self) -> str | None:
+        """SHA-256 of the canonical business rules; None without them."""
+        if self.business_rules is None:
+            return None
+        return canonical_fingerprint(self.business_rules.as_dict())
+
+    def resolve_against_spec(self, operations: Any) -> SpecResolution:
+        """Resolve the operations the file names and expand ``paths`` globs against the spec."""
+        return resolve_against_spec(self.business_rules, self.resources, list(operations), self.auth_operations())
 
     def bind_token(self, token: str, label: str) -> None:
         """Bind an opaque token in memory using only a SHA-256 token hash."""
@@ -244,8 +288,17 @@ class Inventory:
                 "refresh_interval_s": self.auth.refresh_interval_s,
             }
         return {
+            "schema_version": self.schema_version,
             "target_id": self.target_id,
             "hosts": list(self.hosts),
+            "roles": list(self.roles) if self.roles is not None else None,
+            "tenants": list(self.tenants) if self.tenants is not None else None,
+            "resources": [
+                {"name": r.name, "id_params": list(r.id_params), "schemas": list(r.schemas),
+                 "operations": list(r.operations)}
+                for r in self.resources.values()
+            ],
+            "business_rules": self.business_rules.as_dict() if self.business_rules is not None else None,
             "actors": [
                 {
                     "label": actor.label,
@@ -292,8 +345,12 @@ def _read_dotenv_value(path: Path, name: str) -> str | None:
 
 
 # Keys allowed at each level of the document; any other key is refused.
-_TOP_LEVEL_KEYS = {"hosts", "actors", "seed_objects", "auth"}
+_TOP_LEVEL_KEYS = {
+    "schema_version", "target_id", "hosts", "roles", "tenants", "actors",
+    "seed_objects", "auth", "resources", "business_rules",
+}
 _ACTOR_KEYS = {"label", "role", "tenant", "sessions", "credential_source", "identifiers"}
+_HOST_SHORTHAND_RE = re.compile(r"^[^/\s:]+:[0-9]{1,5}$")   # deprecated host:port
 _SESSION_KEYS = {"session_id", "credential", "password", "token"}
 _SESSION_SECRET_KEYS = {"password", "token"}           # the only keys that may hold a literal secret
 _SESSION_LOCATION_RE = re.compile(r"^inventory\.actors\[\d+\]\.sessions\[\d+\]$")   # where they may appear
@@ -330,20 +387,24 @@ def _secret_scan(value: Any, location: str = "inventory") -> None:
             _secret_scan(child, f"{location}[{index}]")
 
 
-def _normalize_credential(value: Any, label: str) -> str:
+def _normalize_credential(value: Any, label: str, warnings: list[str] | None = None) -> str:
     """A credential reference in its canonical form: ``env:NAME``, ``dotenv:NAME`` or ``login_flow``."""
     if value == "login_flow":
         return "login_flow"
     if isinstance(value, str) and _CREDENTIAL_RE.match(value):
         return value
     if isinstance(value, str) and _BARE_CREDENTIAL_RE.match(value):
+        if warnings is not None:
+            warnings.append(f"actor {label}: bare credential {value!r} is deprecated; write env:{value}")
         return f"env:{value}"      # deprecated bare NAME
     raise InventoryLoadError(
         f"invalid credential reference for actor {label}: use env:NAME, dotenv:NAME or login_flow"
     )
 
 
-def _parse_sessions(actor_raw: Mapping[str, Any], label: str) -> tuple[SessionConfig, ...]:
+def _parse_sessions(
+    actor_raw: Mapping[str, Any], label: str, warnings: list[str] | None = None
+) -> tuple[SessionConfig, ...]:
     """Sessions of an actor from ``sessions`` or the deprecated ``credential_source``."""
     if "sessions" in actor_raw and "credential_source" in actor_raw:
         raise InventoryLoadError(f"actor {label}: use sessions or credential_source, not both")
@@ -351,7 +412,9 @@ def _parse_sessions(actor_raw: Mapping[str, Any], label: str) -> tuple[SessionCo
         source = actor_raw["credential_source"]
         if source is None:
             return ()
-        return (SessionConfig(f"{label}-1", _normalize_credential(source, label)),)
+        if warnings is not None:
+            warnings.append(f"actor {label}: credential_source is deprecated; write sessions")
+        return (SessionConfig(f"{label}-1", _normalize_credential(source, label, warnings)),)
     sessions_raw = actor_raw.get("sessions")
     if sessions_raw is None:
         return ()
@@ -380,7 +443,9 @@ def _parse_sessions(actor_raw: Mapping[str, Any], label: str) -> tuple[SessionCo
                 f"session {session_id} of actor {label} needs exactly one of credential, password, token"
             )
         if given[0] == "credential":
-            sessions.append(SessionConfig(session_id, credential=_normalize_credential(session_raw["credential"], label)))
+            sessions.append(SessionConfig(
+                session_id, credential=_normalize_credential(session_raw["credential"], label, warnings)
+            ))
             continue
         value = session_raw[given[0]]
         if not isinstance(value, str) or not value:
@@ -474,6 +539,27 @@ def _normalize_identifier_values(identifier_data: Any) -> tuple[
     }
 
 
+@lru_cache(maxsize=1)
+def _schema_validator() -> Any:
+    """The inventory contract's JSON Schema, loaded once."""
+    from jsonschema import Draft202012Validator
+
+    try:
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise InventoryLoadError(f"inventory contract schema not found: {SCHEMA_PATH}") from exc
+    return Draft202012Validator(schema)
+
+
+def _validate_schema(raw: Mapping[str, Any]) -> None:
+    """Fail closed on anything the contract schema rejects; report the first error by path."""
+    errors = sorted(_schema_validator().iter_errors(dict(raw)), key=lambda e: list(e.absolute_path))
+    if errors:
+        first = errors[0]
+        where = "/".join(str(part) for part in first.absolute_path) or "(top level)"
+        raise InventoryLoadError(f"inventory does not match the contract at {where}: {first.message}")
+
+
 def load_inventory(
     path: Path,
     *,
@@ -481,9 +567,12 @@ def load_inventory(
 ) -> Inventory:
     """Load a strict inventory YAML document.
 
-    Schema: top-level ``hosts`` (list), ``actors`` (list of
-    label/role/tenant/identifiers/sessions), optional ``seed_objects`` (list)
-    and optional ``auth``. Each session is ``session_id``
+    Required: ``schema_version`` ("1.0.0"), ``target_id`` (the folder name) and
+    ``actors`` (label/role/tenant/identifiers/sessions). Optional: ``hosts``
+    (``{base_url}``, or the deprecated ``host:port``), ``roles`` and ``tenants``
+    registries (closed when present), ``seed_objects``, ``auth``, ``resources``,
+    ``business_rules`` and ``x-*`` keys (kept, never read). A rule or seed
+    object on an undeclared resource is ignored with a warning. Each session is ``session_id``
     plus exactly one of ``password`` (literal; logs in with ``auth``), ``token``
     (literal; injected as is) or ``credential`` (``env:NAME``, ``dotenv:NAME``
     or ``login_flow``, which needs ``auth``). Literal values are registered for
@@ -502,7 +591,7 @@ def load_inventory(
     if not isinstance(raw, Mapping):
         raise InventoryLoadError("inventory document must be a mapping")
 
-    unknown_top = set(raw) - _TOP_LEVEL_KEYS
+    unknown_top = {key for key in raw if not str(key).startswith("x-")} - _TOP_LEVEL_KEYS
     if unknown_top:
         raise InventoryLoadError(
             "unknown inventory keys: " + ", ".join(sorted(str(key) for key in unknown_top))
@@ -511,10 +600,28 @@ def load_inventory(
     # body); it is checked by _parse_auth instead of the key-name scan.
     _secret_scan({key: value for key, value in raw.items() if key != "auth"})
     auth = _parse_auth(raw.get("auth"))
+    warnings: list[str] = []
+
+    if raw.get("schema_version") != SCHEMA_VERSION:
+        raise InventoryLoadError(f"schema_version must be {SCHEMA_VERSION!r}")
+    target_id = raw.get("target_id")
+    if target_id != path.parent.name:
+        raise InventoryLoadError(
+            f"target_id must equal the inventory's folder name {path.parent.name!r}, got {target_id!r}"
+        )
 
     hosts_raw = raw.get("hosts", [])
-    if not isinstance(hosts_raw, list) or not all(isinstance(host, str) for host in hosts_raw):
-        raise InventoryLoadError("hosts must be a list of strings")
+    if not isinstance(hosts_raw, list):
+        raise InventoryLoadError("hosts must be a list")
+    hosts: list[str] = []
+    for host in hosts_raw:
+        if isinstance(host, Mapping) and isinstance(host.get("base_url"), str):
+            hosts.append(host["base_url"])
+        elif isinstance(host, str) and _HOST_SHORTHAND_RE.match(host):
+            warnings.append(f"host {host!r}: host:port is deprecated; write {{base_url: http://{host}}}")
+            hosts.append(f"http://{host}")
+        else:
+            raise InventoryLoadError("each host must be {base_url: http(s)://...} or the deprecated host:port")
 
     actors_raw = raw.get("actors", [])
     if not isinstance(actors_raw, list):
@@ -544,7 +651,7 @@ def load_inventory(
             raise InventoryLoadError(f"invalid role for actor: {label}")
         if tenant is not None and not isinstance(tenant, str):
             raise InventoryLoadError(f"invalid tenant for actor: {label}")
-        sessions = _parse_sessions(actor_raw, label)
+        sessions = _parse_sessions(actor_raw, label, warnings)
         if label == "anonymous" and (sessions or role is not None or tenant is not None):
             raise InventoryLoadError("the anonymous actor may not have sessions, a role or a tenant")
         if auth is None and any(session.kind in ("login_flow", "password") for session in sessions):
@@ -572,16 +679,49 @@ def load_inventory(
             identifier_claims=identifier_claims,
         )
 
+    _validate_schema(raw)
+
     if "anonymous" not in actors:
         actors["anonymous"] = ActorConfig(label="anonymous")
 
-    seed_objects = raw.get("seed_objects", [])
-    if not isinstance(seed_objects, list) or not all(
-        isinstance(seed_object, dict) for seed_object in seed_objects
-    ):
-        raise InventoryLoadError("seed_objects must be a list of mappings")
+    roles = tuple(r["name"] for r in raw["roles"]) if "roles" in raw else None
+    tenants = tuple(raw["tenants"]) if "tenants" in raw else None
+    try:
+        resources = parse_resources(raw.get("resources"))
+    except ValueError as exc:
+        raise InventoryLoadError(str(exc)) from exc
+    business_rules = parse_business_rules(raw.get("business_rules"))
+    seed_objects = [dict(seed) for seed in raw.get("seed_objects", [])]
 
-    target_id = path.parent.name
+    # Registries, when present, are closed: a name used elsewhere but not listed is an error.
+    if roles is not None:
+        used = {a.role for a in actors.values() if a.role} | rule_roles(business_rules)
+        missing = sorted(used - set(roles))
+        if missing:
+            raise InventoryLoadError("roles not in the roles registry: " + ", ".join(missing))
+    if tenants is not None:
+        used = ({a.tenant for a in actors.values() if a.tenant} | rule_tenants(business_rules)
+                | {s["tenant"] for s in seed_objects if s.get("tenant")})
+        missing = sorted(used - set(tenants))
+        if missing:
+            raise InventoryLoadError("tenants not in the tenants registry: " + ", ".join(missing))
+    for seed in seed_objects:
+        if seed.get("owner") is not None and seed["owner"] not in actors:
+            raise InventoryLoadError(f"seed object {seed['id']!r}: owner {seed['owner']!r} is not an actor")
+    kept_seeds = []
+    for seed in seed_objects:
+        if seed["resource"] in resources:
+            kept_seeds.append(seed)
+        else:
+            warnings.append(f"seed object {seed['id']!r} of undeclared resource {seed['resource']!r} ignored")
+    business_rules = drop_undeclared_resources(business_rules, resources, warnings)
+    actor_tenants = {a.tenant for a in actors.values() if a.tenant}
+    if business_rules is not None and len(actor_tenants) < 2:
+        for binding in business_rules.object_bindings:
+            if binding.bound_to == "tenant":
+                warnings.append(
+                    f"object_binding {binding.resource!r} is tenant-bound but fewer than two tenants have actors"
+                )
     env_files: list[Path] = []
     for candidate in (Path.cwd() / ".env", path.parent / ".env"):
         if candidate not in env_files:
@@ -589,10 +729,17 @@ def load_inventory(
 
     inventory = Inventory(
         target_id=target_id,
-        hosts=tuple(hosts_raw),
+        hosts=tuple(hosts),
         actors=actors,
-        seed_objects=tuple(seed_objects),
+        seed_objects=tuple(kept_seeds),
         auth=auth,
+        schema_version=SCHEMA_VERSION,
+        roles=roles,
+        tenants=tenants,
+        resources=resources,
+        business_rules=business_rules,
+        extensions={key: value for key, value in raw.items() if str(key).startswith("x-")},
+        warnings=tuple(warnings),
         _env=env,
         _env_files=tuple(env_files),
     )
