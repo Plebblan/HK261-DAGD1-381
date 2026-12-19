@@ -23,9 +23,9 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "docs" / "Contracts"
 
 # Contract kind -> version the store emits; registry and model are provisional 0.x.
 CONTRACT_VERSIONS: dict[str, str] = {
-    "bundle": "1.2.0",   # version of the contract set as a whole
+    "bundle": "1.2.1",   # version of the contract set as a whole
     "run": "1.1.1",
-    "event": "1.0.1",
+    "event": "1.0.2",
     "finding": "1.0.1",
     "vocab": "1.2.0",
     "registry": "0.1.0",

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 
 def test_d7_keeps_unknown_tenant_object_access_in_f1_and_marks_tenant_unknown():
-    d7 = import_module("src.oracle.d7")
+    d7 = import_module("src.oracle.family_classification")
     attack = SimpleNamespace(actor="bob", operation_id="get_ticket", probe_template="F1.non_owner_same_tenant",
                              path="/tickets/t-1", method="GET", sequence_id="s-1", event_id="e-attack")
     context = SimpleNamespace(
@@ -30,7 +30,7 @@ def test_d7_keeps_unknown_tenant_object_access_in_f1_and_marks_tenant_unknown():
 
 
 def test_anonymous_actor_is_never_classified_as_f4():
-    d7 = import_module("src.oracle.d7")
+    d7 = import_module("src.oracle.family_classification")
     attack = SimpleNamespace(actor="anonymous", operation_id="get_ticket", probe_template="F4.cross_tenant_read",
                              path="/tickets/t-1", method="GET", sequence_id="s-2", event_id="e-anonymous")
     context = SimpleNamespace(

@@ -131,14 +131,16 @@ def cmd_run(args: argparse.Namespace) -> int:
             close_loop(ctx)
         store.close()
 
+    exit_code = EXIT_CODES.get(outcome.status, 4)
+    if ctx.progress.on:
+        ctx.progress.footer(run_dir=run_dir, exit_code=exit_code)
+        return exit_code
     print(f"run {run_id}: {outcome.status}")
     if outcome.abort:
         print(f"  stopped: {outcome.abort.get('reason')} at stage {outcome.abort.get('stage')}")
     print(f"  run folder: {run_dir}")
     if outcome.exports:
         print(f"  exports: {outcome.exports}")
-    exit_code = EXIT_CODES.get(outcome.status, 4)
-    ctx.progress.footer(run_dir=run_dir, exit_code=exit_code)
     return exit_code
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -11,7 +12,9 @@ def write_review_queue(
     entries: Sequence[Mapping[str, Any]],
 ) -> None:
     """Write review_queue.json with the supplied review entries."""
-    raise NotImplementedError("write_review_queue is not implemented yet.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"entries": [dict(e) for e in entries]}, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8")
 
 
 def read_stored_decisions(
