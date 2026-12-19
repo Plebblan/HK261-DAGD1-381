@@ -126,6 +126,7 @@ class SessionManager:
         self._unavailable: set[tuple[str, str]] = set()            # sessions not live in the current stage
         self._build_seq: dict[str, int] = {}                       # stage -> last build-phase sequence number
         self.unverified_liveness: set[str] = set()                 # actors live by login only (no identity read)
+        self.unavailable_reasons: dict[str, dict[str, str]] = {}   # "actor/session" -> {code, detail} of its last failure
 
     # ------------------------------------------------------------------ actors
     def actors(self) -> list[str]:
@@ -146,6 +147,30 @@ class SessionManager:
         """Next build-phase sequence id ``b-<stage>-<n>``."""
         self._build_seq[stage] = self._build_seq.get(stage, 0) + 1
         return f"b-{stage}-{self._build_seq[stage]}"
+
+    def _fail(self, actor: str, session_id: str, code: str, detail: str = "") -> None:
+        """Record why a session is not live; returns None so callers can return it."""
+        self.unavailable_reasons[f"{actor}/{session_id}"] = {"code": code, "detail": detail}
+        return None
+
+    def _response_failure(self, response: Any) -> tuple[str, str]:
+        """Reason code and detail of a request that got no 2xx."""
+        if response.gateway_verdict == "dry_run":
+            return "dry_run", "no login sent"
+        if response.gateway_verdict == "blocked":
+            return "refused_by_gateway", str(response.gateway_reason or "")
+        error = str(response.error or "")
+        if response.status is not None:
+            return "login_refused", str(response.status)
+        if error == "timeout":
+            return "timeout", ""
+        if error.startswith("not_sent:"):
+            return "not_sent", error.split(":", 1)[1]
+        if "ConnectionRefusedError" in error:
+            return "connection_refused", ""
+        if "SSL" in error or "Certificate" in error:
+            return "tls_error", error.split(":", 1)[1]
+        return "transport", error.split(":", 1)[-1]
 
     # ------------------------------------------------------------------ credentials
     def _scheme(self) -> str:
@@ -193,33 +218,34 @@ class SessionManager:
             return None
         try:
             secret = self.inventory.get_credentials(actor, session_id)
-        except Exception:
-            return None
+        except Exception as exc:
+            return self._fail(actor, session_id, "credential_unresolved", type(exc).__name__)
         session = self.inventory.get_session(actor, session_id)
         auth = self.inventory.auth
         if session.kind == "token" or (session.kind == "reference" and auth is None):
             token = next(iter(secret.values()), None)
             if not token:
-                return None
+                return self._fail(actor, session_id, "credential_empty")
             credential = self._credential(actor, session_id, token)
             self._credentials[(actor, session_id)] = credential
             return credential
         route = self._login_route()
         if route is None:
-            return None
+            return self._fail(actor, session_id, "login_operation_not_found", str(auth.login_operation))
         operation_id, method, path = route
         value = next(iter(secret.values()), "") if secret else ""
         body = _substitute(auth.body, value, self.inventory.actors[actor].identifier_claims)
-        decision = may_send(method, "unknown", stage="auth", operation_id=operation_id, auth_operations=self.inventory.auth_operations())
+        auth_operations = set(self.inventory.auth_operations()) | {operation_id}   # the resolved id of the inventory's login operation
+        decision = may_send(method, "unknown", stage="auth", operation_id=operation_id, auth_operations=auth_operations)
         if not decision.allowed:
-            return None
+            return self._fail(actor, session_id, "refused_by_send_policy", decision.reason)
         sequence = self.next_build_sequence("auth")
         response = await self.client.request(
             method, path, step=StepContext(run_id=self.run_id, actor=actor, session_id=session_id, sequence_id=sequence, step_idx=0),
             headers={"content-type": "application/json"}, body=json.dumps(body),
         )
         if response.status is None or not 200 <= response.status < 300:
-            return None
+            return self._fail(actor, session_id, *self._response_failure(response))
         token = None
         if auth.token_from.startswith("set-cookie:"):
             name = auth.token_from.split(":", 1)[1]
@@ -233,7 +259,7 @@ class SessionManager:
             except ValueError:
                 token = None
         if not isinstance(token, str) or not token:
-            return None
+            return self._fail(actor, session_id, "token_not_found", auth.token_from)
         credential = self._credential(actor, session_id, token)
         self._credentials[(actor, session_id)] = credential
         return credential
@@ -269,26 +295,61 @@ class SessionManager:
         if not candidates:
             self.unverified_liveness.add(actor)
             self._unavailable.discard((actor, session_id))
+            self.unavailable_reasons.pop(f"{actor}/{session_id}", None)
             return True
         ordered = sorted(candidates, key=lambda op: (op != self._identity_op.get(actor), op))
+        last: SendResult | None = None
         for operation_id in ordered:
             result = await self._raw_send(stage=stage, operation_id=operation_id, actor=actor, session_id=session_id,
                                           credential=credential, step=self._build_step(stage))
             if result.ok and self._carries_identity(actor, result.json()):
                 self._identity_op[actor] = operation_id
                 self._unavailable.discard((actor, session_id))
+                self.unavailable_reasons.pop(f"{actor}/{session_id}", None)
                 return True
+            last = result
         self._unavailable.add((actor, session_id))
+        if last.ok:
+            self._fail(actor, session_id, "identity_mismatch", "no identity read returned the actor's identifiers")
+        elif not last.allowed:
+            self._fail(actor, session_id, "identity_read_refused", last.reason)
+        else:
+            code, detail = self._response_failure(last.response)
+            self._fail(actor, session_id, "identity_read_failed" if code == "login_refused" else code, detail)
         return False
 
-    async def ready_check(self, *, stage: str) -> dict[str, list[str]]:
-        """Liveness of every session at the start of a traffic stage: {"live": [...], "unavailable": [...]}."""
+    async def ready_check(self, *, stage: str) -> dict[str, Any]:
+        """Liveness of every session at the start of a traffic stage.
+
+        First one connection to the target (skipped in a dry run); when it
+        fails, no login is tried and every session is ``target_unreachable``.
+        Returns {"live": [...], "unavailable": [...], "reasons": {"actor/session": {code, detail}}}.
+        """
         live: list[str] = []
         unavailable: list[str] = []
+        check = getattr(self.client, "check_connection", None)
+        failure = await check() if check is not None else None
         for actor in self.actors():
             for session_id in self.sessions(actor):
+                if failure is not None:
+                    self._unavailable.add((actor, session_id))
+                    self._fail(actor, session_id, "target_unreachable", failure)
+                    unavailable.append(f"{actor}/{session_id}")
+                    continue
                 (live if await self.liveness(actor, session_id, stage=stage) else unavailable).append(f"{actor}/{session_id}")
-        return {"live": live, "unavailable": unavailable}
+        return {"live": live, "unavailable": unavailable,
+                "reasons": {key: dict(self.unavailable_reasons.get(key) or {"code": "unknown", "detail": ""}) for key in unavailable}}
+
+    def announce(self, ready: Mapping[str, Any], progress: Any) -> None:
+        """One console line per unavailable session (one line in a dry run); never a secret."""
+        reasons = ready.get("reasons") or {}
+        if reasons and all(r.get("code") == "dry_run" for r in reasons.values()):
+            progress.notice("dry run: no login sent, actors marked unavailable (dry_run)")
+            return
+        for key in ready.get("unavailable") or ():
+            reason = reasons.get(key) or {}
+            detail = f" {reason['detail']}" if reason.get("detail") and reason.get("detail") != reason.get("code") else ""
+            progress.notice(f"actor {key} unavailable: {reason.get('code', 'unknown')}{detail}")
 
     # ------------------------------------------------------------------ sending
     def _build_step(self, stage: str) -> dict[str, Any]:

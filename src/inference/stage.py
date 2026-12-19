@@ -250,6 +250,7 @@ async def _infer(ctx: RunContext, session: SessionManager, resources: Mapping[st
     """Run the three steps in order."""
     learned = _Learned()
     ready = await session.ready_check(stage=STAGE)
+    session.announce(ready, ctx.progress)
     if ctx.isolation_mode != "read_only":
         ctx.progress.update(done=1, total=3, label="step get-first")
         await _get_first(ctx, session, resources, recipes, planted, spec_ops, learned)
