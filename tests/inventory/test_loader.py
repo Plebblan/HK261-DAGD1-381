@@ -417,3 +417,62 @@ def test_contract_examples_load(tmp_path: Path, name: str) -> None:
     (folder / "inventory.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
     inventory = load_inventory(folder / "inventory.yaml")
     assert inventory.target_id == raw["target_id"]
+
+
+def _fake_spec(operations, schemas):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(operations=tuple(operations), schemas=schemas)
+
+
+def test_field_names_are_checked_against_the_resource_schema(tmp_path: Path) -> None:
+    from src.spec.loader import NormalizedOperation
+
+    components = {
+        "Book": {"allOf": [
+            {"type": "object", "properties": {"title": {"type": "string"}, "owner": {"type": "string"}}},
+            {"properties": {"meta": {"type": "object", "properties": {"secret_ref": {"type": "string"}}}}},
+        ]},
+    }
+    ops = [NormalizedOperation("get_book", "GET", "/books/v1/{book_title}")]
+    text = (
+        "actors:\n  - label: alice\n    role: user\n"
+        "resources:\n  - {name: book, id_params: [book_title], schemas: ['#/components/schemas/Book']}\n"
+        "business_rules:\n"
+        "  object_bindings:\n    - {resource: book, bound_to: user, owner_field: owner}\n"
+        "  field_policy:\n    - {resource: book, read: {user: [title, secret_ref, nope]}}\n"
+        "  state_rules:\n    - {resource: book, state_field: state}\n"
+    )
+    resolution = load_inventory(_write_inventory(tmp_path, text)).resolve_against_spec(_fake_spec(ops, components))
+    assert resolution.resource_fields["book"] >= {"title", "owner", "meta", "meta.secret_ref"}
+    assert set(resolution.unknown_fields) == {("book", "nope"), ("book", "state")}
+    rules = resolution.business_rules
+    assert [b.owner_field for b in rules.object_bindings] == ["owner"]   # known field: kept
+    assert rules.state_rules == ()                                        # unknown state_field: dropped
+    assert rules.field_policy[0].read["user"] == ("title", "secret_ref")   # unknown field dropped
+    assert any("nope" in w for w in resolution.warnings)
+
+
+def test_fields_fall_back_to_operation_bodies_and_survive_recursion(tmp_path: Path) -> None:
+    from src.spec.loader import NormalizedOperation
+
+    components = {"Node": {"type": "object", "properties": {"id": {}, "child": {"$ref": "#/components/schemas/Node"}}}}
+    op = NormalizedOperation(
+        "get_order", "GET", "/orders/{order_id}",
+        response_schemas={"200": {"application/json": {"type": "object", "properties": {
+            "status": {"type": "string"}, "tree": {"$ref": "#/components/schemas/Node"}}}}},
+    )
+    text = (
+        "actors:\n  - label: alice\n"
+        "resources:\n  - {name: order, id_params: [order_id], operations: [get_order]}\n"
+        "  - {name: note, id_params: [note_id]}\n"
+        "business_rules:\n"
+        "  object_bindings:\n    - {resource: order, bound_to: user, owner_field: buyer}\n"
+        "  state_rules:\n    - {resource: order, state_field: status}\n"
+    )
+    resolution = load_inventory(_write_inventory(tmp_path, text)).resolve_against_spec(_fake_spec([op], components))
+    assert {"status", "tree.id", "tree.child"} <= resolution.resource_fields["order"]
+    assert resolution.unknown_fields == (("order", "buyer"),)
+    assert resolution.business_rules.object_bindings == ()
+    assert [r.state_field for r in resolution.business_rules.state_rules] == ["status"]
+    assert any("'note'" in w and "no schema" in w for w in resolution.warnings)
