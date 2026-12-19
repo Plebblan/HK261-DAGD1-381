@@ -10,6 +10,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import re
+import exrex
+from decimal import Decimal, InvalidOperation
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
@@ -45,6 +47,60 @@ def _json_schema(op: Any) -> Mapping[str, Any] | None:
     return None
 
 
+def pattern_errors(op: Any, body: Any) -> dict[str, str]:
+    """Check declared top-level string patterns without logging request values."""
+    if not isinstance(body, Mapping):
+        return {}
+    properties = (_json_schema(op) or {}).get("properties") or {}
+    errors = {}
+    for name, node in properties.items():
+        value = body.get(name)
+        if not isinstance(value, str) or not isinstance(node, Mapping) or "pattern" not in node:
+            continue
+        try:
+            # JSON Schema patterns need only match a substring unless anchored.
+            if re.search(node["pattern"], value) is None:
+                errors[name] = "pattern_mismatch"
+        except (re.error, TypeError, OverflowError):
+            errors[name] = "unsupported_pattern"
+    return errors
+
+def _pattern_value(schema: Mapping[str, Any]) -> str:
+    pattern = schema["pattern"]
+    fmt = schema.get("format")
+
+    min_length = schema.get("minLength", 0)
+    max_length = schema.get("maxLength", 256)
+
+    def is_valid(candidate: str) -> bool:
+        if not min_length <= len(candidate) <= max_length:
+            return False
+        if not re.search(pattern, candidate):
+            return False
+
+        if fmt == "decimal":
+            try:
+                return Decimal(candidate).is_finite()
+            except InvalidOperation:
+                return False
+        return True
+    # Prefer meaningful, deterministic decimal values.
+    if fmt == "decimal":
+        for candidate in ("123.45", "1.00", "1", "0"):
+            if is_valid(candidate):
+                return candidate
+    # Generic regex generation.
+    for i, candidate in enumerate(exrex.generate(pattern, limit=20)):
+        if i >= 1000:
+            break
+        if candidate and is_valid(candidate):
+            return candidate
+    if is_valid(""):
+        return ""
+    raise ValueError(
+        f"Cannot generate valid value for pattern: {pattern}"
+    )
+
 def _value(schema: Mapping[str, Any], name: str, tag: str, depth: int) -> tuple[Any, str]:
     """One value for a schema node and its origin."""
     if "example" in schema:
@@ -55,6 +111,8 @@ def _value(schema: Mapping[str, Any], name: str, tag: str, depth: int) -> tuple[
         return copy.deepcopy(schema["enum"][0]), "enum"
     kind = schema.get("type")
     fmt = schema.get("format")
+    if kind in ("string", None) and "pattern" in schema:
+        return _pattern_value(schema), "pattern"
     if kind == "integer":
         return max(1, int(schema.get("minimum", 1))), "type"
     if kind == "number":

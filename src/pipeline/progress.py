@@ -36,7 +36,7 @@ KEY_METRICS: dict[str, tuple[str, ...]] = {
     "analyze": ("operations", "resource_types", "flows"),
     "allowlist": ("entries", "excluded_operations"),
     "plant": ("planted", "planted_objects", "live_sessions"),
-    "infer": ("learned_tags", "read", "projections"),
+    "infer": ("learned_tags", "read", "projections", "skipped"),
     "assemble_freeze": ("types", "conflicts", "review_entries"),
 }
 
