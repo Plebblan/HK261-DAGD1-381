@@ -99,6 +99,8 @@ Scope and the allowlist are built at S3 from the spec and `config.yaml` only. Tw
 
 ## 6. What the loader checks
 
+Checks that need the spec (operation references, `paths` globs, field names) run when the spec is loaded, through `Inventory.resolve_against_spec(spec)`; a resource's fields are its `schemas`, else the request and response bodies of its `operations`, and a resource with neither is not checked (one warning).
+
 | Check | On failure |
 |---|---|
 | JSON Schema | error, refuse to load |
@@ -107,6 +109,7 @@ Scope and the allowlist are built at S3 from the spec and `config.yaml` only. Tw
 | Role or tenant not in `roles`/`tenants` (when those registries are present) | error |
 | Operation reference not in the spec; `paths` glob matching nothing | warning; element ignored, counted in the ingest report |
 | Resource not in `resources`; `owner_field`/`tenant_field`/`state_field` not in the resource's schema | warning; element ignored, counted |
+| A `field_policy` field not in the resource's schema | warning; the field is ignored, counted |
 | `bound_to: tenant` with fewer than two tenants among actors | warning (F4 needs both tenants known) |
 | Deprecated forms (§8) | warning |
 

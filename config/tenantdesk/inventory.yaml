@@ -4,12 +4,16 @@ schema_version: "1.0.0"
 target_id: tenantdesk
 hosts:
   - {base_url: "http://127.0.0.1:8001"}
+auth:
+  login_operation: login
+  body: {username: "{identifier.username}", password: "{secret}"}
+  token_from: $.token
 actors:
   - label: actor-alice
     role: admin
     tenant: acme
     sessions:
-      - {session_id: actor-alice-1, credential: env:LAB_TENANTDESK_ALICE_PASSWORD}
+      - {session_id: actor-alice-1, password: pw-alice}
     identifiers:
       username: alice
       user_id: 1
@@ -18,7 +22,7 @@ actors:
     role: agent
     tenant: acme
     sessions:
-      - {session_id: actor-adam-1, credential: env:LAB_TENANTDESK_ADAM_PASSWORD}
+      - {session_id: actor-adam-1, password: pw-adam}
     identifiers:
       username: adam
       user_id: 2
@@ -27,7 +31,7 @@ actors:
     role: member
     tenant: acme
     sessions:
-      - {session_id: actor-amy-1, credential: env:LAB_TENANTDESK_AMY_PASSWORD}
+      - {session_id: actor-amy-1, password: pw-amy}
     identifiers:
       username: amy
       user_id: 3
@@ -36,7 +40,7 @@ actors:
     role: member
     tenant: acme
     sessions:
-      - {session_id: actor-ann-1, credential: env:LAB_TENANTDESK_ANN_PASSWORD}
+      - {session_id: actor-ann-1, password: pw-ann}
     identifiers:
       username: ann
       user_id: 4
@@ -45,7 +49,7 @@ actors:
     role: admin
     tenant: globex
     sessions:
-      - {session_id: actor-gina-1, credential: env:LAB_TENANTDESK_GINA_PASSWORD}
+      - {session_id: actor-gina-1, password: pw-gina}
     identifiers:
       username: gina
       user_id: 5
@@ -54,7 +58,7 @@ actors:
     role: agent
     tenant: globex
     sessions:
-      - {session_id: actor-greg-1, credential: env:LAB_TENANTDESK_GREG_PASSWORD}
+      - {session_id: actor-greg-1, password: pw-greg}
     identifiers:
       username: greg
       user_id: 6
@@ -63,7 +67,7 @@ actors:
     role: member
     tenant: globex
     sessions:
-      - {session_id: actor-gus-1, credential: env:LAB_TENANTDESK_GUS_PASSWORD}
+      - {session_id: actor-gus-1, password: pw-gus}
     identifiers:
       username: gus
       user_id: 7
