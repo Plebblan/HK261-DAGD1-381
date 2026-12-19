@@ -190,6 +190,8 @@ Coverage đo hệ thống đã thử gì; detection accuracy đo oracle kết lu
 | False positive (FP) | Benign case bị báo thành flaw, hoặc report không khớp ground truth nào sau triage |
 | True negative (TN) | Benign case được probe và oracle không báo flaw |
 
+Chỉ **primary Finding** (`finding_class = primary`, `primary_finding_id = null`) được tính vào TP, FP, FN, TN và các số đếm verdict. Secondary Finding (`ineffective_attempt`, `existence_leakage`, `wrong_401`) mang lại verdict của primary nên không được tính lại, nếu không một lỗ hổng bị đếm hai lần; chúng được báo riêng theo `secondary_class` (Joichiro 2026-12-19, Q-99).
+
 `Precision = TP / (TP + FP)`; `Recall = TP / (TP + FN)`; `False-positive rate = FP / (FP + TN)`. Nếu mẫu số bằng 0, ghi `N/A` thay vì 0%. Planted case chưa probe là FN khi báo end-to-end recall; benign case chưa probe không phải TN. Báo thêm planted-case coverage và benign-case coverage để tách khả năng khám phá khỏi độ chính xác của oracle trên các case đã chạy.
 
 State-transition coverage tính các cạnh hợp lệ đã hoàn tất đúng precondition và postcondition; invalid-edge probe coverage đo riêng các cạnh/invariant bị thử có chủ đích. Workflow coverage yêu cầu chuỗi đầy đủ theo đúng thứ tự, cùng object và precondition/postcondition trong một sequence. Probe sai trạng thái không được xem là bước hợp lệ trong workflow baseline.

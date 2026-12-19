@@ -1,4 +1,4 @@
-"""Load and validate target-specific gateway YAML configuration."""
+"""Load and validate the central configuration file, ``config/<target>/config.yaml``."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,16 +8,16 @@ import yaml
 
 
 def load_config(path: str | Path) -> dict[str, Any]:
-    """Load a YAML mapping from a target's gateway.yaml."""
+    """Load and validate a target's central configuration file."""
     config_path = Path(path)
     if not config_path.is_file():
         raise FileNotFoundError(f"Config not found: {config_path}")
     try:
         value = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
-        raise ValueError(f"Cannot load gateway config {config_path}: {exc}") from exc
+        raise ValueError(f"Cannot load config {config_path}: {exc}") from exc
     if not isinstance(value, dict):
-        raise ValueError("Gateway config root must be a YAML mapping")
+        raise ValueError("Config root must be a YAML mapping")
     validate_config(value)
     return value
 
@@ -33,10 +33,15 @@ def validate_config(config: dict[str, Any]) -> None:
     hosts = scope.get("in_scope_hosts")
     if not isinstance(hosts, list) or not hosts or not all(isinstance(host, str) and host for host in hosts):
         raise ValueError("scope.in_scope_hosts must be a non-empty list")
-    if config.get("undocumented_policy") not in {"block", "hold", "allow_and_flag"}:
-        raise ValueError("undocumented_policy is required: block | hold | allow_and_flag")
+    deleted = sorted(key for key in DELETED_KEYS if key in config)
+    if deleted:
+        # Fail closed: a deleted key left in the file would suggest a control that no longer exists.
+        raise ValueError(f"deleted config keys: {', '.join(deleted)}; "
+                         "send rules are fixed per stage in send_policy.py; use excluded_operations to never send an operation")
+    if config.get("undocumented_policy") not in {"block", "allow_and_flag"}:
+        raise ValueError("undocumented_policy is required: block | allow_and_flag")
     if scope.get("pass_hosts"):
-        # No tunnelling (DR13); the engine ignores pass_hosts, so a non-empty list
+        # No tunnelling: the engine ignores pass_hosts, so a non-empty list
         # would only suggest a bypass that does not exist.
         raise ValueError("scope.pass_hosts is not supported; remove it")
     _reject_state_restoration(config)
@@ -46,39 +51,17 @@ def validate_config(config: dict[str, Any]) -> None:
             raise ValueError("isolation must be a mapping")
         mode = isolation.get("mode", "fresh_objects")
         if mode not in _ISOLATION_MODES:
-            raise ValueError("isolation.mode must be fresh_objects | read_only (no reset is assumed, DR11)")
+            raise ValueError("isolation.mode must be fresh_objects | read_only (no reset of the target is assumed)")
         executables = isolation.get("allowed_executables", [])
         if not isinstance(executables, list) or not all(isinstance(item, str) and item for item in executables):
             raise ValueError("isolation.allowed_executables must be a list of executable names")
 
-    approved_patterns = config.get("approved_patterns") or []
-    if not isinstance(approved_patterns, list):
-        raise ValueError("approved_patterns must be a list")
-    for idx, pattern in enumerate(approved_patterns):
-        if not isinstance(pattern, dict):
-            raise ValueError(f"approved_patterns[{idx}] must be a mapping")
-        method = str(pattern.get("method", "")).strip()
-        path = str(pattern.get("path", "")).strip()
-        if not method or method == "*":
-            raise ValueError(f"approved_patterns[{idx}].method must not be empty or '*'")
-        if not path or path == "*":
-            raise ValueError(f"approved_patterns[{idx}].path must not be empty or '*'")
-
-    approval_scopes = config.get("approval_scopes")
-    if approval_scopes is not None:
-        if not isinstance(approval_scopes, dict):
-            raise ValueError("approval_scopes must be a mapping")
-        destructiveness_cfg = config.get("destructiveness") or {}
-        enabled_tags = set(destructiveness_cfg.get("enabled_tags", []))
-        probe_scope = approval_scopes.get("probe")
-        if probe_scope is not None:
-            if not isinstance(probe_scope, list):
-                raise ValueError("approval_scopes.probe must be a list")
-            extra_tags = set(probe_scope) - enabled_tags
-            if extra_tags:
-                raise ValueError(
-                    f"approval_scopes.probe contains tags outside destructiveness.enabled_tags: {sorted(extra_tags)}"
-                )
+    budgets = config.get("budgets") or {}
+    if not isinstance(budgets, dict):
+        raise ValueError("budgets must be a mapping")
+    cap = budgets.get("max_requests_per_run")
+    if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 0):
+        raise ValueError("budgets.max_requests_per_run must be a non-negative integer or null (uncapped)")
 
     crawler = config.get("crawler")
     if crawler is not None:
@@ -89,12 +72,12 @@ def validate_config(config: dict[str, Any]) -> None:
         if crawler.get("policy_profile") != "scope_only":
             raise ValueError("crawler.policy_profile must be 'scope_only'")
         if crawler.get("unsafe_methods", "allow") not in {"allow", "block"}:
-            raise ValueError("crawler.unsafe_methods must be allow | block (DR37)")
+            raise ValueError("crawler.unsafe_methods must be allow | block")
         discovery = crawler.get("api_permission_discovery", False)
         if not isinstance(discovery, bool):
             raise ValueError("crawler.api_permission_discovery must be a boolean")
         if discovery and not crawler["enabled"]:
-            raise ValueError("crawler.api_permission_discovery requires crawler.enabled (DR40)")
+            raise ValueError("crawler.api_permission_discovery requires crawler.enabled: discovery runs inside the crawl")
         tokens = crawler.get("blocked_unsafe_tokens")
         if tokens is not None and (
             not isinstance(tokens, list) or not all(isinstance(item, str) and item for item in tokens)
@@ -110,13 +93,16 @@ def validate_config(config: dict[str, Any]) -> None:
 
 _ISOLATION_MODES = {"fresh_objects", "read_only"}
 
+# Keys that no longer exist; a file that still holds one is refused.
+DELETED_KEYS = frozenset({"approval_scopes", "approved_patterns", "operation_overrides", "destructiveness"})
+
 
 def _reject_state_restoration(value: Any, location: str = "config") -> None:
-    """DR11 (2026-12-14): restoration is Phase 2; no run may count on a reset."""
+    """Refuse ``state_restoration`` anywhere in the file: no run may count on a reset of the target."""
     if isinstance(value, dict):
         for key, child in value.items():
             if str(key) == "state_restoration":
-                raise ValueError(f"{location}.state_restoration is not supported in Phase 1 (DR11)")
+                raise ValueError(f"{location}.state_restoration is not supported: no run may count on a reset of the target")
             _reject_state_restoration(child, f"{location}.{key}")
     elif isinstance(value, list):
         for index, child in enumerate(value):

@@ -1,6 +1,6 @@
 {
   "schema": "run",
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.1",
   "run_id": "r-20261214-01",
   "target": "crapi",
   "started_at": "2026-12-14T08:50:00Z",
@@ -23,11 +23,11 @@
   },
   "model_version": "m3",
   "contracts": {
-    "bundle": "1.0.0",
-    "run": "1.0.0",
-    "event": "1.0.0",
-    "finding": "1.0.0",
-    "vocab": "1.0.0",
+    "bundle": "1.2.1",
+    "run": "1.1.1",
+    "event": "1.0.2",
+    "finding": "1.0.1",
+    "vocab": "1.2.0",
     "registry": "0.1.0",
     "model": "0.1.0",
     "families_schema": "0.1"

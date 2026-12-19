@@ -15,8 +15,8 @@ from typing import Any, Literal, Sequence
 
 from src.spec.loader import NormalizedSpec
 
-_MAX_DEPTH = 32
-_TIER_RANK = {"confirmed": 0, "har": 1, "spec": 2, "refuted": 3}
+_MAX_DEPTH = 32   # deepest schema or body nesting walked
+_TIER_RANK = {"confirmed": 0, "har": 1, "spec": 2, "refuted": 3}   # edge tier -> sort rank, strongest first
 
 
 @dataclass(frozen=True)
@@ -24,17 +24,18 @@ class DependencyEdge:
     """Directed producer.op.field -> consumer.op.param dependency edge."""
 
     producer_op: str
-    producer_field: str
+    producer_field: str                      # response field that yields the value
     consumer_op: str
-    consumer_param: str
-    tier: Literal["spec", "har", "confirmed", "refuted"]
-    basis: str = ""
-    observation_count: int = 0
+    consumer_param: str                      # parameter or body field that takes it
+    tier: Literal["spec", "har", "confirmed", "refuted"]   # strength of the evidence for the edge
+    basis: str = ""                          # name_type | openapi_link | har_observed
+    observation_count: int = 0               # same-actor HAR pairs where the value flowed
     reason: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def _mapping(value: Any) -> dict[str, Any]:
+    """A dict, or a JSON string decoding to one; anything else gives {}."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -44,6 +45,7 @@ def _mapping(value: Any) -> dict[str, Any]:
 
 
 def _schema_fields(schema: Any, prefix: str = "", depth: int = 0) -> list[tuple[str, dict[str, Any]]]:
+    """(dotted path, property schema) of every property of a schema, array items flattened."""
     if depth >= _MAX_DEPTH or not isinstance(schema, dict):
         return []
     out: list[tuple[str, dict[str, Any]]] = []
@@ -61,6 +63,7 @@ def _schema_fields(schema: Any, prefix: str = "", depth: int = 0) -> list[tuple[
 
 
 def _compatible(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Can a value of one schema type feed the other? An untyped side always can."""
     a, b = left.get("type"), right.get("type")
     if a is None or b is None or a == b:
         return True
@@ -68,6 +71,7 @@ def _compatible(left: dict[str, Any], right: dict[str, Any]) -> bool:
 
 
 def _response_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Fields of every response schema of an operation."""
     values = []
     for status in sorted(operation.response_schemas):
         media = operation.response_schemas[status]
@@ -77,6 +81,7 @@ def _response_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _request_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Fields of every request body schema of an operation."""
     values = []
     body = operation.request_body or {}
     for media_type in sorted(body.get("content", {})):
@@ -87,6 +92,7 @@ def _request_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _scalar_values(value: Any, prefix: str = "", depth: int = 0) -> list[tuple[str, Any]]:
+    """(dotted path, leaf value) of every scalar in a JSON body, list items flattened."""
     if depth > _MAX_DEPTH:
         return []
     out: list[tuple[str, Any]] = []
@@ -103,6 +109,7 @@ def _scalar_values(value: Any, prefix: str = "", depth: int = 0) -> list[tuple[s
 
 
 def _usable(value: Any) -> bool:
+    """Is a value distinctive enough to link two requests? Small numbers, short and redacted strings are not."""
     if isinstance(value, bool) or value is None:
         return False
     if isinstance(value, (int, float)):
@@ -114,14 +121,17 @@ def _usable(value: Any) -> bool:
 
 
 def _event_body(event: dict[str, Any], key: str) -> dict[str, Any]:
+    """An event's request or response body as a dict."""
     return _mapping(event.get(key))
 
 
 def _event_order(event: dict[str, Any], index: int) -> tuple[Any, ...]:
+    """Sort key putting events in capture order."""
     return (event.get("ts") or "", event.get("ordinal", event.get("sequence", index)), index)
 
 
 def _event_param_values(event: dict[str, Any], operation: Any | None = None) -> list[tuple[str, Any]]:
+    """(parameter, value) pairs a request sent: body fields, query pairs and path parameters."""
     vals = _scalar_values(_event_body(event, "request_redacted"))
     query = _mapping(event.get("query"))
     vals.extend((str(k), v) for k, v in query.items())
@@ -140,6 +150,7 @@ def _event_param_values(event: dict[str, Any], operation: Any | None = None) -> 
 
 
 def _spec_edges(spec: NormalizedSpec) -> dict[tuple[str, str, str, str], str]:
+    """Edges the spec alone implies (matching name and type, or an OpenAPI link) -> their basis."""
     result: dict[tuple[str, str, str, str], str] = {}
     by_id = {op.operation_id: op for op in spec.operations}
     for producer in spec.operations:
@@ -159,7 +170,6 @@ def _spec_edges(spec: NormalizedSpec) -> dict[tuple[str, str, str, str], str]:
                         if _compatible(schema, target_schema):
                             edge = (producer.operation_id, field_path, consumer.operation_id, target_name)
                             result.setdefault(edge, "name_type")
-    # OpenAPI links preserved in normalized response objects.
     for producer in spec.operations:
         for status, response in sorted(producer.responses.items()):
             links = response.get("links", {}) if isinstance(response, dict) else {}
@@ -184,6 +194,7 @@ def _spec_edges(spec: NormalizedSpec) -> dict[tuple[str, str, str, str], str]:
 
 
 def _resource_heuristic(producer: Any, consumer: Any, target_name: str) -> bool:
+    """``create_<noun>`` feeds ``<noun>_id`` on a route containing ``/<noun>``."""
     noun_match = re.search(r"create_([a-z0-9]+)", producer.operation_id.lower())
     if not noun_match:
         return False

@@ -12,13 +12,14 @@ import yaml
 from src.common.logging import configure_component_logging, log_context
 
 logger = logging.getLogger(__name__)
-_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}   # path-item keys that are operations
 
 
 class _UniqueKeySafeLoader(yaml.SafeLoader):
     """Safe YAML loader that rejects duplicate keys in source mappings."""
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        """Build a mapping; a repeated key raises, merge keys and unhashable keys are skipped."""
         seen: set[Any] = set()
         for key_node, _ in node.value:
             if key_node.tag == "tag:yaml.org,2002:merge":
@@ -49,12 +50,12 @@ class NormalizedOperation:
     operation_id: str
     method: str
     route_template: str
-    parameters: tuple[dict[str, Any], ...] = ()
+    parameters: tuple[dict[str, Any], ...] = ()      # path-level and operation parameters, merged
     request_body: dict[str, Any] | None = None
-    response_schemas: dict[str, dict[str, Any]] = field(default_factory=dict)
-    responses: dict[str, Any] = field(default_factory=dict)
-    servers: tuple[dict[str, Any], ...] = ()
-    security: tuple[dict[str, list[str]], ...] | None = None
+    response_schemas: dict[str, dict[str, Any]] = field(default_factory=dict)   # status -> media type -> schema
+    responses: dict[str, Any] = field(default_factory=dict)                     # raw response objects, links included
+    servers: tuple[dict[str, Any], ...] = ()         # nearest declared servers
+    security: tuple[dict[str, list[str]], ...] | None = None   # operation security; None inherits the document's
     tags: tuple[str, ...] = ()
     summary: str | None = None
     description: str | None = None
@@ -69,16 +70,17 @@ class NormalizedOperation:
 class NormalizedSpec:
     """Normalized OpenAPI document summary and its ordered operations."""
 
-    source: str
-    openapi: str
+    source: str                              # absolute path of the document
+    openapi: str                             # OpenAPI version, 3.x
     info: dict[str, Any]
     servers: tuple[dict[str, Any], ...]
-    security: tuple[dict[str, list[str]], ...] | None
-    schemas: dict[str, Any]
+    security: tuple[dict[str, list[str]], ...] | None   # document-wide security requirements
+    schemas: dict[str, Any]                  # components.schemas, resolved
     security_schemes: dict[str, Any]
-    operations: tuple[NormalizedOperation, ...]
+    operations: tuple[NormalizedOperation, ...]   # in document order
 
     def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable mapping for downstream modules."""
         return {
             "source": self.source,
             "openapi": self.openapi,
@@ -92,6 +94,7 @@ class NormalizedSpec:
 
 
 def _pointer(document: Mapping[str, Any], ref: str) -> Any:
+    """Value a local JSON Pointer ``#/...`` names in the document."""
     if not ref.startswith("#/"):
         raise SpecLoadError(f"only local JSON Pointer references are supported: {ref!r}")
     current: Any = document
@@ -164,6 +167,7 @@ def _resolve(
 
 
 def _servers(value: Any) -> tuple[dict[str, Any], ...]:
+    """Validated ``servers`` array."""
     if value is None:
         return ()
     if not isinstance(value, list):
@@ -177,6 +181,7 @@ def _servers(value: Any) -> tuple[dict[str, Any], ...]:
 
 
 def _security(value: Any, *, where: str) -> tuple[dict[str, list[str]], ...] | None:
+    """Validated ``security`` array; None when absent."""
     if value is None:
         return None
     if not isinstance(value, list):
@@ -193,6 +198,7 @@ def _security(value: Any, *, where: str) -> tuple[dict[str, list[str]], ...] | N
 
 
 def _normalize_parameters(path_parameters: Any, operation_parameters: Any) -> tuple[dict[str, Any], ...]:
+    """Merge path-level and operation parameters; an operation parameter overrides one with the same name and location."""
     if not isinstance(path_parameters, (list, tuple)) or not isinstance(
         operation_parameters, (list, tuple)
     ):
@@ -201,7 +207,8 @@ def _normalize_parameters(path_parameters: Any, operation_parameters: Any) -> tu
     for parameter in (*path_parameters, *operation_parameters):
         if not isinstance(parameter, dict):
             raise SpecLoadError("parameters must be parameter objects")
-        name, location = parameter.get("name"), parameter.get("in")
+        name = parameter.get("name")
+        location = parameter.get("in")
         if not isinstance(name, str) or not isinstance(location, str):
             raise SpecLoadError("each parameter must define string name and in fields")
         if location not in {"path", "query", "header", "cookie"}:
@@ -215,6 +222,7 @@ def _normalize_parameters(path_parameters: Any, operation_parameters: Any) -> tu
 
 
 def _response_schemas(responses: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """status -> media type -> schema, for every response that has one."""
     schemas: dict[str, dict[str, Any]] = {}
     for status_code, response in responses.items():
         content = response.get("content", {}) if isinstance(response, dict) else {}
@@ -227,6 +235,7 @@ def _response_schemas(responses: Mapping[str, Any]) -> dict[str, dict[str, Any]]
 
 
 def _operation_id(method: str, route: str, operation: Mapping[str, Any]) -> str:
+    """The declared operationId, else ``"METHOD /route"``."""
     supplied = operation.get("operationId")
     if supplied is not None:
         if not isinstance(supplied, str) or not supplied.strip():
@@ -236,6 +245,7 @@ def _operation_id(method: str, route: str, operation: Mapping[str, Any]) -> str:
 
 
 def _parse_document(path: Path) -> dict[str, Any]:
+    """Read and check the top level of an OpenAPI 3 document."""
     try:
         with path.open("r", encoding="utf-8-sig") as handle:
             document = yaml.load(handle, Loader=_UniqueKeySafeLoader)

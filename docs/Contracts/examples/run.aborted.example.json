@@ -1,0 +1,80 @@
+{
+  "schema": "run",
+  "schema_version": "1.1.1",
+  "run_id": "r-20261215-02",
+  "target": "crapi",
+  "started_at": "2026-12-15T08:00:00Z",
+  "finished_at": "2026-12-15T08:21:40Z",
+  "status": "aborted",
+  "seed_id": "crapi-seed-v1",
+  "isolation_mode": "fresh_objects",
+  "policy_source": "hybrid",
+  "crawler": {
+    "enabled": false,
+    "api_permission_discovery": false
+  },
+  "hashes": {
+    "config": "f6cc4413207e92be",
+    "allowlist": "e6e828cca225f204",
+    "tags": "13efa3fa80cb8174",
+    "inventory": "0229bcf860a01f5c",
+    "hints": "2d841aace6c999c6",
+    "families_yaml": "5f0117e2d5ed4bad"
+  },
+  "model_version": "m3",
+  "contracts": {
+    "bundle": "1.2.1",
+    "run": "1.1.1",
+    "event": "1.0.2",
+    "finding": "1.0.1",
+    "vocab": "1.2.0",
+    "registry": "0.1.0",
+    "model": "0.1.0",
+    "families_schema": "0.1"
+  },
+  "counts": {
+    "events_by_origin": {
+      "system": 412,
+      "crawler": 0,
+      "import": 96
+    },
+    "forwarded": 405,
+    "blocked": 7,
+    "dry_run": 0,
+    "no_verdict": {
+      "not_forwarded": 3,
+      "incomplete": 0,
+      "actor_unavailable": 0,
+      "invalid_request": 2
+    },
+    "judged": {
+      "violation": 6,
+      "safe": 6,
+      "needs_review": 6
+    },
+    "expectation_missing_by_oracle": {
+      "differential_authorization": 1,
+      "property_policy_diff": 0,
+      "state_invariant": 0
+    },
+    "skipped_by_config": 2,
+    "unplanted_operations": 4
+  },
+  "queue_stats": {
+    "dropped": 0
+  },
+  "abort": {
+    "reason": "target_server_error",
+    "stage": "probe",
+    "at": "2026-12-15T08:21:37Z",
+    "control_seq": 7
+  },
+  "control_summary": {
+    "decreases": 4,
+    "holds": 1,
+    "seconds_throttled": 312.5,
+    "min_rate": 1.25,
+    "final_level": "stopped",
+    "resent_steps": 2
+  }
+}

@@ -1,0 +1,59 @@
+# Lab ground truth: the effect tag of each lab operation (DR21 vocabulary).
+# Moved here from config/<app>/gateway.yaml `operation_overrides` when declared
+# destructiveness was deleted from the system (owner ruling 2026-12-16). The system
+# never reads this file; it is for validate_custom.py and for scoring S5 classification.
+
+shopflow:
+  "POST /auth/logout": create
+  "GET /me": read
+  "GET /products": read
+  "POST /products": create
+  "PATCH /products/{product_id}": mutate
+  "GET /orders": read
+  "POST /orders": create
+  "GET /orders/{order_id}": read
+  "PATCH /orders/{order_id}": mutate
+  "POST /orders/{order_id}/apply-coupon": mutate
+  "POST /orders/{order_id}/pay": advance
+  "POST /orders/{order_id}/ship": advance
+  "POST /orders/{order_id}/deliver": advance
+  "POST /orders/{order_id}/cancel": advance
+  "GET /orders/{order_id}/invoice": read
+  "POST /orders/{order_id}/refund": advance
+  "GET /refunds/{refund_id}": read
+  "POST /refunds/{refund_id}/approve": advance
+  "GET /coupons": read
+  "POST /coupons": create
+  "GET /reports/sales": read
+  "POST /auth/login": create
+  "POST /_lab/reset": terminal
+  "GET /_lab/health": read
+tenantdesk:
+  "POST /auth/logout": create
+  "GET /users/me": read
+  "PATCH /users/me": mutate
+  "GET /users": read
+  "POST /users": create
+  "GET /users/{user_id}": read
+  "DELETE /users/{user_id}": terminal
+  "GET /tickets": read
+  "POST /tickets": create
+  "GET /tickets/{ticket_id}": read
+  "PATCH /tickets/{ticket_id}": mutate
+  "DELETE /tickets/{ticket_id}": terminal
+  "POST /tickets/{ticket_id}/comments": create
+  "GET /tickets/{ticket_id}/comments": read
+  "POST /tickets/{ticket_id}/assign": advance
+  "POST /tickets/{ticket_id}/transition": advance
+  "GET /documents": read
+  "POST /documents": create
+  "GET /documents/{doc_id}": read
+  "PUT /documents/{doc_id}": mutate
+  "DELETE /documents/{doc_id}": terminal
+  "POST /documents/{doc_id}/share": mutate
+  "POST /documents/{doc_id}/submit": advance
+  "POST /documents/{doc_id}/approve": advance
+  "GET /admin/audit": read
+  "POST /auth/login": create
+  "POST /_lab/reset": terminal
+  "GET /_lab/health": read

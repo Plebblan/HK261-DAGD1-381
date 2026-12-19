@@ -15,7 +15,8 @@ writes redacted SQLite, JSONL and HAR artifacts. The --direct option is a
 debug-only bypass and never produces KPI-eligible gateway evidence.
 
 Each trace resets its disposable target unless --no-reset is supplied. A
-reset is a configured extra method approved via run configuration (`lab_capture`).
+reset is a lab control call sent straight to the target, never through the proxy
+(it is in `excluded_operations` of config/<app>/config.yaml).
 """
 import argparse, hashlib, json, os, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
@@ -236,9 +237,13 @@ def run_trace(path, base=None, reset=True, verbose=True, direct=False, run_id=No
         print(f"  Target flags: {flag_state['mode']} "
               f"(expected={flag_state['expected_flags']}, active={flag_state['active_flags']})")
     if reset:
-        st, p = http(base, "POST", "/_lab/reset", headers={"X-Lab-Key": LAB_KEY, **ctl_headers(approval=True)})
+        # Lab control path: the reset goes straight to the disposable target, never through the
+        # recording proxy. The system config excludes it (excluded_operations, owner 2026-12-16), and
+        # coverage ignores control traffic anyway.
+        reset_base = DIRECT_URL[app]
+        st, p = http(reset_base, "POST", "/_lab/reset", headers={"X-Lab-Key": LAB_KEY})
         if st != 200:
-            raise SystemExit(f"{t['id']}: reset failed ({st} {p}); are the app{'' if direct else ' and gateway'} up at {base}?")
+            raise SystemExit(f"{t['id']}: reset failed ({st} {p}); is the app up at {reset_base}?")
     tokens, vars_, evidence, failures, denials = {}, {}, [], 0, 0
     for i, step in enumerate(t["steps"]):
         actor = step["actor"]

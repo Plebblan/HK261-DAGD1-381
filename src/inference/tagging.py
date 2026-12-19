@@ -7,15 +7,20 @@ from typing import Any, Sequence
 
 
 class DestructivenessTag(str, Enum):
-    """Operation destructiveness classification used by gateway policy and probes."""
+    """Operation destructiveness classification used by the send policy and probes.
 
-    READ = "read"
-    CREATE = "create"
-    MUTATE = "mutate"
-    ADVANCE = "advance"
-    TERMINAL = "terminal"
-    SESSION_AFFECTING = "session_affecting"
-    UNKNOWN = "unknown"
+    Members are listed least to most restrictive, the order of
+    ``send_policy.RESTRICTIVENESS``; ``UNKNOWN`` is outside the order.
+    """
+
+    READ = "read"                           # no observable change
+    CREATE = "create"                       # creates a new object
+    MUTATE = "mutate"                       # changes fields of an existing object
+    ADVANCE = "advance"                     # moves an object to another workflow state
+    TERMINAL_PLANTED = "terminal_planted"   # deletes or takes over an object the run planted
+    SESSION_AFFECTING = "session_affecting" # changes or ends the caller's session
+    TERMINAL = "terminal"                   # destroys anything else
+    UNKNOWN = "unknown"                     # not classified yet
 
 
 def infer_destructiveness_tags(

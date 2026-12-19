@@ -12,6 +12,7 @@ from collections import deque
 from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any, Mapping
 
+from src.common.control import ControlPort, Signal
 from src.common.redaction import redact_log_text
 
 from .store import Store
@@ -25,21 +26,25 @@ class AuditUnavailable(RuntimeError):
 
 @dataclass(frozen=True)
 class WriterHealth:
-    depth: int
-    uncommitted_bytes: int
-    pressure: float
-    state: str
+    """Point-in-time view of the writer queue."""
+
+    depth: int                               # records queued or being committed
+    uncommitted_bytes: int                   # their serialized size
+    pressure: float                          # fullness of the queue, 0..1, by records or bytes
+    state: str                               # healthy | throttled | paused | degraded
     last_error: str | None
-    pressure_state: str
+    pressure_state: str                      # normal | throttled | paused
 
 
 @dataclass
 class _Write:
-    kind: str
+    """One queued record and the future its caller waits on."""
+
+    kind: str                                # event | response | control
     payload: Any
-    loop: asyncio.AbstractEventLoop | None
+    loop: asyncio.AbstractEventLoop | None   # loop that owns ``future``
     future: asyncio.Future[Any] | None
-    size: int
+    size: int                                # serialized size, counted against queue_max_bytes
     queued_at: float
 
 
@@ -58,6 +63,8 @@ class StoreWriter:
         pause_threshold: float = 0.9,
         audit_timeout_ms: int = 2_000,
         run_id: str | None = None,
+        control: ControlPort | None = None,
+        writer_retries: int = 5,
     ):
         if min(batch_max_events, queue_max_events, queue_max_bytes, audit_timeout_ms) <= 0 or batch_max_ms < 0:
             raise ValueError("writer limits must be positive (batch_max_ms may be zero)")
@@ -72,28 +79,36 @@ class StoreWriter:
         self.pause_threshold = pause_threshold
         self.audit_timeout = audit_timeout_ms / 1000
         self.run_id = run_id
-        self._condition = threading.Condition()
+        # Queue pressure pushes congestion; `writer_retries` consecutive failed
+        # commits push stop(writer_unhealthy).
+        self.control = control
+        if writer_retries < 1:
+            raise ValueError("writer_retries must be positive")
+        self.writer_retries = writer_retries
+        self._consecutive_failures = 0                  # failed commits in a row
+        self._condition = threading.Condition()         # guards every field below
         self._queue: deque[_Write] = deque()
-        self._outstanding_events = 0
+        self._outstanding_events = 0                    # admitted and not yet finished
         self._outstanding_bytes = 0
-        self._high_events = 0
+        self._high_events = 0                           # high-water marks
         self._high_bytes = 0
         self._throttled_seconds = 0.0
         self._paused_seconds = 0.0
         self._last_pressure_change = time.monotonic()
-        self._last_pressure_state = "normal"
+        self._last_pressure_state = "normal"            # normal | throttled | paused
         self._write_failures = 0
-        self._incomplete_events = 0
+        self._incomplete_events = 0                     # events that could not be committed
         self._dropped = 0
         self._last_error: str | None = None
-        self._degraded_persisted = False
-        self._state = "healthy"
+        self._degraded_persisted = False                # the run is already marked degraded in the store
+        self._state = "healthy"                         # healthy | degraded; degraded admits nothing
         self._closing = False
         self._thread = threading.Thread(target=self._run, name="store-writer-batcher", daemon=True)
         self._thread.start()
 
     @staticmethod
     def _size(payload: Any) -> int:
+        """Serialized size of a payload in bytes; 1 when it cannot be serialized."""
         try:
             return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8"))
         except Exception:
@@ -101,6 +116,7 @@ class StoreWriter:
 
     @staticmethod
     def _record(value: Any) -> dict[str, Any]:
+        """A mapping or dataclass instance as a plain dict."""
         if isinstance(value, Mapping):
             return dict(value)
         if is_dataclass(value) and not isinstance(value, type):
@@ -108,11 +124,13 @@ class StoreWriter:
         raise TypeError("writer records must be mappings or dataclass instances")
 
     def _pressure_locked(self) -> float:
+        """Queue fullness 0..1, the larger of the record and byte ratios."""
         event_pressure = self._outstanding_events / self.queue_max_events
         byte_pressure = self._outstanding_bytes / self.queue_max_bytes
         return min(1.0, max(event_pressure, byte_pressure))
 
     def _set_pressure_state_locked(self, pressure: float, now: float) -> None:
+        """Update the pressure state and its time totals; push congestion while not normal."""
         state = "paused" if pressure >= self.pause_threshold else "throttled" if pressure >= self.throttle_threshold else "normal"
         elapsed = max(0.0, now - self._last_pressure_change)
         if self._last_pressure_state == "throttled":
@@ -121,8 +139,12 @@ class StoreWriter:
             self._paused_seconds += elapsed
         self._last_pressure_state = state
         self._last_pressure_change = now
+        if state != "normal" and self.control is not None:
+            # RunControl coalesces store signals to one decrease per send interval.
+            self.control.push(Signal("store", "congestion", f"writer_{state}"))
 
     def health(self) -> WriterHealth:
+        """Current queue depth, pressure and state."""
         with self._condition:
             pressure = self._pressure_locked()
             now = time.monotonic()
@@ -136,6 +158,7 @@ class StoreWriter:
             return WriterHealth(self._outstanding_events, self._outstanding_bytes, pressure, state, self._last_error, pressure_state)
 
     def _admit(self, item: _Write, timeout: float) -> None:
+        """Queue a record, waiting for room until ``timeout``; raises :class:`AuditUnavailable`."""
         deadline = time.monotonic() + timeout
         with self._condition:
             if self._closing or self._state != "healthy":
@@ -160,6 +183,7 @@ class StoreWriter:
             self._condition.notify_all()
 
     async def _submit(self, kind: str, payload: Any, *, size_payload: Any = None) -> Any:
+        """Queue a record and wait for its commit, all within the audit timeout."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.audit_timeout
         future: asyncio.Future[Any] = loop.create_future()
@@ -179,19 +203,42 @@ class StoreWriter:
         except AuditUnavailable:
             raise
 
+    def _note_commit(self, ok: bool) -> None:
+        """Count a commit result; too many failures in a row push ``stop(writer_unhealthy)``."""
+        with self._condition:
+            self._consecutive_failures = 0 if ok else self._consecutive_failures + 1
+            exhausted = self._consecutive_failures >= self.writer_retries
+        if exhausted and self.control is not None:
+            self.control.push(Signal("store", "stop", "writer_unhealthy"))
+
+    async def _submit_counted(self, kind: str, payload: Any) -> Any:
+        """``_submit`` that also counts the result; a bad record does not count as a writer failure."""
+        try:
+            result = await self._submit(kind, payload)
+        except AuditUnavailable:
+            self._note_commit(False)
+            raise
+        except BaseException as exc:
+            if not self._is_data_error(exc):
+                self._note_commit(False)
+            raise
+        self._note_commit(True)
+        return result
+
     async def write_event(self, event: Mapping[str, Any]) -> None:
         """Commit the request-side event before the caller forwards its request."""
-        await self._submit("event", self._record(event))
+        await self._submit_counted("event", self._record(event))
 
     async def write_response(self, response: Mapping[str, Any]) -> None:
         """Commit the response side before the caller releases the response."""
-        await self._submit("response", self._record(response))
+        await self._submit_counted("response", self._record(response))
 
     async def write_control(self, cmd: Any) -> Any:
         """Commit a control operation (method name plus kwargs, or a callable)."""
-        return await self._submit("control", cmd)
+        return await self._submit_counted("control", cmd)
 
     def _mark_unhealthy(self, error: str) -> None:
+        """Enter ``degraded`` and mark the run degraded in the store once."""
         persist_degraded = False
         with self._condition:
             self._state = "degraded"
@@ -210,18 +257,21 @@ class StoreWriter:
 
     @staticmethod
     def _record_error(item: _Write, error: BaseException) -> str:
+        """Redacted error message naming the record that failed."""
         record_id = item.payload.get("event_id") if isinstance(item.payload, Mapping) else None
         context = f" {item.kind} record {record_id}" if record_id else f" {item.kind} record"
         message = redact_log_text(str(error)).strip() or type(error).__name__
         return f"Store write failed after one retry:{context}: {type(error).__name__}: {message}"
 
     def _persist_degraded(self) -> None:
+        """Mark the run degraded in the store; failures are only logged."""
         try:
             self.store.mark_run_degraded(run_id=self.run_id)  # type: ignore[arg-type]
         except Exception:
             logger.exception("store writer could not persist degraded run state", extra={"run_id": self.run_id})
 
     def _resolve(self, item: _Write, *, result: Any = None, error: BaseException | None = None) -> None:
+        """Complete the caller's future from the writer thread."""
         if item.loop is None or item.future is None:
             return
         def finish() -> None:
@@ -238,9 +288,11 @@ class StoreWriter:
 
     @staticmethod
     def _is_data_error(error: BaseException) -> bool:
+        """Is this a fault of the record rather than of the store?"""
         return isinstance(error, (sqlite3.IntegrityError, sqlite3.DataError, ValueError, TypeError, KeyError, OverflowError))
 
     def _execute_control(self, command: Any) -> Any:
+        """Run one control command: a callable on the store, or a listed store method with kwargs."""
         if callable(command):
             return command(self.store)
         if isinstance(command, Mapping):
@@ -250,11 +302,13 @@ class StoreWriter:
             method, kwargs = command
         else:
             raise ValueError("control command must be callable, (method, kwargs), or a mapping")
-        if method not in {"create_run", "put_model", "upsert_finding", "record_actor_session"}:
+        if method not in {"create_run", "put_model", "put_finding", "record_actor_session", "add_run_counters", "set_model_version",
+                          "merge_event_metadata", "append_control_event"}:
             raise ValueError(f"unsupported store control command: {method!r}")
         return getattr(self.store, method)(**dict(kwargs))
 
     def _finish_batch(self, batch: list[_Write]) -> None:
+        """Commit a batch in one transaction; on failure retry each record alone."""
         if not batch:
             return
         kind = batch[0].kind
@@ -303,6 +357,7 @@ class StoreWriter:
                 self._condition.notify_all()
 
     def _run(self) -> None:
+        """Writer thread: group queued records of one kind into batches until closed."""
         while True:
             with self._condition:
                 while not self._queue:
@@ -324,6 +379,7 @@ class StoreWriter:
             self._finish_batch(batch)
 
     def flush(self, timeout: float | None = None) -> None:
+        """Wait until every queued record is finished; raises if the writer is degraded."""
         deadline = None if timeout is None else time.monotonic() + timeout
         with self._condition:
             while self._outstanding_events:
@@ -335,6 +391,7 @@ class StoreWriter:
                 raise AuditUnavailable(self._last_error or "writer is degraded")
 
     def stats(self) -> dict[str, Any]:
+        """Queue statistics for ``run.json`` ``queue_stats``."""
         with self._condition:
             now = time.monotonic()
             self._set_pressure_state_locked(self._pressure_locked(), now)
@@ -349,6 +406,7 @@ class StoreWriter:
             }
 
     def close(self, timeout: float | None = None) -> None:
+        """Drain the queue, stop the thread and store the final queue statistics."""
         with self._condition:
             if not self._closing:
                 self._closing = True

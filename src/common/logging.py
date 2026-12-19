@@ -13,6 +13,7 @@ from typing import Any, Iterator, Mapping
 
 from .redaction import redact_log_text
 
+# Identifiers attached to every log record written in the current context.
 _run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("log_run_id", default=None)
 _event_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("log_event_id", default=None)
 _operation_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -22,17 +23,20 @@ _component: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "log_component", default=None
 )
 _actor: contextvars.ContextVar[str | None] = contextvars.ContextVar("log_actor", default=None)
-_handlers: dict[tuple[str, str], RotatingFileHandler] = {}
+_handlers: dict[tuple[str, str], RotatingFileHandler] = {}   # (log folder, logger name) -> its file handler
 _lock = threading.RLock()
-_COMPONENT_NAME = re.compile(r"[A-Za-z0-9_-]+\Z")
+_COMPONENT_NAME = re.compile(r"[A-Za-z0-9_-]+\Z")               # a component name is also its file name
 
 
 class _RedactionContextFilter(logging.Filter):
+    """Fills the context identifiers of each record and redacts its message and traceback."""
+
     def __init__(self, run_id: str | None):
         super().__init__()
         self.run_id = run_id
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Add identifiers and redact the record in place; never drops it."""
         record.run_id = getattr(record, "run_id", None) or _run_id.get() or self.run_id or "-"
         record.event_id = getattr(record, "event_id", None) or _event_id.get() or "-"
         record.operation_id = (

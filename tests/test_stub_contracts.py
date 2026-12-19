@@ -19,11 +19,12 @@ def test_every_src_package_imports() -> None:
 def test_pipeline_stage_order() -> None:
     assert STAGE_ORDER == (
         "ingest",
+        "crawl",            # S1b, optional (DR23)
         "analyze",
         "allowlist",
         "plant",
         "infer",
-        "freeze",
+        "assemble_freeze",  # S6 (DR33)
         "probe",
         "oracle",
         "report",

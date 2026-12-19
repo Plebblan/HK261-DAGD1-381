@@ -27,12 +27,12 @@ class ImportedExchange:
     url: str
     request_headers: dict[str, str] = field(default_factory=dict)
     request_body: bytes | str | None = None
-    response_status: int | None = None
+    response_status: int | None = None       # None when the capture has no response
     response_headers: dict[str, str] = field(default_factory=dict)
     response_body: bytes | str | None = None
-    timestamp: str | None = None
-    source_file: str | None = None
-    ordinal: int | None = None
+    timestamp: str | None = None             # when the request was sent, as the capture states it
+    source_file: str | None = None           # absolute path of the capture file
+    ordinal: int | None = None               # position of the entry in its file
 
 
 @dataclass(frozen=True)
@@ -40,14 +40,14 @@ class IngestReport:
     """Summary of an ingestion run including HAR coverage and rejected entries."""
 
     total_entries: int = 0
-    imported_count: int = 0
-    rejected_count: int = 0
-    unattributed_count: int = 0
+    imported_count: int = 0                  # events the store accepted
+    rejected_count: int = 0                  # entries the normalizer refused
+    unattributed_count: int = 0              # events whose actor stayed unknown
     operations_observed: tuple[str, ...] = ()
     actors_observed: tuple[str, ...] = ()
-    errors: tuple[str, ...] = ()
-    operation_counts: dict[str, int] = field(default_factory=dict)
-    actor_counts: dict[str, int] = field(default_factory=dict)
+    errors: tuple[str, ...] = ()             # one line per rejected entry
+    operation_counts: dict[str, int] = field(default_factory=dict)   # operation id -> events
+    actor_counts: dict[str, int] = field(default_factory=dict)       # actor -> events
 
 
 def detect_format(path: Path) -> str:
@@ -87,7 +87,8 @@ def ingest_file(
     errors: list[str] = []
     operation_counts: dict[str, int] = {}
     actor_counts: dict[str, int] = {}
-    rejected_count = unattributed_count = 0
+    rejected_count = 0
+    unattributed_count = 0
 
     for exchange in exchanges:
         try:
@@ -165,7 +166,6 @@ def ingest_file(
             "raw_body_hash": normalized.raw_body_hash,
             "request_fingerprint": normalized.request_fingerprint,
             "response_hash": hashlib.sha256(raw_response_body).hexdigest() if exchange.response_status is not None else None,
-            "case_id": None,
             "undocumented": undocumented,
             "source_file": file_path,
             "metadata": {
@@ -211,12 +211,14 @@ def ingest_file(
 
 
 def _raw_bytes(body: bytes | str | None) -> bytes:
+    """Body as bytes; a missing body is empty."""
     if body is None:
         return b""
     return body if isinstance(body, bytes) else body.encode("utf-8")
 
 
 def _body_value(body: bytes | str | None, headers: dict[str, str]) -> Any:
+    """Body for storage: parsed JSON for a JSON content type, else text, else base64."""
     if body is None:
         return None
     raw = _raw_bytes(body)
@@ -234,6 +236,7 @@ def _body_value(body: bytes | str | None, headers: dict[str, str]) -> Any:
 
 
 def _redact_query(query: str) -> str:
+    """Query string with the values of credential-like keys masked."""
     sensitive = ("authorization", "password", "passwd", "secret", "token", "api_key", "client_secret")
     return urlencode([
         (key, "[REDACTED]" if any(word in key.lower().replace("-", "_") for word in sensitive) else value)
@@ -242,10 +245,12 @@ def _redact_query(query: str) -> str:
 
 
 def _segments(path: str) -> list[str]:
+    """Path segments without the leading and trailing slash."""
     return path.strip("/").split("/") if path.strip("/") else []
 
 
 def _match_operation(method: str, path: str, operations: Any) -> str | None:
+    """Operation id matching method and path; the most literal segments win, then spec order."""
     matches: list[tuple[int, int, str]] = []
     actual = _segments(path)
     for order, operation in enumerate(operations or ()):
@@ -278,6 +283,7 @@ def _match_operation(method: str, path: str, operations: Any) -> str | None:
 
 
 def _bind_login_token(inventory: Any, exchange: ImportedExchange, request_body: Any, response_body: Any) -> None:
+    """Bind the token of a successful login response to the actor it names, so later requests resolve."""
     status = exchange.response_status
     if status is None or not 200 <= status < 300 or not isinstance(response_body, dict):
         return

@@ -1,12 +1,19 @@
-# Inventory schema: hosts, actors, optional seed_objects.
-# Credentials are environment variable names only; values are resolved at runtime.
+# Inventory contract 1.0.0 (docs/Contracts/INVENTORY.md). Sessions reference env vars here;
+# lab credentials may also be written in a session as password or token (DR51).
+schema_version: "1.0.0"
+target_id: tenantdesk
 hosts:
-  - "127.0.0.1:8001"
+  - {base_url: "http://127.0.0.1:8001"}
+auth:
+  login_operation: login
+  body: {username: "{identifier.username}", password: "{secret}"}
+  token_from: $.token
 actors:
   - label: actor-alice
     role: admin
     tenant: acme
-    credential_source: LAB_TENANTDESK_ALICE_PASSWORD
+    sessions:
+      - {session_id: actor-alice-1, password: pw-alice}
     identifiers:
       username: alice
       user_id: 1
@@ -14,7 +21,8 @@ actors:
   - label: actor-adam
     role: agent
     tenant: acme
-    credential_source: LAB_TENANTDESK_ADAM_PASSWORD
+    sessions:
+      - {session_id: actor-adam-1, password: pw-adam}
     identifiers:
       username: adam
       user_id: 2
@@ -22,7 +30,8 @@ actors:
   - label: actor-amy
     role: member
     tenant: acme
-    credential_source: LAB_TENANTDESK_AMY_PASSWORD
+    sessions:
+      - {session_id: actor-amy-1, password: pw-amy}
     identifiers:
       username: amy
       user_id: 3
@@ -30,7 +39,8 @@ actors:
   - label: actor-ann
     role: member
     tenant: acme
-    credential_source: LAB_TENANTDESK_ANN_PASSWORD
+    sessions:
+      - {session_id: actor-ann-1, password: pw-ann}
     identifiers:
       username: ann
       user_id: 4
@@ -38,7 +48,8 @@ actors:
   - label: actor-gina
     role: admin
     tenant: globex
-    credential_source: LAB_TENANTDESK_GINA_PASSWORD
+    sessions:
+      - {session_id: actor-gina-1, password: pw-gina}
     identifiers:
       username: gina
       user_id: 5
@@ -46,7 +57,8 @@ actors:
   - label: actor-greg
     role: agent
     tenant: globex
-    credential_source: LAB_TENANTDESK_GREG_PASSWORD
+    sessions:
+      - {session_id: actor-greg-1, password: pw-greg}
     identifiers:
       username: greg
       user_id: 6
@@ -54,7 +66,8 @@ actors:
   - label: actor-gus
     role: member
     tenant: globex
-    credential_source: LAB_TENANTDESK_GUS_PASSWORD
+    sessions:
+      - {session_id: actor-gus-1, password: pw-gus}
     identifiers:
       username: gus
       user_id: 7

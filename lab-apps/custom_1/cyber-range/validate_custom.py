@@ -310,10 +310,21 @@ for wid, steps in wf_steps.items():
         if (wid, act) not in covered_actions: err(f"workflow action {wid}/{act} is not exercised by any valid-sequence trace")
 
 # ------------------------------------------------------------------ shared OpenAPI-driven gateway config
+# Effect tags are lab ground truth (ground_truth/effect_tags.yaml); the system config no longer
+# declares destructiveness (owner ruling 2026-12-16). Tags a trace may only send with approval=true:
+NEEDS_APPROVAL = {"terminal", "session_affecting", "unknown"}
+KNOWN_TAGS = {"read", "create", "mutate", "advance"} | NEEDS_APPROVAL
+try:
+    import yaml as _yaml
+    effect_tags = _yaml.safe_load((R / "ground_truth/effect_tags.yaml").read_text(encoding="utf-8")) or {}
+except ImportError:
+    effect_tags = {}
+except Exception as ex:
+    effect_tags = {}; err(f"ground_truth/effect_tags.yaml: cannot parse: {ex}")
 compose = (REPO / "lab-apps/docker-compose.yml").read_text(encoding="utf-8") if (REPO / "lab-apps/docker-compose.yml").exists() else ""
 shared_configs = {}
 for app, port in (("tenantdesk", 8001), ("shopflow", 8002)):
-    config_path = REPO / "config" / app / "gateway.yaml"
+    config_path = REPO / "config" / app / "config.yaml"
     if not config_path.is_file():
         err(f"shared gateway: missing {config_path.relative_to(REPO)}")
         continue
@@ -340,36 +351,30 @@ for app, port in (("tenantdesk", 8001), ("shopflow", 8002)):
         err(f"shared gateway {app}: out_of_scope_default must be block")
     if cfg.get("undocumented_policy") != "block":
         err(f"shared gateway {app}: undocumented_policy must be block")
-    policy = cfg.get("destructiveness") or {}
-    enabled_tags, disabled_tags = set(policy.get("enabled_tags", [])), set(policy.get("disabled_tags", []))
-    if not enabled_tags or "unknown" not in disabled_tags:
-        err(f"shared gateway {app}: destructiveness must enable known tags and disable unknown")
-    overrides = cfg.get("operation_overrides") or {}
+    for deleted in ("destructiveness", "operation_overrides", "approved_patterns", "approval_scopes"):
+        if deleted in cfg:
+            err(f"shared gateway {app}: deleted key {deleted} must not appear in config.yaml")
+    tags = effect_tags.get(app) or {}
     model = {i: action for i, action in actions.items() if action.get("App") == app}
     for operation_id, action in model.items():
         key = f"{action['method']} {action['path']}"
-        override = overrides.get(key)
-        if not override:
-            err(f"shared gateway {app}: missing operation_overrides for {key}")
-            continue
-        kind = override.get("destructiveness", "unknown")
-        if kind == "unknown" or kind not in enabled_tags | disabled_tags:
-            err(f"shared gateway {app}: {key} has unclassified destructiveness {kind}")
-    extras = {f"{item['method']} {item['path']}": item for item in cfg.get("extra_methods", [])}
-    for key in ("POST /_lab/reset", "GET /_lab/health"):
-        if key not in overrides and key not in extras:
-            err(f"shared gateway {app}: missing shared control operation {key}")
-    if "POST /_lab/reset" in overrides and overrides["POST /_lab/reset"].get("destructiveness") not in disabled_tags:
-        err(f"shared gateway {app}: reset must be disabled unless explicitly approved")
-    if "POST /_lab/reset" in extras and extras["POST /_lab/reset"].get("destructiveness") not in disabled_tags:
-        err(f"shared gateway {app}: extra reset method must be disabled unless explicitly approved")
+        kind = tags.get(key)
+        if kind is None:
+            err(f"effect_tags {app}: missing ground-truth tag for {key}")
+        elif kind == "unknown" or kind not in KNOWN_TAGS:
+            err(f"effect_tags {app}: {key} has unclassified tag {kind}")
+    extras = {f"{item['method']} {item['path']}": item for item in cfg.get("extra_methods") or []}
+    if "GET /_lab/health" not in extras:
+        err(f"shared gateway {app}: missing shared control operation GET /_lab/health in extra_methods")
+    if "POST /_lab/reset" in extras or "POST /_lab/reset" not in (cfg.get("excluded_operations") or []):
+        err(f"shared gateway {app}: POST /_lab/reset must be in excluded_operations, not extra_methods (lab-side reset)")
+    if tags.get("POST /_lab/reset") not in NEEDS_APPROVAL:
+        err(f"effect_tags {app}: reset must carry a tag that needs explicit approval")
 
 if len(shared_configs) == 2:
     for app in ("tenantdesk", "shopflow"):
         cfg = shared_configs.get(app, {})
-        overrides = cfg.get("operation_overrides") or {}
-        extras = {f"{item['method']} {item['path']}": item for item in cfg.get("extra_methods", [])}
-        disabled_tags = set((cfg.get("destructiveness") or {}).get("disabled_tags", []))
+        tags = effect_tags.get(app) or {}
         for tf in sorted((R / "traces").glob("*.json")):
             trace = load(tf)
             if trace.get("app") != app:
@@ -384,9 +389,8 @@ if len(shared_configs) == 2:
                                and re.match("^" + re.sub(r"\{\w+\}", r"[^/]+", item["path"]) + "$", route)), None)
                 if not action:
                     continue
-                override = overrides.get(f"{method} {action['path']}")
-                kind = (override or {}).get("destructiveness", "unknown")
-                if kind in disabled_tags and not step.get("approval"):
+                kind = tags.get(f"{method} {action['path']}", "unknown")
+                if kind in NEEDS_APPROVAL and not step.get("approval"):
                     err(f"{trace['id']}:{step['id']}: {kind} operation needs explicit approval=true")
 
 print(f"checked {len(cases)} cases ({len(planted)} planted), {len(actions)} actions, {len(actors)} actors, "

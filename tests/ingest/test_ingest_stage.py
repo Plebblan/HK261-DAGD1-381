@@ -86,8 +86,7 @@ def test_ingest_never_stores_ground_truth_extensions(ingest_store, inventory, tm
     ingest_file(path, store=ingest_store, inventory=inventory, run_id="ingest-run")
     event = next(ingest_store.get_events(run_id="ingest-run"))
 
-    assert event["case_id"] is None
-    assert event["workflow_id"] is None
+    assert "case_id" not in event and "workflow_id" not in event  # no lab-label columns (DR16)
     assert event["sequence_id"] is None
     assert event["step_idx"] is None
     assert event["operation_id"] is None

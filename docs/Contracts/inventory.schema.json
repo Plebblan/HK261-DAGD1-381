@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "inventory-1.0.0.schema.json",
+  "$id": "urn:hk261:contracts:inventory:1.0.0",
   "title": "Inventory 1.0.0 (input contract, DRAFT)",
   "description": "config/<target>/inventory.yaml. Normative text: INVENTORY.md. If this schema and INVENTORY.md disagree, INVENTORY.md wins. Referential rules (names resolve to the OpenAPI document, roles, tenants, resources) are checked by the loader, not by this schema (INVENTORY.md §6).",
   "type": "object",
@@ -9,7 +9,7 @@
     "schema_version": { "const": "1.0.0" },
     "target_id": { "$ref": "#/$defs/name" },
     "hosts": {
-      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is gateway.yaml only.",
+      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is config.yaml only.",
       "type": "array",
       "items": {
         "oneOf": [
@@ -70,6 +70,21 @@
         "additionalProperties": false
       }
     },
+    "auth": {
+      "description": "How sessions log in (INVENTORY.md §3.1, DR47). Placeholders only, never secrets.",
+      "type": "object",
+      "required": ["login_operation", "token_from"],
+      "properties": {
+        "login_operation": { "type": "string" },
+        "body": { "type": "object" },
+        "token_from": { "type": "string", "pattern": "^(\\$\\S*|set-cookie:\\S+)$" },
+        "inject": { "type": "string", "pattern": "^(bearer|cookie:\\S+|header:\\S+)$" },
+        "refresh_operation": { "type": "string" },
+        "refresh_interval_s": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "patternProperties": { "^x-": {} },
+      "additionalProperties": false
+    },
     "resources": {
       "description": "Anchors resource names used in business_rules to the OpenAPI document.",
       "type": "array",
@@ -99,7 +114,7 @@
     },
 
     "credential": {
-      "description": "Reference to a secret, never the secret. env:NAME, dotenv:NAME, or login_flow (interactive/scripted login named in config). A bare NAME is the deprecated form of env:NAME.",
+      "description": "Reference to a secret, never the secret. env:NAME, dotenv:NAME, or login_flow (log in with the inventory `auth` block, INVENTORY.md §3.1). A bare NAME is the deprecated form of env:NAME.",
       "type": "string",
       "anyOf": [
         { "pattern": "^(env|dotenv):[A-Z_][A-Z0-9_]*$" },
@@ -109,12 +124,16 @@
     },
 
     "session": {
+      "description": "Exactly one of password (literal, logs in with auth), token (literal, injected as is) or credential (reference). Literal values are lab-only and never leave the loader unredacted (INVENTORY.md rule 1, DR51).",
       "type": "object",
-      "required": ["session_id", "credential"],
+      "required": ["session_id"],
       "properties": {
         "session_id": { "$ref": "#/$defs/name" },
-        "credential": { "$ref": "#/$defs/credential" }
+        "credential": { "$ref": "#/$defs/credential" },
+        "password": { "type": "string", "minLength": 1 },
+        "token": { "type": "string", "minLength": 1 }
       },
+      "oneOf": [ { "required": ["credential"] }, { "required": ["password"] }, { "required": ["token"] } ],
       "additionalProperties": false
     },
 

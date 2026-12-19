@@ -1,79 +1,86 @@
-"""Stage registry and placeholder stage functions (S1-S9)."""
+"""Stage registry.
+
+Every stage has one interface, ``run(ctx) -> StageResult``. A stage that is
+not built yet raises ``NotImplementedError`` (its module does not exist yet); the runner turns that
+into ``stop(stage_not_implemented)`` and an aborted run with a complete export.
+"""
 
 from __future__ import annotations
 
+import importlib
 from typing import Callable
 
 from src.pipeline.context import RunContext, StageResult
 
-StageFn = Callable[[RunContext], StageResult]
+StageFn = Callable[[RunContext], StageResult]   # one stage: run(ctx) -> StageResult
 
+# Stages in run order.
 STAGE_ORDER: tuple[str, ...] = (
-    "ingest",
-    "analyze",
-    "allowlist",
-    "plant",
-    "infer",
-    "freeze",
-    "probe",
-    "oracle",
-    "report",
+    "ingest",            # S1
+    "crawl",             # S1b, optional
+    "analyze",           # S2
+    "allowlist",         # S3
+    "plant",             # S4
+    "infer",             # S5
+    "assemble_freeze",   # S6
+    "probe",             # S7
+    "oracle",            # S8
+    "report",            # S9
 )
 
-
-def stage_ingest(ctx: RunContext) -> StageResult:
-    """S1: Ingest HAR captures and resolve actors via inventory."""
-    raise NotImplementedError("stage_ingest is not implemented yet.")
+# Stages that send traffic: they refuse to start without an active egress guard.
+TRAFFIC_STAGES = frozenset({"crawl", "plant", "infer", "probe"})
 
 
-def stage_analyze(ctx: RunContext) -> StageResult:
-    """S2: Analyze OpenAPI spec and imported events into operations, fields, deps, flows."""
-    raise NotImplementedError("stage_analyze is not implemented yet.")
+def _lazy(name: str, target: str, doc: str) -> StageFn:
+    """Stage resolved at call time from ``"package.module:function"``.
+
+    Nothing is imported when the registry is built, so a broken or unbuilt stage
+    module cannot stop the entry point from starting. A module
+    or function that does not exist yet counts as unbuilt
+    (``NotImplementedError`` → ``stop(stage_not_implemented)``); any other import
+    failure propagates and becomes ``stop(stage_error)``.
+    """
+    module_name, _, attr = target.partition(":")
+
+    def stage(ctx: RunContext) -> StageResult:
+        """Import the stage function and run it."""
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as exc:
+            if exc.name and (module_name == exc.name or module_name.startswith(exc.name + ".")):
+                raise NotImplementedError(f"stage {name} is not implemented yet ({target})") from exc
+            raise
+        func = getattr(module, attr, None)
+        if func is None:
+            raise NotImplementedError(f"stage {name} is not implemented yet ({target})")
+        return func(ctx)
+
+    stage.__name__ = f"stage_{name}"
+    stage.__doc__ = doc
+    stage.target = target  # type: ignore[attr-defined]
+    return stage
 
 
-def stage_allowlist(ctx: RunContext) -> StageResult:
-    """S3: Build per-run allowlist.generated.json from spec and config."""
-    raise NotImplementedError("stage_allowlist is not implemented yet.")
+def stage_crawl(ctx: RunContext) -> StageResult:
+    """S1b: optional crawl; skipped unless ``crawler.enabled``."""
+    crawler = ctx.config.get("crawler") or {}
+    if not crawler.get("enabled", False):
+        return StageResult("crawl", status="skipped", metrics={"reason": "crawler_disabled"})
+    raise NotImplementedError("stage crawl is not implemented yet")
 
 
-def stage_plant(ctx: RunContext) -> StageResult:
-    """S4: Plant owned objects via analyzer flows and HAR templates."""
-    raise NotImplementedError("stage_plant is not implemented yet.")
-
-
-def stage_infer(ctx: RunContext) -> StageResult:
-    """S5: Run GET-first inference, footprints, and destructiveness tagging."""
-    raise NotImplementedError("stage_infer is not implemented yet.")
-
-
-def stage_freeze(ctx: RunContext) -> StageResult:
-    """S6: Freeze RSO model_vN immutably."""
-    raise NotImplementedError("stage_freeze is not implemented yet.")
-
-
-def stage_probe(ctx: RunContext) -> StageResult:
-    """S7: Execute deterministic F1-F5 template-mutation probes."""
-    raise NotImplementedError("stage_probe is not implemented yet.")
-
-
-def stage_oracle(ctx: RunContext) -> StageResult:
-    """S8: Evaluate forwarded probe events against frozen model_vN."""
-    raise NotImplementedError("stage_oracle is not implemented yet.")
-
-
-def stage_report(ctx: RunContext) -> StageResult:
-    """S9: Emit review queue, findings summary, and JSONL/HAR exports."""
-    raise NotImplementedError("stage_report is not implemented yet.")
-
-
+# Stage name -> stage function. Each stage lives in the module named here;
+# until that module exists the stage counts as unbuilt.
 STAGE_REGISTRY: dict[str, StageFn] = {
-    "ingest": stage_ingest,
-    "analyze": stage_analyze,
-    "allowlist": stage_allowlist,
-    "plant": stage_plant,
-    "infer": stage_infer,
-    "freeze": stage_freeze,
-    "probe": stage_probe,
-    "oracle": stage_oracle,
-    "report": stage_report,
+    "ingest": _lazy("ingest", "src.ingest.stage:stage_ingest", "S1: ingest HAR captures and resolve actors via inventory."),
+    "crawl": stage_crawl,
+    "analyze": _lazy("analyze", "src.spec.analyzer.stage:stage_analyze", "S2: operations, fields, dependencies, flows."),
+    "allowlist": _lazy("allowlist", "src.allowlist.stage:stage_allowlist", "S3: build allowlist.generated.json from spec and config."),
+    "plant": _lazy("plant", "src.planting.stage:stage_plant", "S4: plant owned objects."),
+    "infer": _lazy("infer", "src.inference.stage:stage_infer", "S5: classify operations on sacrificial objects, tags.json."),
+    "assemble_freeze": _lazy("assemble_freeze", "src.model.stage:stage_assemble_freeze", "S6: assemble oracle inputs and freeze model_vN."),
+    "probe": _lazy("probe", "src.probes.stage:stage_probe", "S7: template-mutation probes F1-F5."),
+    "oracle": _lazy("oracle", "src.oracle.stage:stage_oracle", "S8: judge attack steps against model_vN."),
+    "report": _lazy("report", "src.control.report:stage_report", "S9: review queue and summary."),
 }

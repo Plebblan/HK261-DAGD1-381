@@ -9,8 +9,9 @@ from typing import Any, Sequence
 
 from src.spec.loader import NormalizedSpec
 
+# Words in an operation id or path that mark it as an auth operation.
 AUTH_PATTERNS = ("login", "token", "refresh", "logout", "register", "password-reset", "password_reset", "forgot-password", "forgot_password")
-_MAX_DEPTH = 32
+_MAX_DEPTH = 32   # deepest schema nesting searched for $ref
 
 
 @dataclass(frozen=True)
@@ -20,15 +21,16 @@ class OperationRecord:
     operation_id: str
     method: str
     path: str
-    auth_required: bool = False
-    params: tuple[str, ...] = ()
-    schema_refs: tuple[str, ...] = ()
-    op_class: str = "business"
-    observed_in_har: bool = False
+    auth_required: bool = False              # the operation or the spec declares security
+    params: tuple[str, ...] = ()             # "<in>:<name>" of each parameter, sorted
+    schema_refs: tuple[str, ...] = ()        # $ref targets the operation uses, sorted
+    op_class: str = "business"               # auth | business
+    observed_in_har: bool = False            # an imported event matched the operation
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def _mapping(value: Any) -> dict[str, Any]:
+    """A dict, or a JSON string decoding to one; anything else gives {}."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -38,6 +40,7 @@ def _mapping(value: Any) -> dict[str, Any]:
 
 
 def _refs(value: Any, depth: int = 0) -> set[str]:
+    """Every ``$ref`` string found in a nested schema."""
     if depth > _MAX_DEPTH:
         return set()
     if isinstance(value, dict):
@@ -49,11 +52,13 @@ def _refs(value: Any, depth: int = 0) -> set[str]:
 
 
 def _path_matches(template: str, path: str) -> bool:
+    """Does a concrete path fit a path template, trailing slash ignored?"""
     pattern = re.sub(r"\{[^{}]+\}", r"[^/]+", template.rstrip("/") or "/")
     return re.fullmatch(pattern, path.rstrip("/") or "/") is not None
 
 
 def _event_match(event: dict[str, Any], spec: NormalizedSpec) -> str | None:
+    """Operation id of an event: its own, else the single operation its method and path match."""
     op_id = event.get("operation_id")
     if op_id and any(op.operation_id == op_id for op in spec.operations):
         return str(op_id)

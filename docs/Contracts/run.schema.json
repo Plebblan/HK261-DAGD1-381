@@ -1,15 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:hk261:contracts:run:1.0.0",
+  "$id": "urn:hk261:contracts:run:1.1.1",
   "title": "RunManifest (run.json)",
-  "description": "Frozen 1.0.0 (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §4.",
+  "description": "Frozen 1.1.1 (PATCH 2026-12-16: version fields accept any 1.x, README §9) (DR41; MINOR over 1.0.0 per DR43 / Q-55, accepted 2026-12-15): adds the optional `abort` and `control_summary` objects. Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §4.",
   "type": "object",
   "properties": {
     "schema": {
       "const": "run"
     },
     "schema_version": {
-      "const": "1.0.0"
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
     },
     "run_id": {
       "type": "string",
@@ -116,19 +118,29 @@
       "type": "object",
       "properties": {
         "bundle": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "run": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "event": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "finding": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "vocab": {
-          "const": "1.0.0"
+          "type": "string",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "description": "Any 1.x version (backward-transitive, README §9); the version of this schema is in $id."
         },
         "registry": {
           "type": "string",
@@ -294,6 +306,88 @@
     "queue_stats": {
       "type": "object",
       "description": "Writer health; not part of the frozen semantics."
+    },
+    "abort": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Why the run ended aborted (DR43). null or absent unless status = aborted. reason is an open vocabulary (vocab abort_reason).",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "control_seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reason",
+        "stage",
+        "at",
+        "control_seq"
+      ],
+      "additionalProperties": true
+    },
+    "control_summary": {
+      "type": "object",
+      "description": "Run-control (kill switch and AIMD throttle, DR43) summary; full trace in exports/control.jsonl (provisional 0.x).",
+      "properties": {
+        "decreases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seconds_throttled": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "final_level": {
+          "enum": [
+            "normal",
+            "throttled",
+            "stopped"
+          ]
+        },
+        "resent_steps": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "decreases",
+        "holds",
+        "seconds_throttled",
+        "min_rate",
+        "final_level",
+        "resent_steps"
+      ],
+      "additionalProperties": true
     }
   },
   "required": [
@@ -314,5 +408,35 @@
     "counts",
     "queue_stats"
   ],
-  "additionalProperties": true
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "aborted"
+          },
+          "schema_version": {
+            "not": {
+              "pattern": "^1\\.0\\."
+            }
+          }
+        },
+        "required": [
+          "status",
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "abort"
+        ],
+        "properties": {
+          "abort": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ]
 }
