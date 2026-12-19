@@ -53,7 +53,7 @@ def stage_analyze(ctx: RunContext) -> StageResult:
 
     inventory_path = (ctx.inputs or {}).get("inventory")
     inventory = load_inventory(Path(inventory_path)) if inventory_path else None
-    resources = build_resources(spec, events, inventory)
+    resources = build_resources(spec, events, inventory, edges)
     write_artifact(resources, artifacts / "resources.json")
     outputs["resources"] = str(artifacts / "resources.json")
     return StageResult("analyze", outputs=outputs,

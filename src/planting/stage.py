@@ -20,7 +20,7 @@ from src.pipeline.context import RunContext, StageResult
 from src.planting.targets import PlantTarget, find_entry, list_entries, object_id, owner_field, select_targets, tenant_field
 from src.session import SessionManager, session_for
 from src.spec.loader import load_spec
-from src.synth.body import fill_body, run_tag
+from src.synth.body import fill_body, pattern_errors, run_tag
 
 OBJECTS_PER_ACTOR = 2          # objects each actor creates per type
 STAGE = "plant"                # send-policy stage name
@@ -58,6 +58,7 @@ class _Attempt:
     session_id: str
     n: int                                     # per-actor object counter for the run tag
     retried: bool = False
+    field_errors: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -96,6 +97,9 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
     actor_cfg = session.inventory.actors[attempt.actor]
     tag = run_tag(ctx.run_id, attempt.actor, attempt.n)
     draft = fill_body(spec_ops[target.create_op], run_tag=tag, har_template=_har_template(ctx, target.create_op, attempt.actor))
+    attempt.field_errors = pattern_errors(spec_ops[target.create_op], draft.body)
+    if attempt.field_errors:
+        return "request_body_pattern_error"
     tenant_values = {param: actor_cfg.tenant for param in target.tenant_path_params}
     if any(value is None for value in tenant_values.values()):
         return "needs_actor"
@@ -192,8 +196,10 @@ async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTa
                 counters[attempt.actor] = counters.get(attempt.actor, 0) + 1
                 retries.append(_Attempt(attempt.target, attempt.actor, attempt.session_id, counters[attempt.actor], retried=True))
             elif outcome != "ok":
-                state.failures.setdefault(attempt.target.resource, []).append(
-                    {"operation_id": attempt.target.create_op, "actor": attempt.actor, "reason": outcome})
+                failure = {"operation_id": attempt.target.create_op, "actor": attempt.actor, "reason": outcome}
+                if attempt.field_errors:
+                    failure["field_errors"] = attempt.field_errors
+                state.failures.setdefault(attempt.target.resource, []).append(failure)
     return state, ready
 
 

@@ -2,8 +2,8 @@
 
 Sources, in order: the learned overlay ``tags.json`` (written by the classify
 stage), the producer role from ``deps.json``, and the rule for GETs without an
-object target (sent as ``read`` unless excluded or named like a destructive
-operation and not listed in ``classification.safe_gets``). Everything else is
+object target in any location (sent as ``read`` unless excluded or named like
+a destructive operation and not listed in ``classification.safe_gets``). Everything else is
 ``unknown``. Reads files; the send decision itself stays in ``send_policy``.
 """
 
@@ -74,9 +74,14 @@ class TagBook:
         return keys
 
     def no_target_get(self, operation_id: str) -> bool:
-        """True for a GET with no path parameter that may be sent as ``read`` before classification."""
+        """True for a GET without an object target that may be sent as ``read`` before classification.
+
+        A GET has an object target when its path has a parameter, when it has
+        an object reference in any location, or when one of its query or header
+        parameters takes an id.
+        """
         record = self.operations.get(operation_id) or {}
-        if record.get("method") != "GET" or record.get("path_params"):
+        if record.get("method") != "GET" or record.get("path_params") or record.get("object_ref") or record.get("target_inputs"):
             return False
         keys = self._keys(operation_id)
         if keys & self.excluded:
