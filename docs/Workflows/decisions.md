@@ -1,4 +1,4 @@
-# Decisions, Problems and Open Questions (v0.39)
+# Decisions, Problems and Open Questions (v0.40)
 
 Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
@@ -178,6 +178,9 @@ The other documents describe only what is built in Phase 1. This table is the si
 | Q-96 | Where do the evaluation baselines live? | accepted 2026-12-18 (owner): outside the system, all four (manual/Burp, role-matrix regression, random mutation, schema-based negative testing); the system builds its artifacts end to end and the evaluation side runs the baselines and compares them on the same output contracts (DR41). [P] Klees et al. CCS 2018 (comparisons need identical evaluation conditions). In-depth §15.2; Architecture L3 |
 | Q-97 | Store tables for findings | accepted 2026-12-18 (owner): typed `findings` table mirroring `finding` 1.x (nested parts as JSON) and a `finding_evidence` link table (`finding_id`, `event_id`, `role`). In-depth §2, §10.4. Closes the design part of PR-8 |
 | Q-98 | F3-R: who may read the object, and what evidence level a field check gets (audit m4) | accepted 2026-12-19 (owner): a legitimate reader is the object's owner or an actor whose `operation_permissions` cell for the read is `allow`; the allowed field set only narrows which fields that reader may see, never who may read; a disallowed field found in the response alone is E1. The crawler stays optional for F3-R (owner, 2026-12-19): D8 order unchanged (inventory `field_policy` > crawler trace when it ran > OpenAPI), and the sensitive-pattern list is a needs_review fallback, not a source. [T] D8, workflow §5.2; [P] EDEFuzz ICSE 2024 (exposure = sent minus used) |
+| Q-99 | Verdict and review reason of a secondary Finding (S8) | accepted, Joichiro 2026-12-19: a secondary Finding (`ineffective_attempt`, `existence_leakage`, `wrong_401`) copies its primary's `verdict` and `review_reason`; it stays linked both ways (`primary_finding_id`, `linked_secondary_findings`). Detection metrics and verdict counts count only primary Findings (`primary_finding_id` null), or one leak is counted twice; secondaries are reported separately by `secondary_class`. `src/oracle/build.py` (`build_findings`), `src/control/report.py` (summary), `lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py`; metrics rule in `docs/Normalized_Evaluation_Metrics_v2.md` §Metric priority and `docs/GroundTruth_Metrics_Coverage.md` (detection accuracy) |
+| Q-100 | F1/F2 attack answered with 400 or 5xx | accepted, Joichiro 2026-12-19: an attack response that is neither 2xx, nor a deny status (401/403/404 or a `safe_status_overrides` code), nor 429 is `needs_review` with `review_reason: no_observable`. `src/oracle/verdict.py` (`judge`) |
+| Q-101 | Does `provisional` (permission cell `unknown`, D7 rule 3) change the verdict? | accepted, Joichiro 2026-12-19: no; `provisional: true` is a flag on the Finding and the verdict follows the same rules as for an `allow` cell. `src/oracle/family_classification.py` (`classify`), `src/oracle/verdict.py` (`judge`) |
 | Q-37 | Strong-tier ownership → `violation`; thresholds ≥ 2 objects and ≥ 2 sessions; specifications ranked with papers; tenant rule; instances not frozen | DR33, DR35 |
 
 ---
@@ -396,3 +399,4 @@ Owner rulings 2026-12-15 (Q-54 to Q-60): separate `control.jsonl`; `run` 1.1.0 a
 | v0.37 | DR45 accepted (sections were amended by DR46–DR50; no further change); class diagram redrawn to DR50 |
 | v0.38 | DR51 accepted: lab credentials (`password`, `token`) may be written in an inventory session; value-based redaction and redacted view as the guard |
 | v0.39 | Q-98 accepted (F3-R readers and evidence level; crawler stays optional); contracts README wording fixed (no version change); inventory loader reads the full 1.0.0 contract (PR-18, PR-22 closed) |
+| v0.40 | Q-99 to Q-101 accepted (S8 oracle: secondary Finding verdicts, 400/5xx on an attack, provisional flag); event contract 1.0.2 / bundle 1.2.1 (build-phase events, Q-66) |

@@ -86,6 +86,7 @@ The HTML report separates confirmed positive matches from negative, unmatched, m
 ## Metric priority
 
 1. **Precision and false-positive cost** — primary optimization objective; unmatched and benign findings count as FP.
+   Only primary Findings (`finding_class = primary`, `primary_finding_id` null) count toward TP/FP/FN/TN and verdict counts. A secondary Finding (`ineffective_attempt`, `existence_leakage`, `wrong_401`) carries its primary's verdict, so counting it would count one leak twice; secondaries are reported separately by `secondary_class` (Joichiro 2026-12-19, Q-99).
 2. **Evidence completeness** — required oracle evidence must be present before treating a finding as confirmed.
 3. **RSO decision quality** — false allow/false deny, precision/recall by relation or decision class; unresolved conditional rules are excluded from binary scoring and surfaced for review.
 4. **Flow coverage** — ordered step, transition-edge, invariant-probe and same-object lineage coverage. Mere action presence is not complete workflow coverage.

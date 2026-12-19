@@ -4,7 +4,9 @@ F1: a deny status is ``safe``; a 2xx whose body carries the target's data
 (E1) is ``violation`` under a declared or strong-tier binding, and
 ``needs_review`` under a weak or missing one; a 2xx without the data is
 ``safe`` with an ``ineffective_attempt``. F2: any 2xx to a denied context is
-a ``violation``. Secondary findings: ``wrong_401`` (a live actor got 401),
+a ``violation``. Any other status (400, 5xx) is ``needs_review``; 429 is
+``needs_review`` as a throttled response. A provisional family never changes
+the verdict. Secondary findings: ``wrong_401`` (a live actor got 401),
 ``existence_leakage`` (the denied attack and the nonexistent-id request
 answer differently), ``ineffective_attempt``.
 """

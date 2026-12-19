@@ -56,7 +56,8 @@ def build_findings(*, facts: RunFacts, decision: FamilyDecision, expectation: Ex
                    events: StepEvents, model: Mapping[str, Any], expectation_missing: bool) -> list[dict[str, Any]]:
     """The primary Finding and its secondaries, linked both ways and each schema-valid.
 
-    A secondary repeats the primary's verdict; it is counted apart from the families.
+    A secondary carries its primary's verdict and review reason, because the schema
+    requires a verdict on every record; only primaries count toward detection metrics.
     """
     attack = events.attack
     family = str(decision.family)
