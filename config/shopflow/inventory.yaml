@@ -1,12 +1,19 @@
-# Inventory schema: hosts, actors, optional seed_objects.
-# Credentials are environment variable names only; values are resolved at runtime.
+# Inventory contract 1.0.0 (docs/Contracts/INVENTORY.md). Sessions reference env vars here;
+# lab credentials may also be written in a session as password or token (DR51).
+schema_version: "1.0.0"
+target_id: shopflow
 hosts:
-  - "127.0.0.1:8002"
+  - {base_url: "http://127.0.0.1:8002"}
+auth:
+  login_operation: login
+  body: {username: "{identifier.username}", password: "{secret}"}
+  token_from: $.token
 actors:
   - label: actor-olga
     role: merchant_admin
     tenant: tenant-acme-shop
-    credential_source: LAB_SHOPFLOW_OLGA_PASSWORD
+    sessions:
+      - {session_id: actor-olga-1, password: pw-olga}
     identifiers:
       username: olga
       user_id: 1
@@ -14,7 +21,8 @@ actors:
   - label: actor-sam
     role: staff
     tenant: tenant-acme-shop
-    credential_source: LAB_SHOPFLOW_SAM_PASSWORD
+    sessions:
+      - {session_id: actor-sam-1, password: pw-sam}
     identifiers:
       username: sam
       user_id: 2
@@ -22,7 +30,8 @@ actors:
   - label: actor-cathy
     role: customer
     tenant: tenant-acme-shop
-    credential_source: LAB_SHOPFLOW_CATHY_PASSWORD
+    sessions:
+      - {session_id: actor-cathy-1, password: pw-cathy}
     identifiers:
       username: cathy
       user_id: 3
@@ -30,7 +39,8 @@ actors:
   - label: actor-carl
     role: customer
     tenant: tenant-acme-shop
-    credential_source: LAB_SHOPFLOW_CARL_PASSWORD
+    sessions:
+      - {session_id: actor-carl-1, password: pw-carl}
     identifiers:
       username: carl
       user_id: 4
@@ -38,7 +48,8 @@ actors:
   - label: actor-greta
     role: merchant_admin
     tenant: tenant-globex-shop
-    credential_source: LAB_SHOPFLOW_GRETA_PASSWORD
+    sessions:
+      - {session_id: actor-greta-1, password: pw-greta}
     identifiers:
       username: greta
       user_id: 5
@@ -46,7 +57,8 @@ actors:
   - label: actor-steve
     role: staff
     tenant: tenant-globex-shop
-    credential_source: LAB_SHOPFLOW_STEVE_PASSWORD
+    sessions:
+      - {session_id: actor-steve-1, password: pw-steve}
     identifiers:
       username: steve
       user_id: 6
@@ -54,7 +66,8 @@ actors:
   - label: actor-chris
     role: customer
     tenant: tenant-globex-shop
-    credential_source: LAB_SHOPFLOW_CHRIS_PASSWORD
+    sessions:
+      - {session_id: actor-chris-1, password: pw-chris}
     identifiers:
       username: chris
       user_id: 7

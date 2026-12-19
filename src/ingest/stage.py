@@ -1,14 +1,14 @@
-"""S1 ingest stage (in-depth §7, §11.1): wires the entry-point inputs to ``ingest_file``.
+"""S1 ingest stage: wires the entry-point inputs to ``ingest_file``.
 
 Reads the inventory, the OpenAPI document and every ``--har`` file named on the
 command line; stores each capture's events with ``origin=import`` (verdict
 ``imported``) and writes ``artifacts/ingest_report.json`` into the run folder.
-No HAR is a valid run: the pipeline then works from the spec and inventory alone
-(§11.3). A malformed capture fails the stage (``stop(stage_error)``), as the
+No HAR is a valid run: the pipeline then works from the spec and inventory alone.
+A malformed capture fails the stage (``stop(stage_error)``), as the
 adapter fails closed.
 
 Not wired yet: the per-file actor fallback (no CLI syntax for it) and
-``crawl_seeds.json`` (only needed once the crawl stage exists, DR38).
+``crawl_seeds.json`` (only needed once the crawl stage exists).
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from src.spec.loader import load_spec
 
 
 def stage_ingest(ctx: RunContext) -> StageResult:
+    """Import every HAR file of the run and write the ingest report."""
     inputs = ctx.inputs or {}
     inventory_path = inputs.get("inventory")
     openapi_path = inputs.get("openapi")

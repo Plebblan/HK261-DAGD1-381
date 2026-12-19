@@ -1,7 +1,7 @@
-"""Legacy HAR JSON importer (superseded by ``src.ingest``; audit L-2).
+"""Legacy HAR JSON importer, superseded by ``src.ingest``.
 
 Imported ``_fieldAccess`` extensions are never stored: only the system's own
-crawler trace is a D8 source (families.yaml D8, Q-34).
+crawler trace may supply field-access evidence.
 """
 
 from __future__ import annotations
@@ -25,11 +25,12 @@ from src.store.store import Store
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_FILE_BYTES = 50_000_000
-DEFAULT_MAX_ENTRIES = 100_000
-DEFAULT_MAX_BODY_BYTES = 2_000_000
-MAX_URL_CHARS = 16_384
-MAX_HEADER_BYTES = 131_072
+# Input limits; a HAR over any of them is refused.
+DEFAULT_MAX_FILE_BYTES = 50_000_000      # whole file
+DEFAULT_MAX_ENTRIES = 100_000            # entries per file
+DEFAULT_MAX_BODY_BYTES = 2_000_000       # one decoded body
+MAX_URL_CHARS = 16_384                   # one URL or query string
+MAX_HEADER_BYTES = 131_072               # all headers of one entry section
 
 
 class HarImportError(ValueError):
@@ -37,6 +38,7 @@ class HarImportError(ValueError):
 
 
 def _pairs(value: Any) -> list[tuple[str, str]]:
+    """(name, value) tuples of a HAR name/value array."""
     if value is None:
         return []
     if not isinstance(value, list):
@@ -50,6 +52,7 @@ def _pairs(value: Any) -> list[tuple[str, str]]:
 
 
 def _headers(value: Any) -> list[dict[str, str]]:
+    """Validated HAR header list within the size limit."""
     if value is None:
         return []
     if not isinstance(value, list):
@@ -68,11 +71,13 @@ def _headers(value: Any) -> list[dict[str, str]]:
 
 
 def _reject_lab_headers(headers: list[dict[str, str]], *, index: int, section: str) -> None:
+    """Refuse an entry that carries an ``x-lab-*`` header."""
     if any(header["name"].lower().startswith("x-lab-") for header in headers):
         raise HarImportError(f"HAR entry {index} contains a reserved x-lab- {section} header")
 
 
 def _cookies(value: Any) -> list[dict[str, Any]]:
+    """Validated HAR cookie list, known attributes kept."""
     if value is None:
         return []
     if not isinstance(value, list):
@@ -90,6 +95,7 @@ def _cookies(value: Any) -> list[dict[str, Any]]:
 
 
 def _header_map(headers: list[dict[str, str]]) -> dict[str, str]:
+    """Header dict, repeated names joined with ", "; names keep their case."""
     result: dict[str, str] = {}
     for header in headers:
         name = header["name"]
@@ -101,6 +107,7 @@ def _header_map(headers: list[dict[str, str]]) -> dict[str, str]:
 
 
 def _content_bytes(content: Any, *, params: Any = None, max_body_bytes: int) -> tuple[bytes, Any]:
+    """(raw bytes, stored value) of a HAR body: parsed JSON, text, or base64 for binary."""
     if content is None:
         if params:
             raw = urlencode(_pairs(params)).encode("utf-8")
@@ -140,6 +147,7 @@ def _content_bytes(content: Any, *, params: Any = None, max_body_bytes: int) -> 
 
 
 def _url_fields(request: Mapping[str, Any]) -> tuple[str, str, str, str]:
+    """(scheme, host[:port], path, redacted query) of a HAR request."""
     url = request.get("url")
     if not isinstance(url, str):
         raise HarImportError("each HAR request must have a URL")
@@ -166,6 +174,7 @@ def _url_fields(request: Mapping[str, Any]) -> tuple[str, str, str, str]:
 
 
 def _redact_query(query: str) -> str:
+    """Query string with the values of credential-like keys masked."""
     sensitive = ("authorization", "password", "passwd", "secret", "token", "access_token", "refresh_token", "api_key", "client_secret")
     pairs = parse_qsl(query, keep_blank_values=True)
     return urlencode([
@@ -185,6 +194,7 @@ def _entry_event(
     max_body_bytes: int,
     operations: list[Mapping[str, Any]] | None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """(event row, response row or None) for one HAR entry."""
     request = entry.get("request")
     if not isinstance(request, dict):
         raise HarImportError(f"HAR entry {index} has no request object")
@@ -234,7 +244,8 @@ def _entry_event(
         "headers": redacted_request_headers,
         "body_sha256": sha256_hex(request_bytes),
     })
-    operation_id = undocumented = None
+    operation_id = None
+    undocumented = None
     if operations is not None:
         operation_id = _match_operation(method, path, operations)
         undocumented = operation_id is None
@@ -302,10 +313,12 @@ def _entry_event(
 
 
 def _optional_text(value: Any) -> str | None:
+    """A non-empty string, else None."""
     return value if isinstance(value, str) and value else None
 
 
 def _match_operation(method: str, path: str, operations: list[Mapping[str, Any]]) -> str | None:
+    """Operation id matching method and path; the most literal segments win."""
     path_segments = path.strip("/").split("/") if path.strip("/") else []
     matches: list[tuple[int, str]] = []
     for operation in operations:
@@ -336,6 +349,7 @@ def _match_operation(method: str, path: str, operations: list[Mapping[str, Any]]
 
 
 def _optional_int(value: Any) -> int | None:
+    """An int, else None."""
     try:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
@@ -343,6 +357,7 @@ def _optional_int(value: Any) -> int | None:
 
 
 def _optional_float(value: Any) -> float | None:
+    """A finite float, else None."""
     try:
         number = float(value) if value is not None else None
         return number if number is not None and math.isfinite(number) else None
@@ -351,6 +366,7 @@ def _optional_float(value: Any) -> float | None:
 
 
 def _read_har_json(data: bytes, *, max_entries: int) -> dict[str, Any]:
+    """Parse HAR JSON and check its top level and entry count."""
     try:
         document = json.loads(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -379,7 +395,7 @@ def import_har(
     """Import a HAR JSON file into ``Store`` as historical traffic.
 
     File type is detected from its contents, not its extension; non-JSON
-    content is rejected (Q-52).
+    content is rejected.
     Actor identity comes from the HAR ``_actor`` extension, with ``actor`` as
     the per-file fallback.
     """
@@ -426,7 +442,8 @@ def import_har(
             if response is not None:
                 responses.append(response)
 
-        event_count = response_count = 0
+        event_count = 0
+        response_count = 0
         batch_size = 500
         for start in range(0, len(events), batch_size):
             event_count += store.append_events(events[start:start + batch_size])

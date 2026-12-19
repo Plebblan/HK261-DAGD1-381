@@ -1,6 +1,6 @@
 # Output Contracts 1.x: what the tool hands to evaluation
 
-**Status: FROZEN 1.2.0** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`; 1.1.1 is a PATCH accepted 2026-12-16 that makes the schemas accept every 1.x version, §9.2; 1.2.0 is a MINOR accepted 2026-12-16 that adds `review_reason: no_observable`, Q-69). In force (bundle 1.2.0): `run` 1.1.1, `vocab` 1.2.0, `event` 1.0.1, `finding` 1.0.1. File names carry no version: each file states its own version inside it (§9.1). The exact 1.0.0 files are kept at the git tag `contracts-1.0.0` and in its release archive; a 1.0.0 consumer reads every 1.1.0 file (§9).
+**Status: FROZEN 1.2.1** (1.0.0 accepted by the owner, Joichiro, 2026-12-14, decision DR41; 1.1.0 is a MINOR release accepted 2026-12-15, DR43 / Q-55, Q-56, in `docs/Workflows/decisions.md`; 1.1.1 is a PATCH accepted 2026-12-16 that makes the schemas accept every 1.x version, §9.2; 1.2.0 is a MINOR accepted 2026-12-16 that adds `review_reason: no_observable`, Q-69; 1.2.1 is a PATCH accepted 2026-12-19 that lets build-phase events carry a null `step_role` and `valid_request`, Q-66). In force (bundle 1.2.1): `run` 1.1.1, `vocab` 1.2.0, `event` 1.0.2, `finding` 1.0.1. File names carry no version: each file states its own version inside it (§9.1). The exact 1.0.0 files are kept at the git tag `contracts-1.0.0` and in its release archive; a 1.0.0 consumer reads every 1.1.0 file (§9).
 **Audience:** whoever builds evaluation metrics on top of the tool's output. You should be able to read this file without the rest of the repository; where a rule comes from another document, the reference is given only so you can check it, not because you need to read it.
 
 Files in this folder:
@@ -10,7 +10,7 @@ Files in this folder:
 | `README.md` (this file) | the four frozen contracts, their semantics, the export layout, the versioning rules, and what is *not* frozen |
 | `vocab.yaml` | the vocabularies (closed and open) as one machine-readable list; version in its `schema_version` key (now 1.1.0) |
 | `run.schema.json` | JSON Schema (draft 2020-12) for `run.json` (§4); version in its `$id` (now 1.1.1) |
-| `event.schema.json` | JSON Schema for one line of `events.jsonl` (§5); version in its `$id` (now 1.0.1) |
+| `event.schema.json` | JSON Schema for one line of `events.jsonl` (§5); version in its `$id` (now 1.0.2) |
 | `finding.schema.json` | JSON Schema for one line of `findings.jsonl` (§6), version in its `$id` (now 1.0.1), including the per-family evidence blocks and the cross-field rules of §2 and §7 |
 | `examples/findings.example.jsonl` | 21 example Findings: every family (F3 as R and W) × every verdict, plus one secondary of each class; all validate |
 | `examples/run.aborted.example.json` | a 1.1.1 `run.json` of a run stopped by the run control (`abort`, `control_summary`) |
@@ -65,7 +65,7 @@ Exactly one primary family per finding; other applicable families go in `seconda
 |---|---|---|
 | `declared` | inventory, human review, or an OpenAPI fact the taxonomy allows | `violation` |
 | `inferred_strong` | strong inferred type rule (object created in the sequence by its owner; type is user- or tenant-bound) | `violation` |
-| `mined` | any weaker inferred rule (mined F5 constraint, medium/weak ownership rule) | `needs_review`, reason `likely_violation` |
+| `mined` | any weaker inferred rule (mined F5 constraint, weak ownership rule) | `needs_review`, reason `likely_violation` |
 | `unknown` | nothing to compare against | `needs_review` |
 
 `expectation.source` says *where from* (`inventory`, `openapi`, `crawler`, `inferred_har`, `inferred_runtime`, `human_review`); `expectation.tag` says *how strong*.
@@ -83,7 +83,7 @@ One folder per run: `runs/<target>/<run_id>/exports/`
 | File | Contract | Frozen? |
 |---|---|---|
 | `run.json` | `RunManifest` (§4) | **yes, 1.x (now 1.1.1)** |
-| `events.jsonl` | one `Event` per line (§5): every system probe event, plus every event that got no verdict | **yes, 1.x (now 1.0.1)** |
+| `events.jsonl` | one `Event` per line (§5): every system probe event, plus every event that got no verdict | **yes, 1.x (now 1.0.2)** |
 | `findings.jsonl` | one `Finding` per line (§6), primary and secondary | **yes, 1.x (now 1.0.1)** |
 | `registry.jsonl` | object registry, one created object per line | no, provisional 0.x (§8) |
 | `findings.sarif` | optional SARIF 2.1.0 rendering of the findings | no, derived and optional (§8) |
@@ -102,7 +102,7 @@ All files are UTF-8; every JSON object carries `schema` and `schema_version`. Ti
 | `target` | string | target label (e.g. `crapi`, `vampi`) |
 | `started_at`, `finished_at` | timestamp | |
 | `status` | `ok` \| `degraded` \| `aborted` | `degraded`: the evidence writer was throttled or failed closed at some point; check `queue_stats`. `aborted`: the run was stopped; see `abort`. A run only slowed by the target's rate limiting stays `ok` |
-| `seed_id` | string | id of the target's start state the run began from (e.g. a seeded-database label, or `post_capture`). Every Finding copies it as `seed`. Not a random seed: the tool is deterministic |
+| `seed_id` | string | id of the target's start state the run began from (e.g. a seeded-database label; when none is configured, `unlabeled-<run start, ISO 8601 UTC>`). Every Finding copies it as `seed`. Not a random seed: the tool is deterministic |
 | `isolation_mode` | `fresh_objects` \| `read_only` | `read_only`: writes are not probed for effect and go to `needs_review` |
 | `policy_source` | `inferred` \| `hybrid` | `hybrid` = the inventory had business-rule hints. **Report the two separately** |
 | `crawler` | `{enabled: bool, api_permission_discovery: bool}` | the second switch adds crawler-derived "allowed" permissions; runs with different values are not directly comparable |
@@ -133,7 +133,7 @@ One HTTP request/response pair the tool stored. The frozen fields are below; any
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema`, `schema_version` | `"event"`, any `"1.y.z"` (store emits 1.0.1) | |
+| `schema`, `schema_version` | `"event"`, any `"1.y.z"` (store emits 1.0.2) | |
 | `event_id`, `run_id` | string | `event_id` unique within the run |
 | `ts` | timestamp | |
 | `origin` | `system` \| `crawler` \| `import` | only `system` events are ever judged |
@@ -186,7 +186,7 @@ Lab-only labels (case ids, expected outcomes) never appear in events.
 | `secondary_families` | [family] | |
 | `provisional` | bool | the operation permission was unknown, so the family is the probe template's family, not a decided one |
 | `tenant_unknown` | bool | an object-access flaw was classified F1 because a tenant was unknown (it might be F4) |
-| `expectation` | `{tag, source, status, tier}` | §2.4. `status` ∈ `inferred, probed, human_confirmed, rejected`; `tier` ∈ `strong, medium, weak` or null |
+| `expectation` | `{tag, source, status, tier}` | §2.4. `status` ∈ `inferred, probed, human_confirmed, rejected`; `tier` ∈ `strong, medium, weak` or null. The tool never emits `probed` or `medium`; both stay in the 1.x enums so files stay valid |
 | `expectation_missing` | bool | the pre-probe check found no expectation; verdict is then `needs_review`, reason `unknown_expectation` |
 | `evidence_level` | `E3`–`E0` | §2.3 |
 | `target` | object, §6.2 | **join keys** for matching ground truth |
@@ -306,7 +306,7 @@ A primary F1 violation:
  "timestamp":"2026-12-14T09:12:03Z","seed":"crapi-seed-v1",
  "verdict":"violation","review_reason":null,"family":"F1","subtype":null,"secondary_families":[],
  "provisional":false,"tenant_unknown":false,
- "expectation":{"tag":"inferred_strong","source":"inferred_runtime","status":"probed","tier":"strong"},
+ "expectation":{"tag":"inferred_strong","source":"inferred_runtime","status":"inferred","tier":"strong"},
  "expectation_missing":false,"evidence_level":"E1",
  "target":{"operation_id":"get_vehicle_location","method":"GET","route_template":"/identity/api/v2/vehicle/{vehicleId}/location",
    "resource_type":"vehicle","test_actor":"user_b","test_actor_kind":"inventory",

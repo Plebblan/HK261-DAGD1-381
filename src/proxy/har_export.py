@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl, urlencode
 
 
 def _pairs(value: Any) -> list[dict[str, str]]:
+    """HAR name/value pairs from a dict or a query string."""
     if not value:
         return []
     if isinstance(value, dict):
@@ -19,11 +20,13 @@ def _pairs(value: Any) -> list[dict[str, str]]:
 
 
 def _is_lab_header(name: str) -> bool:
+    """Lab-only headers (``x-lab-*``, ``x-runtrace-*``) never leave the store."""
     lowered = name.strip().lower()
     return lowered.startswith("x-lab-") or lowered.startswith("x-runtrace-")
 
 
 def _headers(value: Any) -> list[dict[str, str]]:
+    """HAR header list from a dict or a list of name/value items, lab headers removed."""
     if isinstance(value, list):
         return [
             {"name": str(item.get("name", "")), "value": str(item.get("value", ""))}
@@ -40,6 +43,7 @@ def _headers(value: Any) -> list[dict[str, str]]:
 
 
 def _text(value: Any) -> str:
+    """Body as HAR text; structured bodies become compact JSON."""
     if value is None:
         return ""
     if isinstance(value, (dict, list)):

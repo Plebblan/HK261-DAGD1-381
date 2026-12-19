@@ -19,10 +19,12 @@ class AllowlistBuildError(ValueError):
     """Target configuration is incomplete or unsafe."""
 
 
-UNDOCUMENTED_POLICIES = frozenset({"block", "allow_and_flag"})   # `hold` deleted (DR6, owner ruling 2026-12-16)
+# What the gateway does with a request to an operation the spec does not document.
+UNDOCUMENTED_POLICIES = frozenset({"block", "allow_and_flag"})
 
 
 def _operations(spec: Any) -> list[dict[str, Any]]:
+    """Allowlist entries for every spec operation, sorted by path, method and id."""
     normalized = spec.to_dict() if hasattr(spec, "to_dict") else spec
     result = []
     for item in normalized.get("operations", []):
@@ -38,11 +40,11 @@ def _operations(spec: Any) -> list[dict[str, Any]]:
 
 
 def build_allowlist(spec: Any, config: Mapping[str, Any]) -> dict[str, Any]:
-    """Spec operations + the scope keys of the configuration file → the allowlist (in-depth §3).
+    """Spec operations + the scope keys of the configuration file → the allowlist.
 
     Only what decides whether a request is in scope is copied: target, in-scope
     hosts, undocumented policy, ``extra_methods`` and ``excluded_operations``.
-    No destructiveness, tags, approvals, rates or caps (DR44, owner ruling 2026-12-16).
+    No destructiveness, tags, approvals, rates or caps.
     """
     target = config.get("target") or {}
     target_id = config.get("target_id") or target.get("id")
@@ -89,6 +91,7 @@ def build_allowlist(spec: Any, config: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
+    """Command line: build one target's allowlist and write it to ``--output``."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openapi", required=True, help="Path to this target's OpenAPI JSON/YAML")
     parser.add_argument("--config", required=True, help="Path to config/<target>/config.yaml")

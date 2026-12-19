@@ -1,4 +1,4 @@
-# Architecture: Overall Structure (v0.11)
+# Architecture: Overall Structure (v0.16)
 
 Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
@@ -14,7 +14,7 @@ Status values: **done** · **scaffold** (stub exists) · **next** · **later** �
 **Inputs (the only three).**
 1. OpenAPI specification(s)
 2. Passive HTTP traffic captures (HAR)
-3. Inventory data, where available (hosts, actors and their sessions, credential sources, and optional business-logic hints: object bindings, role-to-operation lists, field policy, safe-status overrides, partial state rules; tester-authored YAML)
+3. Inventory data, where available (hosts for HAR attribution and login, never scope; actors and their sessions, credential sources, and optional business-logic hints: object bindings, role-to-operation lists, field policy, safe-status overrides, partial state rules; tester-authored YAML)
 
 Everything else (ownership, roles, state rules, dependencies, field sensitivity) is inferred or discovered by the system and carried as `inferred` until probed or confirmed by a human. HAR is a discovery and seed input only; it never defines what is allowed (D8, workflow principle 8).
 
@@ -54,7 +54,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | **L6 Judgement** | decide violation / safe / needs_review from evidence and the frozen model | `oracle`, findings |
 | **L5 Testing** | produce valid state and targeted probes | `planting`, `inference`, `probes` |
 | **L4 Model** | versioned, immutable representation the oracle reads | `model` |
-| **L3 Safety and transport** | decide which requests may leave, and send them | `allowlist`, `gateway` (engine), `proxy/normalizer`, `client` (+ `egress_guard`) |
+| **L3 Safety and transport** | decide which requests may leave, and send them | `allowlist`, `gateway` (engine), `proxy/normalizer`, `client` (+ `egress_guard`), `session` |
 | **L2 Understanding** | turn the three inputs into typed structure | `spec` (loader, analyzer), `ingest`, `inventory` |
 | **L1 Persistence** | durable, append-only evidence | `store` (+ `StoreWriter`) |
 | **L0 Common** | dependency-free shared utilities | `common` |
@@ -73,10 +73,12 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 5 | `gateway` | pure scope gateway: `decide()` checks that a request is in scope (host and port; method and path in the allowlist) and nothing else. Whether to send (learned or producer tags, fixed per-stage sets): the stage's send policy; kill switch, rate, caps, dry-run and audit: `client` and run control (DR44, amended 2026-12-16) | 1, 4 | CORE | done (fail-closed); kill-switch and dry-run checks to move out (PR-27) |
 | 6 | `proxy/normalizer` | raw request → canonical `GatewayRequest` + hashes | 1 | CORE | done |
 | 7 | `client` + `egress_guard` | only HTTP client of the system (admission, write-ahead, response commit) plus a process-level runtime guard that denies any other socket or subprocess | 2, 5, 6 | CORE | next |
+| 7b | `session` | login from the inventory `auth` block, token injection and refresh, liveness by identity read, ready check; tokens in memory only (DR47; in-depth §5.5) | 6, 7, 8 | CORE | next |
 | 8 | `inventory` | actors, sessions, hosts, credential sources, token→actor map, optional business-logic hints (bindings, role operations, field policy, safe-status overrides, state rules) | 1 | CORE | done (DR31 delta pending) |
 | 9 | `ingest` | HAR → events `origin=import`; crawler seed list `crawl_seeds.json` (DR38) | 2, 6, 8 | CORE | next |
-| 10 | `spec/analyzer` | operation classes, field classes, dependency graph, observed flows and on-demand prefix chains | 3, 9 | CORE | next |
-| 11 | `model` | S6 assembly of the oracle inputs (`access_policy`, `allowed_field_set`, `state_model` with mined constraints), type-level only; review queue entries; freeze/versioning (DR33) | 2, 10 | CORE | stretch |
+| 10 | `spec/analyzer` | operation classes, field classes, dependency graph, observed flows and on-demand prefix chains, resource map `resources.json` (types, operation kinds, snapshot pairs, identity read; DR46) | 3, 9 | CORE | next |
+| 11 | `model` | S6 assembly of the oracle inputs (`actors`, `resources`, `access_policy`, `allowed_field_set`, `state_model` with constraints mined from HAR object traces and confirmed in S5), type-level only; inventory always wins; review queue entries; `model_v1.json` + hash row (DR33, DR49; in-depth §9) | 2, 10 | CORE | stretch |
+| 12a | `synth` | shared request synthesis for S4, S5, S7: body and parameter fill, nonexistent ids in the observed format (library, not a stage; DR46, Q-75) | 10 | CORE | next (pure) |
 | 12 | `planting` | S4: creatable types from analyzer flows and HAR create templates; ≥ 2 objects from ≥ 2 sessions per actor; binding observations, tenant-requirement check, create recipes per type, `unplanted` report (in-depth §10.1) | 7, 10 | CORE | stretch; pure parts can start now |
 | 13 | `inference` | S5: GET-first volatility masks, list projections, footprints (object GET + collection endpoint) on sacrificial objects, normalized hashing + flat path diff, tag table → `tags.json`, state observations (in-depth §10.2); send policy (`send_policy.py`: effective tag and per-stage approval, DR44) | 7, 12 | CORE | send policy done; rest after cut line |
 | 14 | `probes` | S7: intents from `model_vN`, deterministic plan and budget, expectation lint, sequences of `prefix → baseline → readback → attack → readback → nonexistent_id`, F1–F5 templates, run-scoped object registry (in-depth §10.3) | 11, 12, 13 | CORE | minimum: F1 and F2 templates (Phase 1 baselines); full templates after cut line |
@@ -86,7 +88,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | 19 | `capture` (crawler, field-access) | optional crawl stage S1b, after ingest; start pages seeded from imported HAR page loads with guards (DR38); optional permission discovery for non-exhaustive inventories (`api_permission_discovery`, DR40); every browser request is fulfilled through `client` with the host-only `scope_only` profile plus the unsafe-method guard; writes `field_access.json` directly (not via ingest); runs only when `crawler.enabled` (DR23, DR37) | 7 | OPTIONAL | later |
 | L1 | `lab/runtrace` + mitmproxy recorder | HAR emitter for apps without a frontend | lab only | lab | exists, relocate |
 | L2 | `lab/sidecar` | run labels for evaluation | lab only | lab | next |
-| L3 | `eval/` | join ground truth after run; metrics, coverage | lab only | lab | later |
+| L3 | `eval/` | join ground truth after run; metrics, coverage; the four evaluation baselines (manual/Burp, role-matrix, random mutation, schema-negative), compared on the same output contracts (Q-96) | lab only | lab | later |
 
 Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 16 (the runner grows as stages land). The traffic-free parts of 12 to 15 can be built in parallel against fixtures (in-depth §15.1). Details and planning: `architecture_indepth.md` §15. Delivery is best effort on the full pipeline; the Phase 1 cut line in §15.2 is a fallback only (owner ruling, 2026-12-13).
 
@@ -109,7 +111,7 @@ Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12
 |---|---|---|
 | S1b crawl (optional, runs after S1, `crawler.enabled`) | yes, via `client` (host-only `scope_only` profile) | kill switch, crawler budgets, host and port scope; unsafe methods: separate budget and destructive-token block (DR37); HAR seeds are GET page loads only, in scope, without HAR credentials, one-time-token or destructive-token URLs (DR38) |
 | S1 ingest, S2 analyze, S3 allowlist | no | deterministic, hash recorded |
-| S4 plant, S5 infer, S7 probe | yes, via `client` only | send policy before `client` (effective tag in the stage's approval scope, DR44); gateway: scope, allowlist, budgets; egress guard; isolation mode (`fresh_objects` or `read_only`; no reset assumed); S7 also runs the `lint_against` expectation check (DR36) |
+| S4 plant, S5 infer, S7 probe | yes, via `client` only | send policy before `client` (effective tag in the stage's fixed set; GETs without an object target per Q-77; DR44); gateway: scope and allowlist only; `client`: request cap, kill switch, dry run, audit; egress guard; isolation mode (`fresh_objects` or `read_only`; no reset assumed); S7 also runs the `lint_against` expectation check (DR36) |
 | S6 assemble + freeze, S8 oracle, S9 report | no | S6 writes mined constraints and inferred bindings to the review queue; the oracle reads only the frozen model, the object registry and `forwarded` events |
 
 ---
@@ -151,12 +153,13 @@ Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12
 | `Event` (request side) + `EventResponse` (response side) | `client`, `ingest` | oracle, coverage, export |
 | `Inventory` | `inventory` | `ingest`, `client`, `planting`, `model` |
 | `crawl_seeds.json` (per actor page loads from HAR) | `ingest` | `capture` (crawler) |
-| `operations`, `fields`, `deps`, `flows` | `spec/analyzer` | `model`, `planting`, `probes` |
+| `operations`, `fields`, `deps`, `flows`, `resources`, `traces` | `spec/analyzer` | `model`, `planting`, `inference`, `probes` |
+| `resource_feedback.jsonl` (internal 0.x) | `planting`, `inference` | `model` (S6 merges it into `model_vN.resources`, Q-72) |
 | `planted.jsonl`, `recipes.json`, `unplanted.json`, `dep_feedback.jsonl` (internal 0.x) | `planting` (S4) | `inference`, `model`, `probes` |
 | `tags.json`, `volatile_masks.json`, `footprints.jsonl`, `state_observations.jsonl`, `projections.jsonl` (internal 0.x) | `inference` (S5) | send policy, `model`, `probes`, `oracle` (masks) |
-| `model_vN` (immutable; `access_policy`, `allowed_field_set`, `state_model`, `conflicts`) | `model` (S6) | `oracle`, `probes` |
+| `model_vN` (immutable; `actors`, `resources`, `access_policy`, `allowed_field_set`, `state_model`, `conflicts`) | `model` (S6) | `oracle`, `probes` |
 | object registry (run-scoped, `registry.jsonl`), `sequences.jsonl` | `probes` | `oracle` |
-| review queue (`review_queue.json`) | `model` (S6), `oracle` | `control`, next model version |
+| review queue (`review_queue.json`, Q-95) | `model` (S6), `oracle` | `control`, the tester (applying rulings automatically is pending, Q-92) |
 | `Finding` (producers in doc 2 §10.4; evaluator form frozen as `finding` 1.0.0 in `docs/Contracts/`, DR41) | `oracle` | report, review queue, evaluator |
 | `run.json` RunManifest, `events.jsonl`, `findings.jsonl` (frozen 1.0.0, `docs/Contracts/`, DR41) | `pipeline`, `store` export | evaluator |
 | `allowlist.generated.json` | `allowlist` | `gateway` |
@@ -180,10 +183,12 @@ repo/
 │   ├── gateway/    engine.py  rules.py                # scope check only (DR44); budgets, audit, kill switch move to client/ (PR-27)
 │   ├── proxy/      normalizer.py                    # canonicalization only; no transport
 │   ├── client/     gateway_client.py  egress_guard.py  budgets.py  audit.py  kill_switch.py   # the only HTTP client; runtime egress guard; caps, audit and kill-switch read (PR-27)
+│   ├── session/    session.py                     # login, inject, refresh, liveness (DR47)
 │   ├── inventory/  loader.py
 │   ├── ingest/     base.py  har.py
 │   ├── model/
-│   ├── planting/   planner.py  body.py  planter.py  stage.py          # S4 (in-depth §10.1)
+│   ├── synth/      body.py  params.py  ids.py                       # shared request synthesis (DR46, Q-75)
+│   ├── planting/   planner.py  planter.py  stage.py                 # S4 (in-depth §10.1)
 │   ├── probes/     planner.py  templates.py  lint.py  runner.py  registry.py  stage.py   # S7 (§10.3)
 │   ├── oracle/     select.py  context.py  d7.py  expectation.py  effect.py  combine.py  secondary.py  finding.py  stage.py   # S8 (§10.4)
 │   ├── inference/  send_policy.py  volatility.py  footprints.py  classifier.py  tagging.py  visibility.py  stage.py   # S5 (§10.2); send policy asked before client (DR44)
@@ -204,4 +209,4 @@ repo/
 
 ## 9. Decisions, problems and open questions
 
-Tracked in `decisions.md`: the decision log (DR1 to DR42; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.
+Tracked in `decisions.md`: the decision log (DR1 to DR50; Phase 2 AI proposal in `phase2_ai_proposal.md`), resolved and open questions, the known-problems register, pending amendments to other documents, the rationale for each decision, and the revision history. This document states only the outcome.

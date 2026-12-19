@@ -1,13 +1,13 @@
--- Evidence store, schema version 5 (contracts 1.1.0: DR41, DR43).
--- Column names follow docs/Contracts/README.md §4-§6. Lab labels (case ids,
--- workflow ids, free-form tags) have no column: DR16.
+-- Evidence store, schema version 5 (contracts 1.1.0).
+-- Column names follow the output contracts. Lab labels (case ids,
+-- workflow ids, free-form tags) have no column.
 
 CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER NOT NULL,
     applied_at TEXT NOT NULL
 );
 
--- RunManifest inputs (README §4). `counts` is computed at export time from
+-- RunManifest inputs. `counts` is computed at export time from
 -- events and findings; `run_counters` holds the coverage counters that only
 -- the planning and probe stages know (skipped_by_config, unplanted_operations,
 -- expectation_missing_by_oracle, actor_unavailable).
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS runs (
     metadata TEXT NOT NULL DEFAULT '{}'
 );
 
--- Run-control changes (DR43, Q-54), exported as control.jsonl (provisional 0.x).
+-- Run-control changes, exported as control.jsonl (provisional 0.x).
 CREATE TABLE IF NOT EXISTS control_events (
     run_id TEXT NOT NULL REFERENCES runs(run_id),
     seq INTEGER NOT NULL,
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS control_events (
     PRIMARY KEY (run_id, seq)
 );
 
--- Sessions per actor (DR31): a session id and the credential-source label,
+-- Sessions per actor: a session id and the credential-source label,
 -- never the credential itself.
 CREATE TABLE IF NOT EXISTS actor_sessions (
     run_id TEXT NOT NULL REFERENCES runs(run_id),
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS actor_sessions (
     PRIMARY KEY (run_id, actor, session_id)
 );
 
--- Event 1.0.0, request side (README §5). The response side lives in
+-- Event 1.0.0, request side. The response side lives in
 -- event_responses so the write-ahead row exists before the request is sent.
 CREATE TABLE IF NOT EXISTS events (
     event_id TEXT PRIMARY KEY,
@@ -65,16 +65,26 @@ CREATE TABLE IF NOT EXISTS events (
     actor TEXT,
     session_id TEXT,
     operation_id TEXT,
-    method TEXT, host TEXT, path TEXT, query TEXT,
+    method TEXT,
+    host TEXT,
+    path TEXT,
+    query TEXT,
     route_template TEXT,
-    gateway_verdict TEXT, gateway_reason TEXT, rule_id TEXT,
+    gateway_verdict TEXT,
+    gateway_reason TEXT,
+    rule_id TEXT,
     status INTEGER,
     valid_request INTEGER,
     undocumented INTEGER NOT NULL DEFAULT 0,
-    request_redacted TEXT, response_redacted TEXT,
-    raw_body_hash TEXT, request_fingerprint TEXT, response_hash TEXT,
-    normalized_hash TEXT, normalization_version TEXT,
-    before_state_hash TEXT, after_state_hash TEXT,
+    request_redacted TEXT,
+    response_redacted TEXT,
+    raw_body_hash TEXT,
+    request_fingerprint TEXT,
+    response_hash TEXT,
+    normalized_hash TEXT,
+    normalization_version TEXT,
+    before_state_hash TEXT,
+    after_state_hash TEXT,
     model_version TEXT,
     source_file TEXT,
     metadata TEXT NOT NULL DEFAULT '{}'
@@ -105,7 +115,7 @@ CREATE TABLE IF NOT EXISTS model_versions (
     payload TEXT NOT NULL
 );
 
--- Finding 1.0.0 (README §6). `record` is the whole contract object; the other
+-- Finding 1.0.0. `record` is the whole contract object; the other
 -- columns are copies kept for indexing and counting.
 CREATE TABLE IF NOT EXISTS findings (
     finding_id TEXT PRIMARY KEY,

@@ -1,8 +1,9 @@
 // Track JSON properties read by page code, grouped by the API response URL.
 (() => {
-  const fieldsByUrl = new Map();
-  const proxies = new WeakMap();
+  const fieldsByUrl = new Map();   // response URL -> Set of JSON paths read from it
+  const proxies = new WeakMap();   // parsed object -> its tracking proxy, so each object is wrapped once
 
+  // Wrap a parsed JSON value so that every property read is recorded under url.
   function track(value, url, path = "$") {
     if (value === null || typeof value !== "object") return value;
     const prototype = Object.getPrototypeOf(value);

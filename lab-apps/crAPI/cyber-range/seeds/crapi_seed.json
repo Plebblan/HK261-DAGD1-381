@@ -41,11 +41,11 @@
         "vin": "8IGEF39BZUJ159285"
       },
       "community_post": {
-        "id": "aW44HLfyXxFjc8YQUhtrdk",
+        "id": "Z8WEq8cdR7iuSodAvgGhiE",
         "title": "Synthetic vehicle service update"
       },
       "mechanic_report": {
-        "id": 13,
+        "id": 6,
         "mechanic_code": "TRAC_JHN"
       },
       "video": {
@@ -54,12 +54,12 @@
       },
       "orders": {
         "delivered": {
-          "id": 12,
+          "id": 6,
           "status": "delivered",
           "product_id": 2
         },
         "return_pending": {
-          "id": 13,
+          "id": 7,
           "status": "return pending",
           "product_id": 2
         }
@@ -69,5 +69,5 @@
       "email": "crapi-seed-user-b@example.com"
     }
   },
-  "last_seeded_at": "2026-11-01T15:56:17.261477+07:00"
+  "last_seeded_at": "2026-12-19T15:35:25.155681+07:00"
 }

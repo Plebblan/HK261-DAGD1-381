@@ -25,9 +25,9 @@ class StateEdge:
     from_state: str
     to_state: str
     operation_id: str
-    actor: str | None = None
-    preconditions: tuple[str, ...] = ()
-    is_negative: bool = False
+    actor: str | None = None                 # actor that made the transition, if observed
+    preconditions: tuple[str, ...] = ()      # conditions that must hold before the operation
+    is_negative: bool = False                # hypothesized transition the target should refuse
     status: LifecycleStatus = LifecycleStatus.INFERRED
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -36,7 +36,7 @@ class ObservedStateGraph:
     """Mutable builder for observed state transitions prior to model freeze."""
 
     def __init__(self) -> None:
-        self.nodes: dict[tuple[str, str], StateNode] = {}
+        self.nodes: dict[tuple[str, str], StateNode] = {}   # (resource_type, state_value) -> node
         self.edges: list[StateEdge] = []
 
     def add_node(self, node: StateNode) -> None:

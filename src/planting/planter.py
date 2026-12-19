@@ -12,9 +12,9 @@ class PlantedObject:
 
     object_id: str
     resource_type: str
-    owner: str
-    operation_id: str
-    evidence_event_id: str
+    owner: str                               # actor that created the object
+    operation_id: str                        # producer operation that created it
+    evidence_event_id: str                   # event of the creating request
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -23,7 +23,7 @@ class PlantingResult:
     """Outcome of a planting stage run."""
 
     planted: tuple[PlantedObject, ...] = ()
-    unplanted_operations: tuple[str, ...] = ()
+    unplanted_operations: tuple[str, ...] = ()   # producer operations that planted nothing
     errors: tuple[str, ...] = ()
 
 

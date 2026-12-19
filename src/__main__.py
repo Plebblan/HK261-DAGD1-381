@@ -1,4 +1,4 @@
-"""``python -m src`` (in-depth §11.3)."""
+"""``python -m src``: run the command-line entry point."""
 
 from src.cli import main
 

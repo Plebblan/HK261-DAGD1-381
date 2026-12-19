@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from typing import Any
 
@@ -25,3 +26,12 @@ def response_hash(payload: bytes | str | None) -> str:
     if isinstance(payload, str):
         payload = payload.encode("utf-8")
     return sha256_hex(payload)
+
+
+def keyed_hash(value: Any, key: bytes) -> str:
+    """HMAC-SHA-256 of a value's canonical text; equal values give equal hashes only under the same key.
+
+    The key is per run and never stored, so a low-entropy value cannot be recovered from the hash.
+    """
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+    return hmac.new(key, text.encode("utf-8"), hashlib.sha256).hexdigest()

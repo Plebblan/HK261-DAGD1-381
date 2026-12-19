@@ -10,14 +10,14 @@ from typing import Any, Literal, Sequence
 class OracleVerdict:
     """Judgement produced by the oracle: violation | safe | needs_review."""
 
-    finding_id: str
-    family: str
-    verdict: str
-    reason_code: str
-    event_ids: tuple[str, ...] = ()
-    summary: str = ""
-    evidence_level: Literal["E0", "E1", "E2", "E3"] = "E0"
-    finding_class: Literal["primary", "secondary"] = "primary"
+    finding_id: str                                                  # deterministic id of the finding it produces
+    family: str                                                      # F1-F5
+    verdict: str                                                     # violation | safe | needs_review
+    reason_code: str                                                 # machine-readable cause of the verdict
+    event_ids: tuple[str, ...] = ()                                  # events the verdict rests on
+    summary: str = ""                                                # one-line explanation for the report
+    evidence_level: Literal["E0", "E1", "E2", "E3"] = "E0"           # strength of the evidence, E0 weakest
+    finding_class: Literal["primary", "secondary"] = "primary"       # secondary findings attach to a primary one
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

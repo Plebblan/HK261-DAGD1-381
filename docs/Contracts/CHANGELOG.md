@@ -2,6 +2,14 @@
 
 Rules: README.md §9. Every entry names the contract, the version bump and the decision that approved it.
 
+## 1.2.1 (2026-12-19)
+
+PATCH, approved by the owner, Joichiro, 2026-12-19. Bundle 1.2.1; only `event` changes.
+
+- `event` 1.0.2: a system event whose `sequence_id` starts with `b-` (build-phase step: planting, classification, login; Q-66) has `step_role` null and may have `valid_request` null. Every other system event keeps the 1.0.1 rule: `step_role` in the step-role enum and `valid_request` a boolean.
+- Why: README §5 and Q-66 already said that build-phase steps carry a null `step_role`, but `event` 1.0.1 still required the enum and a boolean for every system event, so the export of any run that sent planting or classification requests failed (`step_role: None is not one of […]`) and wrote no `events.jsonl`.
+- `src/store/contracts.py` pins `event` 1.0.2 and the bundle 1.2.1. Examples re-stamped (`contracts.bundle`, `contracts.event`, the events' `schema_version`, `contracts_version`) with the new versions only.
+
 ## 1.2.0 (2026-12-16)
 
 MINOR, approved by the owner 2026-12-16 (Q-69 in `docs/Workflows/decisions.md`). Bundle 1.2.0; only `vocab` changes.
@@ -48,6 +56,22 @@ MINOR, approved by the owner 2026-12-15 (DR43; Q-55, Q-56 in `docs/Workflows/dec
 - README §7.1: an attack step answered with 429 is re-sent once; the first attempt stays in `events.jsonl` with `metadata.resent_as`, gets no Finding and is counted in `control_summary.resent_steps`.
 - New example `examples/run.aborted.example.json`.
 - The store still emits 1.0.0 until `src/store/contracts.py` pins the 1.1.0 versions.
+
+## Wording clarifications (2026-12-19, no version change)
+
+Approved by the owner 2026-12-19 ("fix the stale README"). No schema, field or vocabulary changed; the 1.x enums keep `probed` and `medium`.
+
+- README §4 `seed_id`: the example `post_capture` replaced by the configured label or the default `unlabeled-<run start, ISO 8601 UTC>` (Q-82).
+- README §6 `expectation`: says the tool never emits `status = probed` or `tier = medium` (Q-87, Q-88); the F1 example now shows `status: inferred`.
+- README §2.4 `mined` row: "medium/weak ownership rule" → "weak ownership rule".
+
+## inventory 1.0.0 DRAFT, amended 2026-12-19
+
+A session may hold its secret written in the file: `password` (logs in with `auth`, fills `{secret}`) or `token` (injected as is), as an alternative to a `credential` reference; exactly one of the three. `auth` is now required for a `password` session too. Rule 1 changes from "No secrets" to "Secrets only in sessions, never in outputs": literal values are registered for redaction and only the redacted view may be hashed or shown to a model. Owner ruling 2026-12-19 (lab targets), DR51. Still DRAFT, so no version change.
+
+## inventory 1.0.0 DRAFT, amended 2026-12-18
+
+Added optional top-level `auth` (INVENTORY.md §3.1): how `login_flow` sessions log in (login operation, body template with placeholders, token location, injection, refresh). `login_flow` now refers to it instead of "named in config". Still DRAFT, so no version change. DR47, Q-78.
 
 ## inventory 1.0.0 DRAFT (2026-12-14)
 

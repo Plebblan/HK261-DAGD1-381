@@ -74,6 +74,9 @@ def main():
     p.add_argument("--out",required=True,type=Path);a=p.parse_args()
     split="held-out" if a.split=="heldout" else a.split
     gtrows=read_jsonl(a.ground_truth); findings=read_jsonl(a.findings); events=[x for f in a.events for x in read_jsonl(f)]
+    # Only primary findings count; a secondary carries its primary's verdict and would count one leak twice.
+    secondaries=[x for x in findings if x.get("finding_class")=="secondary" or x.get("primary_finding_id")]
+    findings=[x for x in findings if not (x.get("finding_class")=="secondary" or x.get("primary_finding_id"))]
     if a.app:
         selected=set(a.app)
         gtrows=[x for x in gtrows if str(x.get("app")) in selected]
@@ -126,7 +129,7 @@ def main():
       "probe_coverage":{"planted":ratio(sum(1 for k,c in gt.items() if c["label"]=="positive" and k in probed),sum(1 for c in gt.values() if c["label"]=="positive")),
         "benign":ratio(sum(1 for k,c in gt.items() if c["label"]=="negative" and k in probed),sum(1 for c in gt.values() if c["label"]=="negative")),
         "valid_forwarded_requests":sum(1 for e in events if forwarded(e)),"requests_per_true_positive":ratio(sum(1 for e in events if forwarded(e)),tp)},
-      "by_family":{},"by_app":{},"scope":{"split":split,"ground_truth_cases":len(gt),"findings":len(findings),"events":len(events)}}
+      "by_family":{},"by_app":{},"scope":{"split":split,"ground_truth_cases":len(gt),"findings":len(findings),"secondary_findings_excluded":len(secondaries),"events":len(events)}}
     for name,v in fam.items():
         pp,rr=ratio(v["tp"],v["tp"]+v["fp"]),ratio(v["tp"],v["tp"]+v["fn"])
         out["by_family"][name]={**v,"precision":pp,"recall":rr,"f1":f1(pp,rr)}

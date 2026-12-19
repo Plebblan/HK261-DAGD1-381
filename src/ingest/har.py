@@ -11,14 +11,16 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from src.ingest.base import ImportedExchange, IngestError
 
-MAX_FILE_BYTES = 50_000_000
-MAX_ENTRIES = 100_000
-MAX_BODY_BYTES = 2_000_000
-MAX_HEADER_BYTES = 131_072
-MAX_URL_CHARS = 16_384
+# Input limits; a HAR over any of them is refused.
+MAX_FILE_BYTES = 50_000_000      # whole file
+MAX_ENTRIES = 100_000            # entries per file
+MAX_BODY_BYTES = 2_000_000       # one decoded body
+MAX_HEADER_BYTES = 131_072       # all headers of one entry section
+MAX_URL_CHARS = 16_384           # one request URL
 
 
 def _read_file(path: Path, max_bytes: int) -> bytes:
+    """File bytes, refused when larger than ``max_bytes``."""
     if max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
     try:
@@ -33,10 +35,10 @@ def _read_file(path: Path, max_bytes: int) -> bytes:
 
 
 def _sniff(data: bytes) -> str:
+    """``har`` when the content starts like JSON; XML and other formats are not supported."""
     marker = data.lstrip(b"\xef\xbb\xbf\x00\t\r\n ")[:1]
     if marker in {b"{", b"["}:
         return "har"
-    # HAR 1.2 is JSON only; XML and other formats are deferred (decisions §1.1, Q-52).
     raise IngestError("unknown capture format; expected HAR JSON")
 
 
@@ -58,6 +60,7 @@ def parse_har(
 
 
 def _parse_har_bytes(data: bytes, source: Path) -> list[ImportedExchange]:
+    """Validate a HAR document and turn each entry into an ImportedExchange; fails on the first bad entry."""
     _sniff(data)
     try:
         document = json.loads(data.decode("utf-8-sig"))
@@ -145,6 +148,7 @@ def _parse_har_bytes(data: bytes, source: Path) -> list[ImportedExchange]:
 
 
 def _header_map(value: Any, ordinal: int, section: str) -> dict[str, str]:
+    """Lower-cased header dict, repeated names joined with ", "; lab headers are refused."""
     if value is None:
         return {}
     if not isinstance(value, list):
@@ -172,6 +176,7 @@ def _header_map(value: Any, ordinal: int, section: str) -> dict[str, str]:
 
 
 def _cookie_header(value: Any, ordinal: int, section: str) -> str:
+    """HAR cookie list as one ``name=value; ...`` header value."""
     if value is None:
         return ""
     if not isinstance(value, list):
@@ -185,6 +190,7 @@ def _cookie_header(value: Any, ordinal: int, section: str) -> str:
 
 
 def _body(value: Any, ordinal: int, section: str, *, allow_absent: bool = False) -> bytes | None:
+    """Raw body bytes of a HAR content or postData object: text, base64 text or form params."""
     if value is None and allow_absent:
         return None
     if value is None:

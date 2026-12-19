@@ -9,27 +9,29 @@ from typing import Any, Sequence
 
 from src.spec.loader import NormalizedSpec
 
-# frozen on development apps; do not tune against held-out apps
+# Field-name patterns per signal; "*" matches any run of characters.
+# Frozen on the development apps: do not tune them against held-out apps.
 FROZEN_PATTERNS = {
     "ownership": ("role", "is_admin", "owner_id", "tenant_id"),
     "sensitive": ("price", "balance", "status", "verified", "discount*", "*_internal"),
 }
-_MAX_DEPTH = 32
+_MAX_DEPTH = 32   # deepest schema or body nesting walked
 
 
 @dataclass(frozen=True)
 class FieldClassification:
     """Classification of a single resource field with supporting signals."""
 
-    resource: str
-    field_name: str
-    classification: str
-    signals: tuple[str, ...] = ()
-    confidence: float = 0.0
+    resource: str                            # first segment of the field path
+    field_name: str                          # dotted field path
+    classification: str                      # user_writable | server_controlled | ownership_bearing | sensitive_candidate
+    signals: tuple[str, ...] = ()            # names of the signals that fired, sorted
+    confidence: float = 0.0                  # min(1, signals / 3)
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def _mapping(value: Any) -> dict[str, Any]:
+    """A dict, or a JSON string decoding to one; anything else gives {}."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -39,6 +41,7 @@ def _mapping(value: Any) -> dict[str, Any]:
 
 
 def _schema_fields(schema: Any, prefix: str = "", depth: int = 0) -> list[tuple[str, dict[str, Any]]]:
+    """(dotted path, property schema) of every property of a schema, array items flattened."""
     if depth >= _MAX_DEPTH or not isinstance(schema, dict):
         return []
     out = []
@@ -56,6 +59,7 @@ def _schema_fields(schema: Any, prefix: str = "", depth: int = 0) -> list[tuple[
 
 
 def _request_schemas(op: Any) -> list[dict[str, Any]]:
+    """Request body schemas of an operation, one per media type."""
     out = []
     body = op.request_body or {}
     for media_type in sorted(body.get("content", {})):
@@ -66,6 +70,7 @@ def _request_schemas(op: Any) -> list[dict[str, Any]]:
 
 
 def _response_schemas(op: Any) -> list[dict[str, Any]]:
+    """Response schemas of an operation, over every status and media type."""
     out = []
     for status in sorted(op.response_schemas):
         for media in sorted(op.response_schemas[status]):
@@ -76,10 +81,12 @@ def _response_schemas(op: Any) -> list[dict[str, Any]]:
 
 
 def _is_write(op: Any) -> bool:
+    """Can the operation set fields from a request body?"""
     return op.method.upper() in {"POST", "PUT", "PATCH"}
 
 
 def _path_values(value: Any, prefix: str = "", depth: int = 0) -> list[tuple[str, Any]]:
+    """(dotted path, leaf value) of every scalar in a JSON body, list items flattened."""
     if depth > _MAX_DEPTH:
         return []
     if isinstance(value, dict):
@@ -90,6 +97,7 @@ def _path_values(value: Any, prefix: str = "", depth: int = 0) -> list[tuple[str
 
 
 def _events(events: Sequence[Any]) -> list[dict[str, Any]]:
+    """The imported events, as plain dicts."""
     result = []
     for event in events:
         row = dict(event) if isinstance(event, dict) else {}
@@ -155,7 +163,6 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
         actors = by_actor.get(leaf, {})
         if len(actors) > 1 and len({tuple(sorted(names)) for names in actors.values()}) > 1:
             signals["sensitive_candidate"].add("per_actor_presence_difference")
-        # Open-object acceptance is recorded when a request root permits arbitrary properties.
         for op in ops:
             for schema in _request_schemas(op):
                 if schema.get("additionalProperties") is True and (field_name not in declared or op.operation_id in request_map.get(field_name, set())):
@@ -179,4 +186,5 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
 
 
 def to_artifact(result: dict[str, Any]) -> dict[str, Any]:
+    """The ``fields.json`` artifact; ``classify_fields`` already returns it."""
     return result

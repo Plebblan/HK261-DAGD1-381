@@ -1,9 +1,9 @@
-"""Frozen output contracts 1.x (DR41, DR43): versions, closed vocabularies, ids, validation.
+"""Frozen output contracts 1.x: versions, closed vocabularies, ids, validation.
 
-The JSON Schemas in ``docs/Contracts`` are normative for the exported files
-(README §3-§6). This module is the only place the store reads them.
+The JSON Schemas in ``docs/Contracts`` are normative for the exported files.
+This module is the only place the store reads them.
 
-File names carry no version (README §9.1): ``<kind>.schema.json`` and
+File names carry no version: ``<kind>.schema.json`` and
 ``vocab.yaml``. Each file states its version inside it (``$id`` or
 ``schema_version``); ``CONTRACT_VERSIONS`` pins what the store emits and the
 loader refuses a file whose version differs from the pin.
@@ -18,13 +18,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
+# Folder holding the contract schemas and vocab.yaml.
 CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "docs" / "Contracts"
 
-# README §4 `contracts`; registry and model are provisional 0.x (README §8).
+# Contract kind -> version the store emits; registry and model are provisional 0.x.
 CONTRACT_VERSIONS: dict[str, str] = {
-    "bundle": "1.2.0",   # 1.1.0: run abort + control_summary (DR43, Q-55); 1.1.1: 1.x version patterns (README §9); 1.2.0: review_reason no_observable (Q-69)
+    "bundle": "1.2.1",   # version of the contract set as a whole
     "run": "1.1.1",
-    "event": "1.0.1",
+    "event": "1.0.2",
     "finding": "1.0.1",
     "vocab": "1.2.0",
     "registry": "0.1.0",
@@ -44,7 +45,7 @@ VERDICTS = ("violation", "safe", "needs_review")
 NO_VERDICT_REASONS = ("not_forwarded", "incomplete", "actor_unavailable", "invalid_request")
 ORACLE_TYPES = ("differential_authorization", "property_policy_diff", "state_invariant")
 
-# Counters only the planning and probe stages can know (README §4 `counts`).
+# Counters only the planning and probe stages can know.
 RUN_COUNTER_KEYS = frozenset({
     "skipped_by_config",
     "unplanted_operations",
@@ -58,21 +59,22 @@ class ContractViolation(ValueError):
 
 
 def action_id(sequence_id: str, step_idx: int) -> str:
-    """Q-44: ``<sequence_id>:<step_idx>``, identical across replays."""
+    """``<sequence_id>:<step_idx>``, identical across replays."""
     return f"{sequence_id}:{step_idx}"
 
 
 def finding_id(run_id: str, event_id: str, finding_class: str, secondary_class: str | None) -> str:
-    """README §6.1: deterministic from (run_id, event_id, finding_class, secondary_class)."""
+    """Deterministic finding id from (run_id, event_id, finding_class, secondary_class)."""
     key = json.dumps([run_id, event_id, finding_class, secondary_class], separators=(",", ":"))
     return "f-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
 
 
+# A schema $id: urn:hk261:contracts:<kind>:<semver>.
 _ID = re.compile(r"^urn:hk261:contracts:(?P<kind>[a-z_]+):(?P<version>\d+\.\d+\.\d+)$")
 
 
 def schema_path(kind: str) -> Path:
-    """Stable path of a contract schema; never contains a version (README §9.1)."""
+    """Stable path of a contract schema; never contains a version."""
     return CONTRACTS_DIR / f"{kind}.schema.json"
 
 
@@ -86,6 +88,7 @@ def file_version(schema: Mapping[str, Any], kind: str) -> str:
 
 @lru_cache(maxsize=None)
 def _validator(kind: str) -> Any:
+    """Cached JSON Schema validator for ``kind``; refuses a schema whose version differs from the pin."""
     try:
         from jsonschema import Draft202012Validator
     except ImportError as exc:  # pragma: no cover - dependency declared in pyproject
@@ -95,7 +98,7 @@ def _validator(kind: str) -> Any:
     if found != pinned:
         raise ContractViolation(
             f"{schema_path(kind).name} is {kind} {found} but contracts.py pins {pinned}; "
-            "bump CONTRACT_VERSIONS with the file (README §9.1)"
+            "bump CONTRACT_VERSIONS with the file"
         )
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:hk261:contracts:event:1.0.1",
+  "$id": "urn:hk261:contracts:event:1.0.2",
   "title": "Event (evaluator view)",
-  "description": "Frozen 1.0.1 (PATCH 2026-12-16: version fields accept any 1.x, README §9) (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §5.",
+  "description": "Frozen 1.0.2 (PATCH 2026-12-19: build-phase system events, sequence_id b-*, carry step_role null and may carry valid_request null, Q-66; 1.0.1 PATCH 2026-12-16: version fields accept any 1.x, README §9) (DR41). Normative text: docs/Contracts/README.md. Unknown extra fields are allowed and must be ignored by consumers (backward-transitive rule, README §9). README §5.",
   "type": "object",
   "properties": {
     "schema": {
@@ -272,20 +272,52 @@
           },
           "action_id": {
             "type": "string"
-          },
-          "step_role": {
-            "enum": [
-              "prefix",
-              "baseline",
-              "attack",
-              "readback",
-              "nonexistent_id"
-            ]
-          },
-          "valid_request": {
-            "type": "boolean"
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "sequence_id": {
+                  "type": "string",
+                  "pattern": "^b-"
+                }
+              },
+              "required": [
+                "sequence_id"
+              ]
+            },
+            "then": {
+              "properties": {
+                "step_role": {
+                  "const": null
+                },
+                "valid_request": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "step_role": {
+                  "enum": [
+                    "prefix",
+                    "baseline",
+                    "attack",
+                    "readback",
+                    "nonexistent_id"
+                  ]
+                },
+                "valid_request": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        ]
       },
       "else": {
         "properties": {

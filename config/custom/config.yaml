@@ -14,6 +14,9 @@ extra_methods:
 excluded_operations:              # operation_id or "METHOD /path"; never sent, even if undocumented
   - "POST /__lab/reset"                # lab reset: the lab runner calls it directly, never through the system (owner 2026-12-16)
 # --- everything else: client, run control, stages ---
+classification:
+  safe_gets:                      # identity read whose name holds a destructive token (role)
+    - API_AttacksFeaturesRolesGetByCurrentUserEndpoint
 budgets:
   max_requests_per_run: 5000   # null = uncapped (Q-67)
   rate_per_second: 10
