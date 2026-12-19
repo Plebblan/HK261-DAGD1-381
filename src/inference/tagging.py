@@ -7,14 +7,19 @@ from typing import Any, Sequence
 
 
 class DestructivenessTag(str, Enum):
-    """Operation destructiveness classification used by gateway policy and probes."""
+    """Operation destructiveness classification used by the send policy and probes.
+
+    Members are listed least to most restrictive, the order of
+    ``send_policy.RESTRICTIVENESS`` (Q-84); ``UNKNOWN`` is outside the order.
+    """
 
     READ = "read"
     CREATE = "create"
     MUTATE = "mutate"
     ADVANCE = "advance"
-    TERMINAL = "terminal"
+    TERMINAL_PLANTED = "terminal_planted"   # deletes or takes over an object the run planted (Q-83)
     SESSION_AFFECTING = "session_affecting"
+    TERMINAL = "terminal"                   # destroys anything else
     UNKNOWN = "unknown"
 
 

@@ -49,6 +49,10 @@ MINOR, approved by the owner 2026-12-15 (DR43; Q-55, Q-56 in `docs/Workflows/dec
 - New example `examples/run.aborted.example.json`.
 - The store still emits 1.0.0 until `src/store/contracts.py` pins the 1.1.0 versions.
 
+## inventory 1.0.0 DRAFT, amended 2026-12-19
+
+A session may hold its secret written in the file: `password` (logs in with `auth`, fills `{secret}`) or `token` (injected as is), as an alternative to a `credential` reference; exactly one of the three. `auth` is now required for a `password` session too. Rule 1 changes from "No secrets" to "Secrets only in sessions, never in outputs": literal values are registered for redaction and only the redacted view may be hashed or shown to a model. Owner ruling 2026-12-19 (lab targets), DR51. Still DRAFT, so no version change.
+
 ## inventory 1.0.0 DRAFT, amended 2026-12-18
 
 Added optional top-level `auth` (INVENTORY.md §3.1): how `login_flow` sessions log in (login operation, body template with placeholders, token location, injection, refresh). `login_flow` now refers to it instead of "named in config". Still DRAFT, so no version change. DR47, Q-78.

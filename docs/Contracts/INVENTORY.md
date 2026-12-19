@@ -9,7 +9,7 @@
 
 ## 1. Rules of the file
 
-1. **No secrets.** Credentials are references (`env:NAME`, `dotenv:NAME`, `login_flow`, which logs in with the `auth` block, §3.1); values are resolved at use time and never stored or logged.
+1. **Secrets only in sessions, never in outputs** (DR51, owner ruling 2026-12-19; lab targets with throwaway accounts). A session holds its secret either **written in the file** (`password`, which logs in with the `auth` block, or `token`, injected as is) or as a **reference** (`env:NAME`, `dotenv:NAME`, `login_flow`). No other key may hold a secret (the secret scan rejects it). Secret values are never stored, logged, exported, hashed or shown to a model: the loader registers every literal value for redaction, and only the redacted view of the inventory (secrets replaced by `[REDACTED]`) may be hashed into `inventory_hash` or put in a prompt. An inventory with literal secrets must not be committed for a non-lab target.
 2. **Required:** `schema_version`, `target_id`, `actors`. Everything else is optional; the tool runs with no `resources` and no `business_rules` (DR31).
 3. **Open world.** Anything not listed is **unknown**, never deny. A deny comes only from an entry marked `exhaustive: true` (DR31; `families.yaml` D6: unknown is never treated as deny).
 4. **Every name resolves.** Operations, resources, roles and tenants named in the file must exist (§6).
@@ -27,7 +27,7 @@
 | `tenants` | no | registry `[name]`; if present, every tenant used elsewhere must be listed |
 | `actors` | yes | §3 |
 | `seed_objects` | no | objects that exist before the run: `{resource, id, owner, tenant, state}` |
-| `auth` | no | §3.1; required when any session uses `credential: login_flow` |
+| `auth` | no | §3.1; required when any session has a `password` or uses `credential: login_flow` |
 | `resources` | no | §4.1: ties resource names to the OpenAPI document |
 | `business_rules` | no | §4.2–4.6 |
 | `x-*` | no | free extension keys |
@@ -40,7 +40,7 @@
 | `role` | no | omitted = role unknown |
 | `tenant` | no | omitted or `null` = no tenant |
 | `identifiers` | no | claim or field name → value or list of values (`username`, `user_id`, `sub`, `email`, ...): how HAR traffic and tokens are attributed to this actor |
-| `sessions` | for any actor that logs in | `[{session_id, credential}]`; several sessions per actor are allowed and needed for inferred allow cells (≥ 2 sessions, `workflow.md` §5.1) |
+| `sessions` | for any actor that logs in | `[{session_id, password \| token \| credential}]`, exactly one of the three: `password` (literal; logs in with `auth`, filling `{secret}`), `token` (literal; injected as is, no login), `credential` (reference `env:NAME`, `dotenv:NAME` or `login_flow`). Several sessions per actor are allowed and needed for inferred allow cells (≥ 2 sessions, `workflow.md` §5.1) |
 
 - **`anonymous`** always exists: the loader adds it when absent (D2). Declared, it may not have `sessions`, `role` or `tenant`.
 - Two actors may not share an identifier value for the same claim (the loader rejects it).
@@ -50,7 +50,7 @@
 | Key | Required | Content |
 |---|---|---|
 | `login_operation` | yes | `operationId` or `"METHOD /template"` of the login operation |
-| `body` | no | request body template; placeholders `{secret}` (the session's resolved `credential`) and `{identifier.<claim>}` (the actor's identifier for that claim); never literal secrets |
+| `body` | no | request body template; placeholders `{secret}` (the session's `password`, or the value its `credential` resolves to) and `{identifier.<claim>}` (the actor's identifier for that claim, e.g. the username); a secret-named key must hold a placeholder, never a literal |
 | `token_from` | yes | JSON path in the login response (e.g. `$.auth_token`), or `set-cookie:<name>` |
 | `inject` | no | `bearer`, `cookie:<name>` or `header:<name>`; omitted = from the OpenAPI `securitySchemes` of the operations |
 | `refresh_operation` | no | operation that refreshes a token; omitted = log in again |
@@ -102,7 +102,7 @@ Scope and the allowlist are built at S3 from the spec and `config.yaml` only. Tw
 | Check | On failure |
 |---|---|
 | JSON Schema | error, refuse to load |
-| Secret scan (inline secrets) | error |
+| Secret scan (a secret-named key anywhere but a session's `password` or `token`) | error |
 | Duplicate actor label; shared identifier value; `anonymous` with sessions, role or tenant | error |
 | Role or tenant not in `roles`/`tenants` (when those registries are present) | error |
 | Operation reference not in the spec; `paths` glob matching nothing | warning; element ignored, counted in the ingest report |
@@ -112,7 +112,7 @@ Scope and the allowlist are built at S3 from the spec and `config.yaml` only. Tw
 
 ## 7. `provenance` (reserved for Phase 2)
 
-Any element in `roles`, `resources` and `business_rules` may carry `provenance: {origin: human | llm, source {doc_sha256, quote, locator}, model, prompt_id, prompt_sha256, review {status, by, at}}`. Optional and ignored by the Phase 1 pipeline. Under DR42 (proposal A1), model output goes to a separate `inventory.candidates.yaml` with the same schema and required provenance; the loader never reads that file, and only reviewed elements are copied into `inventory.yaml`. A model may not propose `hosts`, `auth`, sessions or credentials, any `exhaustive: true`, or `safe_status_overrides`.
+Any element in `roles`, `resources` and `business_rules` may carry `provenance: {origin: human | llm, source {doc_sha256, quote, locator}, model, prompt_id, prompt_sha256, review {status, by, at}}`. Optional and ignored by the Phase 1 pipeline. Under DR42 (proposal A1), model output goes to a separate `inventory.candidates.yaml` with the same schema and required provenance; the loader never reads that file, and only reviewed elements are copied into `inventory.yaml`. A model is given only the redacted view of the inventory (rule 1) and may not propose `hosts`, `auth`, sessions or credentials, any `exhaustive: true`, or `safe_status_overrides`.
 
 ## 8. Changes from the earlier sketch, and migration
 

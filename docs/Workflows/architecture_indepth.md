@@ -1,4 +1,4 @@
-# Architecture In-Depth: Module Details and Planning (v0.16)
+# Architecture In-Depth: Module Details and Planning (v0.17)
 
 Companion to `Architecture.md` (current design, kept clean), `decisions.md` (decisions, problems, open questions, rationale) and `workflow.md` (stage semantics, oracle rules). This file holds module internals, contracts and planning. Tags and status values are the same as in part 1. `docs/Taxonomy/families.yaml` is frozen and is the base every contract here must satisfy (DR32). Evidence labels [P] paper, [S] specification, [C] case, [A] assumption, [T] team decision are defined in `workflow.md`.
 
@@ -125,8 +125,8 @@ Purpose: make "one outbound path" true at runtime, so a stray `requests` import,
 - **Tests:** a module importing `requests` and connecting directly raises; the client path passes; an admission for host A cannot connect to host B; `curl` via subprocess is denied; a raw thread without the admission context is denied.
 
 ### 5.5 Session (`src/session/`, DR47)
-Purpose: turn an inventory credential reference into a live session, attach it to requests, keep it alive, and prove which identity it carries. Authentication is used, never tested ([T] `families.yaml` D2).
-- **Acquire.** `acquire(actor, session) -> Credential` (memory only, never stored or logged; `actor_sessions` holds labels only). From the inventory `auth` block (§6; next to the sessions it serves, Q-78): the login `operation_id`, a body template whose placeholders are filled from the session's `credential` reference (`env:`, `dotenv:`), where the token is in the response (JSON path, or `Set-Cookie`), and the injection scheme (from OpenAPI `securitySchemes` unless `auth.inject` overrides it). `credential: login_flow` means "log in with the inventory `auth` block"; a bare `env:` token reference is injected as is.
+Purpose: turn an inventory session (a literal `password` or `token`, or a credential reference; DR51) into a live session, attach it to requests, keep it alive, and prove which identity it carries. Authentication is used, never tested ([T] `families.yaml` D2).
+- **Acquire.** `acquire(actor, session) -> Credential` (memory only, never stored or logged; `actor_sessions` holds labels only). From the inventory `auth` block (§6; next to the sessions it serves, Q-78): the login `operation_id`, a body template whose `{secret}` is the session's `password` (or the value its `env:`/`dotenv:` reference resolves to) and whose `{identifier.<claim>}` comes from the actor's identifiers, where the token is in the response (JSON path, or `Set-Cookie`), and the injection scheme (from OpenAPI `securitySchemes` unless `auth.inject` overrides it). A session with a `token` is injected as is (no login, so an expired token makes the actor `actor_unavailable`); `password` and `credential: login_flow` log in with the `auth` block. Every secret is masked by value in every redaction call (`common/redaction.py`), so a password echoed in a response body is not stored either.
 - **Send rule.** Auth requests go through `client` like every request, under the fixed send set `auth` = {login operation, refresh operation} (§10.0); logout, password reset and wrong-credential attempts are never sent (workflow §9).
 - **Inject.** `inject(request, credential)` adds the header or cookie before `client` normalizes the request; identity is attached by the caller's run context, never read back from headers (§5.2).
 - **Refresh.** Proactively before the token's `exp` (JWT) or every `auth.refresh_interval_s`. After **any 401** to an actor believed live, run liveness: if it fails, re-acquire once and give the 401 step no verdict (`actor_unavailable`, contracts §7.1); if it passes, the 401 is a normal deny (and the evidence `wrong_401` needs, DR22). A second failed acquire retires the actor for the stage.
@@ -151,11 +151,12 @@ actors:
     tenant: tenant_a          # optional
     identifiers: [alice@lab, u-101]                     # for HAR attribution
     sessions:                 # sessions available for this actor (several allowed)
-      - {session_id: alice-1, credential: env:ALICE_PW_1}
-      - {session_id: alice-2, credential: login_flow}   # login described by `auth` below (§5.5)
+      - {session_id: alice-1, password: Lab-Alice-1}      # lab only (DR51); logs in with `auth` below (§5.5)
+      - {session_id: alice-2, token: <lab token>}         # injected as is, no login
+      - {session_id: alice-3, credential: env:ALICE_PW_3} # reference; same as password, value from env
   - label: anonymous
 seed_objects: []              # optional, declared only
-auth:                         # optional; required when a session uses credential: login_flow (§5.5, Q-78)
+auth:                         # optional; required when a session has a password or credential: login_flow (§5.5, Q-78)
   login_operation: login        # operation_id or "METHOD /path"
   body: {username: "{identifier.username}", password: "{secret}"}   # placeholders only, never values
   token_from: $.auth_token      # JSON path in the response, or "set-cookie:<name>"
@@ -195,7 +196,7 @@ business_rules:               # OPTIONAL (DR31); tester-authored
 
 **Recording and leakage control:** the run record stores `inventory_hash` and `hints_hash`; `policy_source` is derived (`inferred` without hints, `hybrid` with). Hints for lab apps are authored independently of the ground truth (`access_policy.yaml`, flags, planted cases) and never reference planted flaws. The evaluator reports hybrid runs separately and does not score RQ1 inference on them.
 
-**Invariants:** no secrets in the file; credentials resolved from env or an untracked `.env` at use time; an `anonymous` actor always exists (D2); the system runs with the optional section absent.
+**Invariants:** secrets only in a session's `password` or `token` (lab targets, DR51) or as `env:`/`dotenv:` references resolved at use time; literal values registered for redaction on load and never stored, logged, exported or hashed (`inventory_hash` is over `redacted_view()`); a model sees only the redacted view; an `anonymous` actor always exists (D2); the system runs with the optional section absent.
 
 **Tests:** unknown token gives `unknown`; secrets never logged; anonymous always present; conflicting identifiers rejected; unlisted operation stays unknown for a non-exhaustive role and is a deny only for `exhaustive: true`; same for unlisted fields under `field_policy`; hints change `policy_source` and `hints_hash`; unknown keys preserved.
 
@@ -289,7 +290,7 @@ def stage_assemble_freeze(ctx) -> StageResult
 
 | Section | Built from | Rule | Required by |
 |---|---|---|---|
-| `actors` | inventory, identity read | labels, sessions (references only), role, tenant, each with its source: inventory first, else the identity read (`inferred_runtime`; a role string, or `admin` / `non_admin` from a boolean flag). **Actor context** = (role, tenant); the actor label when no role is known (Q-73) | all |
+| `actors` | inventory, identity read | labels, session ids (never secrets), role, tenant, each with its source: inventory first, else the identity read (`inferred_runtime`; a role string, or `admin` / `non_admin` from a boolean flag). **Actor context** = (role, tenant); the actor label when no role is known (Q-73) | all |
 | `resources` | `resources.json`, `resource_feedback.jsonl`, inventory `resources` | types, operation kinds and target types, snapshot pairs, identity read; inventory entries win (Q-72) | S7, S8 |
 | `access_policy.operation_permissions` | inventory `role_operations`, OpenAPI `security`, HAR, S4/S5 successes, crawler (DR40) | (actor context, operation) → `allow / deny / unknown`; deny only from inventory (exhaustive) or OpenAPI `security` for anonymous; inferred cells are allow-only and need ≥ 2 sessions in the context | `differential_authorization`; D7 |
 | `access_policy.object_bindings` | inventory `object_bindings`, S4 binding observations, S4 tenant checks, S5 projections | per type: `user`, `tenant` flags, `unknown`; tenant rule (DR33); `public_projection` per (type, list operation) (DR39); label-fallback default = weak `user` binding (Q-74) | F1, F4 |

@@ -67,7 +67,7 @@ python -m src run --config FILE --openapi FILE [--har FILE ...] --inventory FILE
 | `--config FILE` | yes | The central configuration file, `config/<target>/config.yaml`. The target, its host and port, and every other setting come from it. There is no host argument. |
 | `--openapi FILE` | yes | The target's OpenAPI document (JSON or YAML). |
 | `--har FILE` | no | A HAR capture to import. Repeat the flag for several files. Without it the pipeline works from the spec and inventory alone. |
-| `--inventory FILE` | yes | `config/<target>/inventory.yaml` (actors, hosts, seed objects; no secrets). |
+| `--inventory FILE` | yes | `config/<target>/inventory.yaml` (actors, hosts, seed objects, sessions, `auth`; lab credentials allowed only as a session's `password` or `token`, DR51). |
 | `--dry-run` | no | Sets `dry_run` for this run: `client` records each request as a `dry_run` event and sends nothing. |
 | `--runs-root DIR` | no | Where run folders go. Default `runs`. |
 | `--seed-id ID` | no | Seed label written into the run record. Default `post_capture`. |

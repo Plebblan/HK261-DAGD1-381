@@ -2,8 +2,8 @@
 
 The gateway only checks scope (DR44, owner rulings 2026-12-15 and 2026-12-16).
 Whether an operation may be sent given what it does is decided here, by the
-stage that plans the request (S4 plant, S5 classify, S7 probe), before the
-request reaches ``client``. A refused operation is never sent, so it leaves no
+stage that plans the request (S4 plant, S5 classify, S7 probe, and the
+session module's ``auth`` requests), before the request reaches ``client``. A refused operation is never sent, so it leaves no
 event; the planner counts and reports it (``refused_by_send_policy``).
 
 Pure functions, no I/O, no configuration (Q-71, 2026-12-16):
@@ -14,7 +14,12 @@ Pure functions, no I/O, no configuration (Q-71, 2026-12-16):
   ``read`` (a GET is not assumed safe; [C] VAmPI ``GET /createdb``);
 - anything else is sent only if its tag is in the stage's fixed set,
   :data:`STAGE_TAGS`. ``classify`` may send ``unknown`` only against a
-  sacrificial object: the caller guarantees that (§10.2).
+  sacrificial object: the caller guarantees that (§10.2);
+- ``probe`` may send ``terminal_planted`` (delete or take over an object the
+  run planted) only when the object registry shows the target was created in
+  the same sequence (Q-83); the caller passes that as ``same_sequence_object``;
+- ``auth`` is not a tag set: it sends exactly the inventory's login and refresh
+  operations (``auth_operations``) and nothing else, reads included (DR47, §5.5).
 """
 
 from __future__ import annotations
@@ -29,13 +34,19 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # RFC 9110 §9.2.1
 STAGE_TAGS = MappingProxyType({
     "plant": frozenset({"create"}),
     "classify": frozenset({"unknown", "create", "mutate", "advance"}),
-    "probe": frozenset({"create", "mutate", "advance"}),
+    "probe": frozenset({"create", "mutate", "advance", "terminal_planted"}),
+    "auth": frozenset(),   # operation-based, see may_send (DR47)
 })
 
-# Restrictiveness order for Q-19 conflicts, least to most restrictive. Based on
-# the assumption that an effect on the session or a terminal state is harder to
-# undo than a state advance, which is harder than a field change or a create.
-RESTRICTIVENESS = ("read", "create", "mutate", "advance", "session_affecting", "terminal")
+# Tags that a stage may send only under an extra condition on the target.
+SAME_SEQUENCE_ONLY = frozenset({"terminal_planted"})   # Q-83
+
+# Restrictiveness order for Q-19 conflicts, least to most restrictive (Q-84:
+# terminal > session_affecting > terminal_planted > advance > mutate > create > read).
+# Based on the assumption that an effect on the session or on data the run did
+# not create is harder to undo than destroying a planted object, which is harder
+# than a state advance, a field change or a create.
+RESTRICTIVENESS = ("read", "create", "mutate", "advance", "terminal_planted", "session_affecting", "terminal")
 
 
 @dataclass(frozen=True)
@@ -65,11 +76,31 @@ def effective_destructiveness(learned: str | None, producer: bool = False) -> Ef
     return EffectiveTag(pick, "learned" if pick == learned else "producer", conflict=(learned, "create"))
 
 
-def may_send(method: str, tag: str, *, stage: str) -> SendDecision:
-    """Decide whether ``stage`` may send an operation whose effective tag is ``tag``."""
+def may_send(
+    method: str,
+    tag: str,
+    *,
+    stage: str,
+    operation_id: str | None = None,
+    auth_operations: frozenset[str] | set[str] | tuple[str, ...] = (),
+    same_sequence_object: bool = False,
+) -> SendDecision:
+    """Decide whether ``stage`` may send an operation whose effective tag is ``tag``.
+
+    ``auth_operations`` are the inventory's ``auth.login_operation`` and
+    ``auth.refresh_operation``; only stage ``auth`` reads them.
+    ``same_sequence_object`` is true when the registry shows the target object
+    was created in the current probe sequence; only ``terminal_planted`` needs it.
+    """
+    if stage == "auth":
+        if operation_id is not None and operation_id in auth_operations:
+            return SendDecision(True, "auth_operation", tag)
+        return SendDecision(False, "refused_by_send_policy", tag)
     safe_method = str(method).upper() in SAFE_METHODS
     if safe_method and tag == "read":
         return SendDecision(True, "read_operation", tag)
     if tag in STAGE_TAGS.get(stage, frozenset()):
+        if tag in SAME_SEQUENCE_ONLY and not same_sequence_object:
+            return SendDecision(False, "refused_by_send_policy", tag)
         return SendDecision(True, "stage_tag_set", tag)
     return SendDecision(False, "refused_by_send_policy", tag)
