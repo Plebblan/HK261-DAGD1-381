@@ -366,7 +366,6 @@ Owner rulings 2026-12-15 (Q-54 to Q-60): separate `control.jsonl`; `run` 1.1.0 a
 | v0.5 | files renamed to `Architecture.md` and `architecture_indepth.md`; decisions, problems and open questions moved to `decisions.md`; Q-13, Q-15, Q-17, Q-18, Q-19 resolved; DR23 added; DR21 changed to a tag overlay; known-problems register added; stale default-allow and redaction-stub notes retracted |
 | v0.6 | calibration stage removed (DR24); stages renumbered S1 to S9; Q-9 updated; workflow.md amendment added |
 | v0.7 | trim candidates adopted (DR25 to DR29); crawler kept; flow enumeration reopened (Q-26); Q-27, Q-28 added; PR-17 added |
-
 | v0.8 | crawler redesigned as a producer through `client` with a config flag (DR23, Q-28); hybrid flows (DR30, Q-26); `wrong_401` kept (Q-27); Q-29 spike added |
 | v0.9 | inventory expanded (DR31); Q-20, Q-21, Q-22, Q-24 closed; Q-16 and Q-29 moved to deferred; Q-23 is the only open question |
 | v0.10 | status.md reconciled: batch 2 and DR23 tests verified; module statuses and cut line reflected; Q-30 and PR-18 to PR-21 added |
