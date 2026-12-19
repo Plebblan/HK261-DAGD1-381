@@ -93,3 +93,70 @@ Use the same commands with `APP=crapi` and its run ID. Omit `--events` when no e
 Each app report is saved to `evaluate/results/<run_id>/<app>/report.html`. Its `negative_review.jsonl` retains benign cases, unmatched or negative findings, missed positive cases, and expected RSO denials. The renderer merges by `review_id` and preserves existing review decisions; update `status`, `decision`, `reviewer`, and `note` when adjudicating.
 
 The editable suite template documents the per-case result and review fields in [templates/README.md](templates/README.md). Do not place secrets in suite inputs or evidence artifacts.
+
+## ShopFlow baseline campaign
+
+Run the API only through the loopback gateway on port 8102. The target must be the disposable ShopFlow lab; the gateway run ID used below must match the one passed to `recorder.run`. Keep one gateway run per campaign so its SQLite/JSONL evidence is isolated.
+
+### B2 role matrix and B3 random stateless
+
+These built-in runners use only the public ShopFlow OpenAPI and synthetic seeded actors. They issue GET requests only, so they do not need target resets. B2 checks the seeded roles against known order IDs and role-gated read operations. B3 randomly chooses OpenAPI GET operations and path IDs with a reproducible seed.
+
+```bash
+PYTHON=.venv/bin/python3
+RUN_ID=shopflow-baseline-001
+SPEC="runs/shopflow/$RUN_ID/openapi.json"
+$PYTHON scripts/shopflow_baseline.py --baseline B2 --run-id "$RUN_ID" \
+  --openapi "$SPEC" --out-dir "runs/shopflow/$RUN_ID/baselines/B2" --budget 100
+$PYTHON scripts/shopflow_baseline.py --baseline B3 --run-id "$RUN_ID" \
+  --openapi "$SPEC" --out-dir "runs/shopflow/$RUN_ID/baselines/B3" \
+  --seed 1 --budget 100
+```
+
+The raw request/response evidence and summary are written under each baseline directory. The gateway exports `trace.jsonl` and `trace.har` when stopped cleanly with Ctrl-C. Login credentials are synthetic lab credentials; they are not written to the per-request evidence.
+
+### B1, B4 and B5
+
+B1 is the WSTG manual checklist and requires reviewer decisions; it cannot produce an automated fuzz run. Build its checklist from the public gateway policy:
+
+```bash
+PYTHON=.venv/bin/python3
+$PYTHON scripts/build_shopflow_b1_checklist.py --out \
+  runs/shopflow/<run_id>/baselines/B1/manual_checklist.jsonl
+```
+
+For B4 and B5 use the repository wrappers below. They target only the gateway at `http://127.0.0.1:8102`, use the captured OpenAPI file, and save native tool reports alongside gateway evidence. Do not point them directly at port 8002. B4 runs Schemathesis in negative mode against GET operations; B5 runs EvoMaster black-box mode with dynamic synthetic-role login and resets the disposable target before and after the campaign.
+
+```bash
+PYTHON=.venv/bin/python3
+RUN_DIR="runs/shopflow/<run_id>"
+$PYTHON scripts/run_schemathesis_shopflow.py --run-id <run_id> \
+  --openapi "$RUN_DIR/openapi.json" \
+  --out-dir "$RUN_DIR/baselines/B4" --seed 42 --max-examples 3
+$PYTHON scripts/run_evomaster_shopflow.py --run-id <run_id> \
+  --openapi "$RUN_DIR/openapi.json" \
+  --out-dir "$RUN_DIR/baselines/B5" --jar <path-to-evomaster.jar> \
+  --duration 10s --rate-per-minute 300
+```
+
+After stopping the gateway, map each automated baseline's captured requests to held-out cases. This step reads ground truth and must remain offline:
+
+```bash
+PYTHON=.venv/bin/python3
+RUN_DIR="runs/shopflow/<run_id>"
+$PYTHON evaluate/score_shopflow_baseline.py --baseline B2 \
+  --enabled-flags ALL \
+  --gateway-events "$RUN_DIR/trace.jsonl" \
+  --out-dir "$RUN_DIR/baselines/B2/scored"
+# Repeat for B3 and B4. For B5, use that campaign's own gateway trace and B5 output directory.
+$PYTHON lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \
+  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \
+  --output "$RUN_DIR/ground_truth_heldout.jsonl" --split held-out --app shopflow
+$PYTHON lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py \
+  --ground-truth "$RUN_DIR/ground_truth_heldout.jsonl" \
+  --findings "$RUN_DIR/baselines/B2/scored/findings.jsonl" \
+  --events "$RUN_DIR/baselines/B2/scored/events_mapped.jsonl" \
+  --app shopflow --split held-out --out "$RUN_DIR/baselines/B2/scored/metrics.json"
+```
+
+The scorer keeps all captured requests for request-cost metrics and attaches a ground-truth case ID only for a unique actor/method/path join. It requires the runtime `--enabled-flags` value, which must be taken from ShopFlow's `/_lab/health` response. The resulting `findings.jsonl` is labeled by the shared offline ground-truth oracle, not by the baseline's native alert logic. For B5, retain EvoMaster's native `generated_tests/report.json` metrics separately and review each fault category against the run's enabled flags; schema/HTTP conformance faults are not automatically planted-flaw detections. Treat these pilot outputs as execution evidence; the registered experiment in Evaluation.tex still requires fresh reset instances, paired patched controls for false-positive measurement, and at least 10 seeds per configuration before aggregate precision/recall/FPR claims.

@@ -39,3 +39,11 @@
 - Ran `python3 -m unittest tests.test_audit_protocol_cli -v`: 6 tests passed. No other adversarial tests or target audits were executed.
 - **Release status: draft; v1.0 release blocked.**
 
+## 0.2.1-validation-revision-draft — 2026-12-19
+
+- Owner approved expanding BUILD from audit work/report review to end-to-end correctness of the complete project pipeline, including all registered stages and handoffs.
+- Added PIP-1 and a protocol rule that optional/unimplemented stages are recorded explicitly; missing execution evidence blocks an end-to-end pass.
+- CHALLENGE C-15 records the current static finding that `crawl` is a stub when enabled and the registered `probe` module is absent. This is a design challenge observation, not a completed validation result.
+- Owner confirmed that optional stages must be audited in both enabled and disabled/skip modes; for `crawl`, enabled-path evidence is required even when disabled in a particular run. C-15 records this disposition; end-to-end status remains not assessed.
+- No tests or pipeline runs were executed as part of this scope update.
+

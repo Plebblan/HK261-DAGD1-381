@@ -3,7 +3,7 @@
 **Package version:** `0.2.0-validation-revision-draft`  
 **State:** Draft validation revision. Six existing checker unit tests passed, while four synthetic probes reproduced checker failures. V-20, case-level evaluator joins and most adversarial tests remain unvalidated. No profile is an approved template; formal release and effectiveness claims remain subject to [`RELEASE_CRITERIA.md`](RELEASE_CRITERIA.md).
 
-This package audits **audit work and reports**. It has common critical processing controls plus domain-specific requirements supplied by versioned templates. It is designed to cover all current project target types and future web domains once their templates are reviewed and validated.
+This package audits **end-to-end correctness of the project pipeline**, its stage handoffs, and resulting audit work and reports. It covers all registered stages, including optional and currently unimplemented stages. Static inspection is distinct from execution evidence; an unimplemented or unexecuted required stage is `NOT ASSESSED` and blocks an end-to-end pass. Target-specific requirements come from versioned templates. Current profiles are not approved templates, and future domains require review and validation.
 
 ## Package map
 

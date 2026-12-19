@@ -19,6 +19,7 @@ Status: validation working matrix. A mapped test is not considered passed unless
 | Current five-family boundary and profile scope are explicit | CHALLENGE.md C-03/C-14; profile README | V-15/V-16, ADV-11 | Profiles remain unapproved; no broad coverage claim |
 | Replay claims require equivalent build and state | CHALLENGE.md C-06; PROTOCOL §8 | V-12, ADV-12 | Historical desk check only; no equivalent target replay |
 | Human approval required before deployment | User requirement; RELEASE_CRITERIA.md §E | Manual gate | Pending; no human release approval supplied |
+| Every registered pipeline stage, optional enabled/disabled path and handoff is covered; missing execution blocks end-to-end pass | Owner decision (2026-12-19); BUILD §2/PIP-1; PROTOCOL §5.1 | Stage inventory and handoff matrix; optional-stage enabled/skip path evidence; per-stage unit/integration evidence; full-run evidence | **NOT ASSESSED**; stage matrix and execution evidence not yet produced |
 
 ## Source classification
 
