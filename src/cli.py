@@ -52,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--runs-root", type=Path, default=Path("runs"))
     run.add_argument("--seed-id", default=None, help="start-state label; default: config seed_id, else unlabeled-<run start>")
     run.add_argument("--no-progress", action="store_true", help="no stage progress display on stderr")
+    run.add_argument("--tls", default=None, help="path to the TLS certification")
     return parser
 
 
@@ -120,7 +121,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                                  sink=lambda record: store.append_control_event(run_id=run_id, record=record))
         ctx.writer = StoreWriter(store, run_id=run_id, control=ctx.control)
         ctx.client = GatewayClient(base_url=str((config.get("target") or {})["base_url"]), allowlist=allowlist,
-                                   config=config, store_writer=ctx.writer, control=ctx.control)
+                                   config=config, store_writer=ctx.writer, control=ctx.control, tls_trust_path=args.tls)
         restore_signals = install_signal_handlers(ctx.control)   # Ctrl-C / SIGTERM -> stop(kill_switch)
         try:
             outcome = PipelineRunner(ctx).run()

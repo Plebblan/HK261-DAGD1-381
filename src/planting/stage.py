@@ -164,6 +164,7 @@ async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTa
     """Run every planned create in deterministic order, retrying each 400/409 once after the rest."""
     state = _State()
     ready = await session.ready_check(stage=STAGE)
+    session.announce(ready, ctx.progress)
     counters: dict[str, int] = {}
     queue: list[_Attempt] = []
     for target in targets:

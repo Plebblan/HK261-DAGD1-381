@@ -178,6 +178,13 @@ class Progress:
         lines.append(f"run {status}" + (f" ({stop_reason})" if stop_reason else ""))
         self._write("\n".join(lines) + "\n")
 
+    def notice(self, text: str) -> None:
+        """One warning line on stderr, shown even when the display is off; it never carries a secret."""
+        with self._lock:
+            prefix = "\r\033[2K" if self.mode == "live" and self._thread is not None else ""
+            self.stream.write(f"{prefix}! {text}\n")
+            self.stream.flush()
+
     def footer(self, *, run_dir: Any, exit_code: int) -> None:
         """Where the run folder is and what the exit code means."""
         if self.on:
@@ -205,10 +212,10 @@ class Progress:
         while not self._stop.wait(TICK_S):
             with self._lock:
                 counter = self._counter
-            name = self.rows[-1].name
-            elapsed = time.monotonic() - self._started
-            text = f"{SPINNER[frame % len(SPINNER)]} {stage_label(name)}…  {elapsed:.0f}s" + (f"  {counter}" if counter else "")
-            self._write("\r\033[2K" + text)
+                name = self.rows[-1].name
+                elapsed = time.monotonic() - self._started
+                text = f"{SPINNER[frame % len(SPINNER)]} {stage_label(name)}…  {elapsed:.0f}s" + (f"  {counter}" if counter else "")
+                self._write("\r\033[2K" + text)
             frame += 1
 
 
