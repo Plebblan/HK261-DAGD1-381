@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
@@ -23,10 +25,13 @@ from src.common.config import load_config
 from src.common.hashing import sha256_hex
 from src.common.ids import make_run_id
 from src.control.kill_file import install_signal_handlers
+from src.client.gateway_client import GatewayClient
 from src.pipeline import PipelineRunner, RunContext
+from src.pipeline.aio import close_loop
+from src.pipeline.progress import Progress
 from src.pipeline.run_control import RunControl, RunControlConfig
 from src.spec.loader import SpecLoadError, load_spec
-from src.store import Store
+from src.store import Store, StoreWriter
 
 EXIT_CODES = {"ok": 0, "degraded": 1, "aborted": 4}   # run status -> process exit code
 EXIT_USAGE = 2                                          # bad arguments, input or configuration
@@ -45,7 +50,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--inventory", required=True, type=Path)
     run.add_argument("--dry-run", action="store_true", help="client records requests but sends none")
     run.add_argument("--runs-root", type=Path, default=Path("runs"))
-    run.add_argument("--seed-id", default="post_capture")
+    run.add_argument("--seed-id", default=None, help="start-state label; default: config seed_id, else unlabeled-<run start>")
+    run.add_argument("--no-progress", action="store_true", help="no stage progress display on stderr")
     return parser
 
 
@@ -98,24 +104,31 @@ def cmd_run(args: argparse.Namespace) -> int:
         "families_yaml": _file_hash(FAMILIES_YAML),
         "inventory": input_record["inventory"]["sha256"],
     }
+    seed_id = args.seed_id or config.get("seed_id") or "unlabeled-" + datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     store = Store(runs_root / target_id / "store.db")
+    ctx = None
     try:
         ctx = RunContext(
             run_id=run_id, target_id=target_id, run_dir=run_dir, config=config, allowlist=allowlist,
-            store=store, writer=None, client=None,   # traffic wiring arrives with the first traffic stage
-            dry_run=bool(config.get("dry_run")),
+            store=store, dry_run=bool(config.get("dry_run")),
             isolation_mode=(config.get("isolation") or {}).get("mode", "fresh_objects"),
-            seed_id=args.seed_id, hashes=hashes, runs_root=runs_root,
+            seed_id=seed_id, hashes=hashes, runs_root=runs_root,
             inputs={"openapi": args.openapi, "har": tuple(args.har), "inventory": args.inventory},
+            run_key=os.urandom(32), progress=Progress.for_cli(enabled=not args.no_progress),
         )
         ctx.control = RunControl(RunControlConfig.from_config(config),
                                  sink=lambda record: store.append_control_event(run_id=run_id, record=record))
+        ctx.writer = StoreWriter(store, run_id=run_id, control=ctx.control)
+        ctx.client = GatewayClient(base_url=str((config.get("target") or {})["base_url"]), allowlist=allowlist,
+                                   config=config, store_writer=ctx.writer, control=ctx.control)
         restore_signals = install_signal_handlers(ctx.control)   # Ctrl-C / SIGTERM -> stop(kill_switch)
         try:
             outcome = PipelineRunner(ctx).run()
         finally:
             restore_signals()
     finally:
+        if ctx is not None:
+            close_loop(ctx)
         store.close()
 
     print(f"run {run_id}: {outcome.status}")
@@ -124,7 +137,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"  run folder: {run_dir}")
     if outcome.exports:
         print(f"  exports: {outcome.exports}")
-    return EXIT_CODES.get(outcome.status, 4)
+    exit_code = EXIT_CODES.get(outcome.status, 4)
+    ctx.progress.footer(run_dir=run_dir, exit_code=exit_code)
+    return exit_code
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -85,28 +85,40 @@ class PipelineRunner:
         watcher = KillFileWatcher(kill_file, control).start() if kill_file else None
 
         outcome = RunOutcome(status="ok")
+        progress = ctx.progress
+        progress.run_start(run_id=ctx.run_id, target=ctx.target_id, dry_run=ctx.dry_run)
         try:
             for name in selection:
                 if control.snapshot().stopped:
                     break
                 ctx.stage = name
+                progress.stage_start(name)
                 if name in TRAFFIC_STAGES and not egress_guard.is_active():
                     control.push(Signal("runner", "stop", "stage_error", stage=name))
+                    progress.stage_failed(status="error", reason="egress guard not active")
                     break
                 try:
-                    outcome.results.append(self.registry[name](ctx))
+                    result = self.registry[name](ctx)
+                    outcome.results.append(result)
+                    progress.stage_end(result)
                 except NotImplementedError:
                     control.push(Signal("runner", "stop", "stage_not_implemented", stage=name))
+                    progress.stage_failed(status="stopped", reason="stage_not_implemented")
                 except EgressViolation:
                     control.push(Signal("egress_guard", "stop", "egress_violation", stage=name))
-                except Exception:
+                    progress.stage_failed(status="stopped", reason="egress_violation")
+                except Exception as exc:
                     logger.exception("stage %s failed", name)
                     control.push(Signal("runner", "stop", "stage_error", stage=name))
+                    progress.stage_failed(status="error", reason=type(exc).__name__)
+                if control.snapshot().stopped:
+                    progress.stage_failed(status="stopped", reason=str((control.abort or {}).get("reason") or "stopped"))
         finally:
             if watcher is not None:
                 watcher.stop()
             egress_guard.deactivate()
         self._finish(control, outcome)
+        progress.run_end(status=outcome.status, stop_reason=(outcome.abort or {}).get("reason"))
         return outcome
 
     # ------------------------------------------------------------------ lifecycle

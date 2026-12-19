@@ -219,11 +219,14 @@ def rule_tenants(rules: BusinessRules | None) -> set[str]:
 
 @dataclass(frozen=True)
 class SpecResolution:
-    """Operation references resolved against the spec; unresolved ones are warnings, never errors."""
+    """Inventory names resolved against the spec; anything unresolved is a warning, never an error."""
 
     role_operations: tuple[tuple[RoleOperations, frozenset[str]], ...]   # entry -> operation_ids it allows
-    unresolved: tuple[str, ...]
+    unresolved: tuple[str, ...]                                          # operation references not in the spec
     warnings: tuple[str, ...]
+    business_rules: BusinessRules | None = None       # rules with unknown owner/tenant/state fields dropped
+    resource_fields: dict[str, frozenset[str]] = field(default_factory=dict)   # resource -> known field paths
+    unknown_fields: tuple[tuple[str, str], ...] = ()   # (resource, field) named in the file but not in its schema
 
 
 def _glob_to_regex(glob: str) -> re.Pattern[str]:
@@ -257,18 +260,136 @@ def _match_glob(glob: str, operations: Sequence[Any]) -> set[str]:
             if (method is None or op.method.upper() == method) and pattern.match(op.route_template)}
 
 
+_MAX_SCHEMA_DEPTH = 8
+
+
+def _schema_field_paths(schema: Any, components: Mapping[str, Any], prefix: str = "",
+                        depth: int = 0, seen: tuple[str, ...] = ()) -> set[str]:
+    """Dotted property paths of a schema: arrays are looked through, allOf/oneOf/anyOf are merged."""
+    if depth >= _MAX_SCHEMA_DEPTH or not isinstance(schema, Mapping):
+        return set()
+    ref = schema.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+        name = ref.rsplit("/", 1)[-1]
+        if name in seen:                      # recursive schema: stop here
+            return set()
+        return _schema_field_paths(components.get(name), components, prefix, depth + 1, (*seen, name))
+    paths: set[str] = set()
+    for key in ("allOf", "oneOf", "anyOf"):
+        for part in schema.get(key) or ():
+            paths |= _schema_field_paths(part, components, prefix, depth + 1, seen)
+    if "items" in schema:
+        paths |= _schema_field_paths(schema["items"], components, prefix, depth + 1, seen)
+    properties = schema.get("properties")
+    if isinstance(properties, Mapping):
+        for name, child in properties.items():
+            path = f"{prefix}.{name}" if prefix else str(name)
+            paths.add(path)
+            paths |= _schema_field_paths(child, components, path, depth + 1, seen)
+    return paths
+
+
+def _operation_schemas(op: Any) -> list[Any]:
+    schemas: list[Any] = []
+    for media in ((getattr(op, "request_body", None) or {}).get("content") or {}).values():
+        if isinstance(media, Mapping):
+            schemas.append(media.get("schema"))
+    for by_media in (getattr(op, "response_schemas", None) or {}).values():
+        if isinstance(by_media, Mapping):
+            schemas.extend(by_media.values())
+    return schemas
+
+
+def resource_field_paths(
+    resource: ResourceDecl, operations: Sequence[Any], components: Mapping[str, Any]
+) -> frozenset[str] | None:
+    """Known fields of a resource: its declared ``schemas``, else the bodies of its declared
+    operations. None when neither is available, so its fields cannot be checked."""
+    paths: set[str] = set()
+    if resource.schemas:
+        for ref in resource.schemas:
+            paths |= _schema_field_paths({"$ref": ref}, components)
+    elif resource.operations:
+        for ref in resource.operations:
+            for op_id in _match_ref(ref, operations):
+                op = next(o for o in operations if o.operation_id == op_id)
+                for schema in _operation_schemas(op):
+                    paths |= _schema_field_paths(schema, components)
+    return frozenset(paths) if paths else None
+
+
+def _field_known(name: str, known: frozenset[str]) -> bool:
+    """A field is known when it is a full path or the last segment of one (``total`` matches ``order.total``)."""
+    return name in known or any(path.rsplit(".", 1)[-1] == name for path in known)
+
+
+def _check_fields(
+    rules: BusinessRules, fields_of: Mapping[str, frozenset[str]], warnings: list[str],
+) -> tuple[BusinessRules, list[tuple[str, str]]]:
+    unknown: list[tuple[str, str]] = []
+
+    def known(resource: str, name: str | None) -> bool:
+        return name is None or resource not in fields_of or _field_known(name, fields_of[resource])
+
+    bindings = []
+    for binding in rules.object_bindings:
+        bad = [f for f in (binding.owner_field, binding.tenant_field) if not known(binding.resource, f)]
+        if bad:
+            unknown.extend((binding.resource, f) for f in bad)
+            warnings.append(f"object_binding {binding.resource!r}: field {bad[0]!r} is not in the resource's schema; ignored")
+        else:
+            bindings.append(binding)
+    states = []
+    for rule in rules.state_rules:
+        if known(rule.resource, rule.state_field):
+            states.append(rule)
+        else:
+            unknown.append((rule.resource, rule.state_field))
+            warnings.append(f"state_rule {rule.resource!r}: state_field {rule.state_field!r} is not in the resource's schema; ignored")
+    policies = []
+    for policy in rules.field_policy:
+        named = {f for side in (policy.read, policy.write) for value in side.values() if value != "*" for f in value}
+        bad = {name for name in named | set(policy.sensitive) if not known(policy.resource, name)}
+        for name in sorted(bad):
+            unknown.append((policy.resource, name))
+            warnings.append(f"field_policy {policy.resource!r}: field {name!r} is not in the resource's schema; ignored")
+
+        def keep(side: Mapping[str, Any]) -> dict[str, Any]:
+            return {role: value if value == "*" else tuple(f for f in value if f not in bad)
+                    for role, value in side.items()}
+
+        policies.append(FieldPolicy(
+            resource=policy.resource, read=keep(policy.read), write=keep(policy.write),
+            sensitive=tuple(f for f in policy.sensitive if f not in bad), exhaustive=policy.exhaustive,
+        ))
+    checked = BusinessRules(
+        object_bindings=tuple(bindings),
+        role_operations=rules.role_operations,
+        field_policy=tuple(policies),
+        safe_status_overrides=rules.safe_status_overrides,
+        state_rules=tuple(states),
+    )
+    return checked, unknown
+
+
 def resolve_against_spec(
     rules: BusinessRules | None,
     resources: Mapping[str, ResourceDecl],
     operations: Sequence[Any],
     auth_operations: Iterable[str] = (),
+    components: Mapping[str, Any] | None = None,
 ) -> SpecResolution:
-    """Resolve every operation the inventory names and expand ``paths`` globs.
+    """Resolve every operation the inventory names, expand ``paths`` globs, and check field names.
 
     ``operations`` are spec operations with ``operation_id``, ``method`` and
-    ``route_template`` (``src.spec.loader.NormalizedOperation``). A reference
-    or glob that matches nothing is a warning and is ignored.
+    ``route_template`` (``src.spec.loader.NormalizedOperation``); ``components``
+    are the spec's ``components.schemas``. A reference or glob that matches
+    nothing is a warning and is ignored. A binding, state rule or ``field_policy``
+    field naming a field its resource's schema does not have is a warning and
+    is dropped. A resource with no
+    schema and no operations is not checked, with one warning.
     """
+    components = components or {}
     warnings: list[str] = []
     unresolved: list[str] = []
 
@@ -303,4 +424,16 @@ def resolve_against_spec(
             check(ref, f"resources[{resource.name}].operations")
     for ref in auth_operations:
         check(ref, "auth")
-    return SpecResolution(tuple(expanded), tuple(dict.fromkeys(unresolved)), tuple(warnings))
+
+    fields_of: dict[str, frozenset[str]] = {}
+    for resource in resources.values():
+        paths = resource_field_paths(resource, operations, components)
+        if paths is None:
+            warnings.append(f"resource {resource.name!r}: no schema or operations to check its fields against")
+        else:
+            fields_of[resource.name] = paths
+    checked, unknown = (rules, []) if rules is None else _check_fields(rules, fields_of, warnings)
+    return SpecResolution(
+        tuple(expanded), tuple(dict.fromkeys(unresolved)), tuple(warnings),
+        business_rules=checked, resource_fields=fields_of, unknown_fields=tuple(unknown),
+    )

@@ -131,9 +131,18 @@ class Inventory:
             return None
         return canonical_fingerprint(self.business_rules.as_dict())
 
-    def resolve_against_spec(self, operations: Any) -> SpecResolution:
-        """Resolve the operations the file names and expand ``paths`` globs against the spec."""
-        return resolve_against_spec(self.business_rules, self.resources, list(operations), self.auth_operations())
+    def resolve_against_spec(self, spec: Any) -> SpecResolution:
+        """Check the file against the spec: operation references, ``paths`` globs and field names.
+
+        ``spec`` is a ``NormalizedSpec`` (operations and component schemas) or
+        a list of operations, in which case fields are checked only against
+        operation bodies (resources that name ``schemas`` are then skipped).
+        """
+        operations = list(getattr(spec, "operations", spec))
+        components = getattr(spec, "schemas", None)
+        return resolve_against_spec(
+            self.business_rules, self.resources, operations, self.auth_operations(), components
+        )
 
     def bind_token(self, token: str, label: str) -> None:
         """Bind an opaque token in memory using only a SHA-256 token hash."""

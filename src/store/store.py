@@ -689,6 +689,10 @@ class Store:
         self.close()
 
 
+# Sequence-id prefix of build-phase system events: b-<stage>-<n>.
+BUILD_SEQUENCE_PREFIX = "b-"
+
+
 def _check_event_vocabulary(event: Mapping[str, Any]) -> None:
     """Fail closed on closed-vocabulary values and on system steps that cannot be judged."""
     origin = event.get("origin")
@@ -703,14 +707,19 @@ def _check_event_vocabulary(event: Mapping[str, Any]) -> None:
         step_idx = event.get("step_idx")
         if not sequence_id or not isinstance(step_idx, int) or isinstance(step_idx, bool) or step_idx < 0:
             raise ValueError("system events need sequence_id and a non-negative step_idx")
-        if role not in contracts.STEP_ROLES:
+        build_phase = str(sequence_id).startswith(BUILD_SEQUENCE_PREFIX)
+        if build_phase:
+            # Build-phase steps (planting, classification, login) are never judged.
+            if role is not None:
+                raise ValueError("build-phase events (sequence_id b-...) have no step_role")
+        elif role not in contracts.STEP_ROLES:
             raise ValueError(f"system events need step_role in {sorted(contracts.STEP_ROLES)}")
         expected = contracts.action_id(sequence_id, step_idx)
         if event.get("action_id") is None:
             event["action_id"] = expected  # type: ignore[index]
         elif event["action_id"] != expected:
             raise ValueError(f"action_id must be {expected!r} so that it is identical across replays")
-        if event.get("valid_request") is None:
+        if event.get("valid_request") is None and not build_phase:
             raise ValueError("system events need valid_request: the oracle judges only valid requests")
     elif role is not None or event.get("action_id") is not None:
         raise ValueError("step_role and action_id are set only on system events")

@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from src.pipeline.progress import Progress
+
 
 @dataclass(frozen=True)
 class StageResult:
@@ -42,3 +44,7 @@ class RunContext:
     runs_root: Path = Path("runs")
     inputs: Mapping[str, Any] = field(default_factory=dict)     # openapi, har, inventory paths from the entry point
     stage: str | None = None                                    # stage now running
+    session: Any = None                                         # SessionManager shared by the traffic stages
+    loop: Any = None                                            # event loop every traffic stage runs its requests on
+    run_key: bytes = field(default=b"", repr=False)             # per-run key for keyed hashes; never stored
+    progress: Any = field(default_factory=Progress, repr=False)  # terminal display, off by default; stages may call progress.update
