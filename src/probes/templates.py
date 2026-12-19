@@ -29,7 +29,9 @@ def generate_probes(
 ) -> list[ProbeCase]:
     """Generate deterministic F1-F5 probes from the frozen model.
 
-    Every probe sequence starts with the owner's own request, which is the
-    allow baseline.
+    Baselines (Q-69): F2 is preceded by a permitted actor's request (a cell
+    ``allow``); with no permitted actor the attack is still sent and the
+    verdict is fixed to ``needs_review`` / ``no_observable``. F3-R and F5 have
+    no baseline: ``valid_request`` (c) means the sequence prefix succeeded.
     """
     raise NotImplementedError("generate_probes is not implemented yet.")

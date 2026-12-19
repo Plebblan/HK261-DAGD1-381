@@ -241,7 +241,6 @@ def _entry_event(
     event = {
         "event_id": entry_id,
         "run_id": run_id,
-        "workflow_id": None,
         "sequence_id": None,
         "step_idx": None,
         "ts": _optional_text(entry.get("startedDateTime")),
@@ -266,8 +265,6 @@ def _entry_event(
         "normalization_version": None,
         "before_state_hash": None,
         "after_state_hash": None,
-        "case_id": None,
-        "tag": None,
         "undocumented": bool(undocumented),
         "source_file": source_file,
         "metadata": metadata,

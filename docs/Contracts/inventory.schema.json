@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "inventory-1.0.0.schema.json",
+  "$id": "urn:hk261:contracts:inventory:1.0.0",
   "title": "Inventory 1.0.0 (input contract, DRAFT)",
   "description": "config/<target>/inventory.yaml. Normative text: INVENTORY.md. If this schema and INVENTORY.md disagree, INVENTORY.md wins. Referential rules (names resolve to the OpenAPI document, roles, tenants, resources) are checked by the loader, not by this schema (INVENTORY.md §6).",
   "type": "object",
@@ -9,7 +9,7 @@
     "schema_version": { "const": "1.0.0" },
     "target_id": { "$ref": "#/$defs/name" },
     "hosts": {
-      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is gateway.yaml only.",
+      "description": "Base URLs of the target, used for HAR attribution and login. NOT scope: scope is config.yaml only.",
       "type": "array",
       "items": {
         "oneOf": [

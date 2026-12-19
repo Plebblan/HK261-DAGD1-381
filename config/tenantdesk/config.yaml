@@ -1,0 +1,27 @@
+target_id: tenantdesk
+# Central configuration file (in-depth §12). The gateway reads only the scope keys
+# (target, scope, undocumented_policy, extra_methods, excluded_operations) through the allowlist.
+target:
+  base_url: http://127.0.0.1:8001
+openapi:
+  source: http://127.0.0.1:8001/openapi.json
+scope:
+  in_scope_hosts: ["127.0.0.1:8001"]
+  out_of_scope_default: block
+undocumented_policy: block
+extra_methods:
+  - {id: auth_login, method: POST, path: /auth/login}
+  - {id: lab_health, method: GET, path: /_lab/health}
+excluded_operations:              # operation_id or "METHOD /path"; never sent, even if undocumented
+  - "POST /_lab/reset"                # lab reset: the lab runner calls it directly, never through the system (owner 2026-12-16)
+# --- everything else: client, run control, stages ---
+budgets:
+  max_requests_per_run: 5000   # null = uncapped (Q-67)
+  rate_per_second: 10
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
+dry_run: false

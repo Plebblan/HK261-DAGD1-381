@@ -1,7 +1,7 @@
-# Output contract vocabularies, version 1.0.0 (FROZEN 2026-12-14, DR41).
+# Output contract vocabularies, version 1.2.0 (FROZEN; 1.0.0 2026-12-14 DR41; 1.1.0 2026-12-15 DR43, MINOR: open lists only; 1.2.0 2026-12-16 Q-69, MINOR: one open value).
 # Normative text: README.md in this folder. Source of the closed lists: docs/Taxonomy/families.yaml.
 schema: vocab
-schema_version: "1.0.0"
+schema_version: "1.2.0"
 families_schema: "0.1"            # families.yaml schema_version these lists were derived from
 
 closed:                           # changing any list here is a MAJOR change
@@ -36,5 +36,16 @@ open:                             # consumers must accept unknown values; additi
     - baseline_unstable
     - implicit_allowance
     - provisional_family
+    - throttled_response       # 1.1.0 (DR43, Q-56): a step re-sent after a 429 got 429 again
+    - no_observable            # 1.2.0 (Q-69): no observation can decide the step (e.g. F2 with no permitted actor's baseline); write_without_readback stays the reason for a write that lacks only a readback
   probe_template: "<family>.<template_key>, e.g. F1.non_owner_same_tenant; list published per release"
   gateway_reason: "free text key set by the safety gateway"
+  abort_reason:                # 1.1.0 (DR43, Q-55): run.json abort.reason
+    - kill_switch
+    - stage_not_implemented
+    - stage_error
+    - egress_violation
+    - target_server_error
+    - target_unresponsive
+    - retry_after_exceeds_cap
+    - writer_unhealthy
