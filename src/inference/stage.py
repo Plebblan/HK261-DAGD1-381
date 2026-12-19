@@ -31,7 +31,7 @@ from src.pipeline.context import RunContext, StageResult
 from src.planting.targets import find_entry, list_entries, object_id
 from src.session import ANONYMOUS, SessionManager, leaves, session_for
 from src.spec.loader import load_spec
-from src.synth.body import fill_body, run_tag
+from src.synth.body import fill_body, pattern_errors, run_tag
 
 STAGE = "classify"             # send-policy stage name
 
@@ -93,6 +93,12 @@ async def _get_first(ctx: RunContext, session: SessionManager, resources: Mappin
             body = {**body, recipe["tag_path"]: tag}
         elif body is None:
             body = draft.body
+        errors = pattern_errors(spec_ops[recipe["create_op"]], body)
+        if errors:
+            learned.sacrificial.append({"resource": resource, "object_id": None, "event_id": None,
+                                        "status": None, "reason": "request_body_pattern_error",
+                                        "field_errors": errors})
+            continue
         sequence = session.next_build_sequence(STAGE)
         created = await session.send(stage=STAGE, operation_id=recipe["create_op"], actor=actor, session_id=session_id,
                                      step={"sequence_id": sequence, "step_idx": 0}, path_values=tenant_values, body=body)
