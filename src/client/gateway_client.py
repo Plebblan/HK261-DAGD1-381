@@ -93,8 +93,14 @@ class ClientResponse:
     gateway_reason: str | None = None
     event_id: str | None = None              # None when nothing was recorded
     response_hash: str | None = None
-    error: str | None = None                 # not_sent:<reason> | timeout | transport:<exception>
+    error: str | None = None                 # not_sent:<reason> | timeout | transport:<exception>[: <certificate check message>]
     resent_from: str | None = None           # event of the 429 attempt this step re-sent
+
+
+def transport_detail(exc: BaseException) -> str:
+    """Exception type, plus the certificate check's message for a TLS verification failure."""
+    message = getattr(exc, "verify_message", None)
+    return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
 
 
 def _utc_now() -> str:
@@ -146,6 +152,38 @@ class GatewayClient:
         self._last_send: float | None = None   # clock time of the last send, for the rate slot
 
     # ------------------------------------------------------------------ public
+    async def check_connection(self) -> str | None:
+        """Open and close one connection to the target (TCP, plus the TLS handshake for https); sends no HTTP request.
+
+        Returns None when the target answers, else ``"<code> <detail>"`` with
+        code ``connection_refused``, ``timeout``, ``tls_error`` or ``transport``.
+        A dry run never connects and returns None.
+        """
+        if self.dry_run:
+            return None
+        parts = urlsplit(f"{self.scheme}://{self.netloc}")
+        host = parts.hostname or ""
+        port = parts.port or (443 if self.scheme == "https" else 80)
+
+        def probe() -> None:
+            with egress_guard.admitted(host, port):
+                with socket.create_connection((host, port), timeout=self.timeout_s) as raw:
+                    if self.scheme == "https":
+                        with self._tls.wrap_socket(raw, server_hostname=host):
+                            pass
+
+        try:
+            await asyncio.to_thread(probe)
+        except (TimeoutError, socket.timeout):
+            return "timeout"
+        except ssl.SSLError as exc:
+            return f"tls_error {transport_detail(exc)}"
+        except ConnectionRefusedError:
+            return "connection_refused"
+        except OSError as exc:
+            return f"transport {transport_detail(exc)}"
+        return None
+
     async def request(
         self,
         method: str,
@@ -225,7 +263,7 @@ class GatewayClient:
         except OSError as exc:
             # A refused or reset connection is taken as a target fault, not load:
             # no signal; the step stays incomplete.
-            return ClientResponse(None, event_id=event_id, gateway_reason=verdict.reason, error=f"transport:{type(exc).__name__}")
+            return ClientResponse(None, event_id=event_id, gateway_reason=verdict.reason, error=f"transport:{transport_detail(exc)}")
         elapsed_ms = (self._clock() - started) * 1000
         response_hash = hashlib.sha256(raw).hexdigest()
         await self.store_writer.write_response({
