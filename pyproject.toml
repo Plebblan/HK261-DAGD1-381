@@ -24,6 +24,9 @@ lab = [
 test = [
     "pytest>=8,<9",
 ]
+semantic = [
+    "sentence-transformers>=3,<6",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]
