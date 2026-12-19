@@ -194,6 +194,15 @@ def _correlation_score(
     return {
         "source": f"{source_domain}.{source['api']}.{source['location']}.{source['path']}",
         "target": f"{target_domain}.{target['api']}.{target['location']}.{target['path']}",
+        "source_domain": source_domain,
+        "source_api": source["api"],
+        "source_location": source["location"],
+        "source_path": source["path"],
+        "target_domain": target_domain,
+        "target_api": target["api"],
+        "target_location": target["location"],
+        "target_path": target["path"],
+        "relation": "binding_candidate" if str(target["location"]).startswith("request.") else "domain_candidate",
         "score": score,
         "confidence": "candidate",
         "evidence": evidence,
@@ -218,10 +227,10 @@ def recompute_correlations(
     limit_per_source: int = 20,
     minimum_score: float = 0.0,
 ) -> None:
-    """Rebuild ranked response-output to request-input candidates in place."""
+    """Rank each response field against request inputs and fields in other responses."""
     fields = _all_fields(registry)
     sources = [row for row in fields if str(row[2]["location"]).startswith("response.")]
-    targets = [row for row in fields if str(row[2]["location"]).startswith("request.")]
+    targets = fields
     correlations = []
     for source_domain, source_api, source_field in sources:
         ranked = []
@@ -297,6 +306,101 @@ def add_api(
             minimum_score=minimum_score,
         )
     return operation
+
+
+def summarize_operation(registry: Mapping[str, Any], domain: str, api_id: str) -> dict[str, Any]:
+    """Return the compact domain/API/fields/matches view for a newly added API."""
+    domain_entry = (registry.get("domains") or {}).get(domain) or {}
+    operation = next(
+        (item for item in domain_entry.get("operations", []) if item.get("api_id") == api_id),
+        None,
+    )
+    if operation is None:
+        raise KeyError(f"Unknown API operation {domain}:{api_id}")
+
+    fields: dict[str, list[dict[str, str]]] = {}
+    for field in operation.get("fields", []):
+        location = str(field["location"])
+        if location == "response.body":
+            group = "response"
+        elif location == "request.body":
+            group = "request"
+        else:
+            group = location
+        fields.setdefault(group, []).append({"path": str(field["path"]), "type": str(field["type"])})
+
+    grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for item in registry.get("correlations", []):
+        if item.get("source_domain") != domain or item.get("source_api") != api_id:
+            continue
+        key = (str(item["source_location"]), str(item["source_path"]), str(item["target_domain"]))
+        reason = (
+            f"Ranked by semantic, type, and value-shape similarity (score {item['score']:.2f}); "
+            "the examples do not establish that these fields carry the same value."
+        )
+        grouped.setdefault(key, []).append({
+            "key": item["target_domain"],
+            "target": f"{item['target_domain']}.{_display_target_path(item)}",
+            "rank": item["rank"],
+            "confidence": item["confidence"],
+            "relation": item["relation"],
+            "reason": reason,
+        })
+
+    correlations = []
+    for (location, source_path, target_domain), matches in sorted(grouped.items()):
+        correlations.append({
+            "key": target_domain,
+            "field": source_path,
+            "matches": [
+                {k: v for k, v in match.items() if k != "key"}
+                for match in sorted(matches, key=lambda item: (item["rank"], item["target"]))
+            ],
+        })
+    return {
+        "domain": domain,
+        "api": api_id,
+        "fields": fields,
+        "correlations": correlations,
+        "status": operation["status"],
+    }
+
+
+def get_domain_correlations(
+    domain: str,
+    registry_path: str | Path = "docs/api-domain-map.yaml",
+) -> dict[str, Any]:
+    """Read the persisted map and return ranked correlations involving a domain.
+
+    ``outgoing`` contains fields produced by this domain; ``incoming`` contains
+    other-domain fields whose ranked targets point into this domain. Entries
+    remain candidates and carry their score, rank, relation, and evidence.
+    """
+    registry = load_registry(registry_path)
+    if domain not in (registry.get("domains") or {}):
+        raise KeyError(f"Unknown domain key: {domain}")
+    outgoing = [
+        item for item in registry.get("correlations", [])
+        if item.get("source_domain") == domain
+    ]
+    incoming = [
+        item for item in registry.get("correlations", [])
+        if item.get("target_domain") == domain
+    ]
+    return {
+        "domain": domain,
+        "outgoing": outgoing,
+        "incoming": incoming,
+    }
+
+
+def _display_target_path(correlation: Mapping[str, Any]) -> str:
+    path = str(correlation["target_path"])
+    location = str(correlation["target_location"])
+    prefix = location + "."
+    if path.startswith(prefix):
+        path = path[len(prefix):]
+    return path
 
 
 def write_registry(path: str | Path, registry: Mapping[str, Any]) -> None:

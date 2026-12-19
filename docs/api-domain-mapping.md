@@ -33,6 +33,54 @@ response:
 
 Use representative values and preserve the payload's nesting and field names. Omit credentials and replace authorization/session values with placeholders. The `domain_key` is the primary grouping key; method and path identify the API operation.
 
+The input contains concrete payload values. The utility reads them to infer field types and example shapes, but the persistent registry stores only those shapes, not the scalar values themselves. For example:
+
+```yaml
+domain_key: report
+method: GET
+path: /reports/{report_id}
+request:
+  path_params:
+    report_id: "rpt-1042"
+  query: {}
+  headers: {}
+  body: null
+response:
+  status: 200
+  headers:
+    content-type: application/json
+  body:
+    id: "rpt-1042"
+    producer_name: "Alex"
+```
+
+## Human-readable summary example
+
+The compact review summary for a domain can look like this. Ranks are ordered within the source field's candidate matches; they remain candidates until payload flow or owner review confirms the relationship.
+
+```yaml
+domain: report
+api: GET /reports/{report_id}
+fields:
+  response:
+    - path: id
+      type: string
+    - path: producer_name
+      type: string
+
+correlations:
+  - key: user
+    field: producer_name
+    matches:
+      - target: user.name
+        rank: 1
+        confidence: candidate
+        relation: domain_candidate
+        reason: "Tên có vẻ liên quan; payload chưa chứng minh đây là cùng một giá trị"
+```
+
+This compact summary is a presentation format. The accumulated machine-readable registry at `docs/api-domain-map.yaml` additionally keeps API identifiers, field locations, example shapes, scores, and evidence for reproducibility.
+
 ## Incremental processing
 
 For each submitted API:
@@ -40,8 +88,9 @@ For each submitted API:
 1. Add the operation and its request/response field paths under its `domain_key`.
 2. Record each field's location (`path`, `query`, `header`, `request.body`, or `response.body`), observed type, example shape, and any supplied description.
 3. Compare its fields against the accumulated map. Consider name meaning, operation/path context, location, schema or observed type, and value examples. Do not infer a relationship from a shared word or matching string shape alone.
-4. Sort candidate correlations by rank and include a short explanation and confidence state.
-5. Keep unresolved correlations visible as candidates; promote them to confirmed only when supported by explicit evidence or owner review.
+4. Rank response fields against request inputs and response fields from other operations. Mark a response-to-request match as `binding_candidate`; mark a response-to-response semantic match as `domain_candidate`.
+5. Include a short explanation and confidence state with each rank.
+6. Keep unresolved correlations visible as candidates; promote them to confirmed only when supported by explicit evidence or owner review.
 
 Example correlation record:
 
@@ -83,7 +132,19 @@ python scripts/update_api_domain_map.py \\
   --registry docs/api-domain-map.yaml
 ```
 
-The command upserts the API by `(domain_key, method, path)`, extracts field paths and types, stores only example shapes (not scalar payload values), recomputes ranked response-to-request candidates, and writes the accumulated YAML registry. Non-GET methods are recorded as `pending_examples` placeholders and add no field candidates. The current scorer uses embedding similarity as the main signal, with type compatibility and example shape as supporting signals; the score is a review rank, not a confirmed binding.
+The command upserts the API by `(domain_key, method, path)`, extracts field paths and types, stores only example shapes (not scalar payload values), recomputes ranked response-to-request and response-to-response candidates, and writes the accumulated YAML registry. It prints a compact summary in the `domain` / `api` / `fields` / `correlations` / `matches` shape shown above. Non-GET methods are recorded as `pending_examples` placeholders and add no field candidates. The current scorer uses embedding similarity as the main signal, with type compatibility and example shape as supporting signals; the score is a review rank, not a confirmed binding.
+
+To retrieve saved candidates by domain from Python, call `get_domain_correlations`:
+
+```python
+from src.spec.analyzer.domain_map import get_domain_correlations
+
+matches = get_domain_correlations("report")
+outgoing = matches["outgoing"]  # report response fields and their ranked matches
+incoming = matches["incoming"]  # other domains whose candidates target report
+```
+
+Pass `registry_path="path/to/api-domain-map.yaml"` when the map is stored somewhere other than the default `docs/api-domain-map.yaml`.
 
 ## Boundary with the automated tester
 

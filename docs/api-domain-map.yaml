@@ -1,3 +1,21 @@
 schema_version: api-domain-map/1.0
 domains: {}
 correlations: []
+
+# Presentation-only example; commented out so it is not treated as accumulated API data.
+# domain: report
+# api: GET /reports/{report_id}
+# fields:
+#   response:
+#     - path: id
+#       type: string
+#     - path: producer_name
+#       type: string
+# correlations:
+#   - key: user
+#     field: producer_name
+#     matches:
+#       - target: user.name
+#         rank: 1
+#         confidence: candidate
+#         reason: "Tên có vẻ liên quan; payload chưa chứng minh đây là cùng một giá trị"

@@ -19,6 +19,7 @@ from src.spec.analyzer.domain_map import (  # noqa: E402
     SentenceTransformerRanker,
     add_api,
     load_registry,
+    summarize_operation,
     write_registry,
 )
 
@@ -45,10 +46,7 @@ def main() -> int:
     )
     write_registry(args.registry, registry)
     print(json.dumps({
-        "operation": operation["api_id"],
-        "domain_key": api["domain_key"],
-        "status": operation["status"],
-        "correlations": registry.get("correlations", []),
+        "summary": summarize_operation(registry, api["domain_key"], operation["api_id"]),
         "registry": args.registry,
     }, ensure_ascii=False, indent=2))
     return 0
