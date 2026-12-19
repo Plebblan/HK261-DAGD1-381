@@ -22,8 +22,9 @@ from . import contracts
 
 logger = logging.getLogger(__name__)
 
-_SCHEMA_VERSION = 5  # contracts 1.1.0 (DR41, DR43)
-_MAX_JSON_BYTES = 1_000_000
+_SCHEMA_VERSION = 5  # schema of contracts 1.1.0; an older store is refused
+_MAX_JSON_BYTES = 1_000_000   # largest serialized JSON column; bodies over it are truncated
+# Columns of the events table, in insert order.
 _EVENT_COLUMNS = (
     "event_id run_id ts origin sequence_id step_idx action_id step_role probe_template "
     "actor session_id operation_id method host path query route_template "
@@ -32,12 +33,14 @@ _EVENT_COLUMNS = (
     "normalized_hash normalization_version before_state_hash after_state_hash "
     "model_version source_file metadata"
 ).split()
+# Optional create_run fields.
 _RUN_FIELDS = {
     "started_at", "seed_id", "isolation_mode", "policy_source", "crawler", "hashes",
     "model_version", "status", "metadata",
 }
 # Store-internal run states: `running` until finish_run; then a RunManifest status.
 _RUN_STATES = {"running", *contracts.RUN_STATUSES}
+# Fields an event_responses row may carry.
 _RESPONSE_FIELDS = {
     "event_id", "ts", "status", "elapsed_ms", "response_redacted", "response_hash",
     "normalized_hash", "normalization_version", "before_state_hash", "after_state_hash", "metadata",
@@ -45,10 +48,12 @@ _RESPONSE_FIELDS = {
 
 
 def _utc_now() -> str:
+    """Current UTC time, ISO-8601 with milliseconds and ``Z``."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _json(value: Any, *, truncate: bool = False) -> str:
+    """Canonical JSON for a column; too large raises, or with ``truncate`` becomes a preview record."""
     encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True, default=str)
     raw = encoded.encode("utf-8")
     if len(raw) > _MAX_JSON_BYTES:
@@ -73,20 +78,20 @@ class Store:
         if read_pool_size < 1:
             raise ValueError("read_pool_size must be positive")
         self.path = str(path)
-        self._uri = self.path == ":memory:"
+        self._uri = self.path == ":memory:"                    # in-memory store, opened as a shared-cache URI
         self._synchronous = synchronous.upper()
-        self._readers: queue.LifoQueue[sqlite3.Connection] = queue.LifoQueue(read_pool_size)
-        self._reader_count = 0
+        self._readers: queue.LifoQueue[sqlite3.Connection] = queue.LifoQueue(read_pool_size)   # idle read connections
+        self._reader_count = 0                                 # read connections opened
         self._reader_lock = threading.Condition()
-        self._reader_leases = 0
+        self._reader_leases = 0                                # read connections in use
         self._read_pool_size = read_pool_size
         if self._uri:
             self.path = f"file:store-{uuid.uuid4().hex}?mode=memory&cache=shared"
         else:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self._queue: queue.Queue[Any] = queue.Queue()
+        self._queue: queue.Queue[Any] = queue.Queue()          # (fn, done, result, log context) for the writer thread; None stops it
         self._closed = False
-        self._ready = threading.Event()
+        self._ready = threading.Event()                        # set once the writer thread has opened the schema
         self._startup_error: BaseException | None = None
         self._writer = threading.Thread(target=self._writer_main, name="store-writer", daemon=True)
         self._writer.start()
@@ -96,6 +101,7 @@ class Store:
             raise RuntimeError("store structure initialization failed") from self._startup_error
 
     def _connect(self, *, read_only: bool = False) -> sqlite3.Connection:
+        """Open a connection with the store's pragmas; ``read_only`` refuses every write."""
         database = self.path
         uri = self._uri
         if read_only and not self._uri:
@@ -110,9 +116,7 @@ class Store:
         return conn
 
     def _get_read_connection(self, timeout: float | None = None) -> sqlite3.Connection:
-        """
-            Get read connection function helper
-        """
+        """Take an idle read connection or open one, waiting while the pool is full."""
         end_time = time.monotonic() + timeout if timeout is not None else None
         with self._reader_lock:
             while True:
@@ -137,6 +141,7 @@ class Store:
 
     @contextmanager
     def _read_connection(self, timeout: float | None = None) -> Generator[sqlite3.Connection, None, None]:
+        """Lease a read connection for the ``with`` block and return it to the pool."""
         with self._reader_lock:
             conn = self._get_read_connection(timeout=timeout)
             self._reader_leases += 1
@@ -153,6 +158,7 @@ class Store:
                 self._reader_lock.notify_all()
 
     def _writer_main(self) -> None:
+        """Writer thread: open and check the schema, then run queued writes one by one, each in its own transaction."""
         try:
             conn = self._connect()
             conn.execute("PRAGMA journal_mode=WAL")
@@ -232,6 +238,7 @@ class Store:
         event_id: str | None = None,
         operation_id: str | None = None,
     ) -> Any:
+        """Run ``fn`` on the writer thread and return its result or raise its error."""
         if self._closed:
             raise RuntimeError("Store is closed")
         done = threading.Event()
@@ -252,6 +259,7 @@ class Store:
 
     @staticmethod
     def _record(row: sqlite3.Row, json_fields: tuple[str, ...] = ()) -> dict[str, Any]:
+        """A row as a dict with the named JSON columns decoded."""
         result = dict(row)
         for key in json_fields:
             if result.get(key) is not None:
@@ -259,7 +267,7 @@ class Store:
         return result
 
     def create_run(self, *, run_id: str, target: str | None = None, **kwargs: Any) -> None:
-        """Open a run with the RunManifest inputs known at start (README §4).
+        """Open a run with the RunManifest inputs known at start.
 
         ``crawler`` is ``{enabled, api_permission_discovery}``; ``hashes`` holds
         ``config, allowlist, tags, inventory, hints, families_yaml``. Contract
@@ -283,7 +291,7 @@ class Store:
         crawler_enabled = bool(crawler.get("enabled", False))
         api_permission_discovery = bool(crawler.get("api_permission_discovery", False))
         if api_permission_discovery and not crawler_enabled:
-            raise ValueError("crawler.api_permission_discovery requires crawler.enabled (DR40)")
+            raise ValueError("crawler.api_permission_discovery requires crawler.enabled: discovery runs inside the crawl")
         hashes = {key: value for key, value in dict(kwargs.get("hashes") or {}).items() if value is not None}
         if any(not isinstance(value, str) or not value for value in hashes.values()):
             raise ValueError("run hashes must be non-empty strings")
@@ -310,6 +318,7 @@ class Store:
         )
 
     def get_run(self, *, run_id: str) -> dict[str, Any] | None:
+        """The run row with its JSON columns decoded and ``crawler`` rebuilt; None when unknown."""
         with self._read_connection() as conn:
             with closing(conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,))) as cursor:
                 row = cursor.fetchone()
@@ -330,7 +339,7 @@ class Store:
         )
 
     def add_run_counters(self, *, run_id: str, counters: Mapping[str, int]) -> None:
-        """Add to the coverage counters that no event records (README §4 ``counts``).
+        """Add to the coverage counters that no event records.
 
         Keys: ``skipped_by_config``, ``unplanted_operations``, ``actor_unavailable``
         and ``expectation_missing_by_oracle.<oracle_type>``.
@@ -353,7 +362,7 @@ class Store:
         self._write(write, run_id=run_id)
 
     def record_actor_session(self, *, run_id: str, actor: str, session_id: str | None = None, credential_source: str | None = None) -> None:
-        """DR31: one row per actor session; the credential itself is never stored."""
+        """One row per actor session; the credential itself is never stored."""
         session = session_id or f"sess-{actor}"
         self._write(
             lambda conn: conn.execute(
@@ -365,12 +374,14 @@ class Store:
         )
 
     def list_actor_sessions(self, *, run_id: str) -> list[dict[str, Any]]:
+        """Actor sessions of a run, sorted by actor and session id."""
         with self._read_connection() as conn:
             with closing(conn.execute("SELECT actor, session_id, credential_source FROM actor_sessions WHERE run_id = ? ORDER BY actor, session_id", (run_id,))) as cursor:
                 return [dict(row) for row in cursor]
 
     @staticmethod
     def _prepare_event(item: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate an event and turn it into a row: vocabulary checked, payloads redacted and serialized."""
         unknown = set(item) - set(_EVENT_COLUMNS)
         if unknown:
             raise TypeError(f"unknown event fields: {', '.join(sorted(unknown))}")
@@ -388,9 +399,11 @@ class Store:
         return event
 
     def append_event(self, *, event_id: str, run_id: str, **kwargs: Any) -> None:
+        """Store one request-side event."""
         self.append_events([{"event_id": event_id, "run_id": run_id, **kwargs}])
 
     def append_events(self, events: list[Mapping[str, Any]]) -> int:
+        """Store request-side events in one transaction; returns how many were new."""
         prepared = [self._prepare_event(item) for item in events]
 
         def write(conn: sqlite3.Connection) -> int:
@@ -474,8 +487,7 @@ class Store:
 
         A run already marked ``degraded`` by the audit writer stays degraded
         unless it is being aborted. ``aborted`` needs ``abort {reason, stage, at,
-        control_seq}`` (run 1.1.0, Q-55); ``control_summary`` is the run-control
-        summary (DR43).
+        control_seq}``; ``control_summary`` is the run-control summary.
         """
         if status not in contracts.RUN_STATUSES:
             raise ValueError(f"run status must be one of {sorted(contracts.RUN_STATUSES)}")
@@ -493,7 +505,7 @@ class Store:
         )
 
     def append_control_event(self, *, run_id: str, record: Mapping[str, Any]) -> None:
-        """Log one run-control change (DR43 rule 8, Q-54)."""
+        """Log one run-control change."""
         seq = record.get("seq")
         if not isinstance(seq, int) or seq < 0:
             raise ValueError("control event needs a non-negative integer seq")
@@ -504,12 +516,13 @@ class Store:
         )
 
     def list_control_events(self, *, run_id: str) -> list[dict[str, Any]]:
+        """Run-control changes of a run, in ``seq`` order."""
         with self._read_connection() as conn:
             with closing(conn.execute("SELECT record FROM control_events WHERE run_id = ? ORDER BY seq", (run_id,))) as cursor:
                 return [json.loads(row["record"]) for row in cursor]
 
     def merge_event_metadata(self, *, event_id: str, patch: Mapping[str, Any]) -> None:
-        """Add keys to a stored event's open ``metadata`` (``not_sent_reason``, ``resent_as``; in-depth §11.2).
+        """Add keys to a stored event's open ``metadata`` (``not_sent_reason``, ``resent_as``).
 
         Only new keys are accepted: evidence already written is never rewritten.
         """
@@ -535,7 +548,8 @@ class Store:
 
     def get_events(self, *, run_id: str, actor: str | None = None, operation_id: str | None = None, verdict: str | None = None, limit: int | None = None) -> Iterator[dict[str, Any]]:
         """Yield a run's events in insertion order using a pooled read-only connection."""
-        clauses, params = ["run_id = ?"], [run_id]
+        clauses = ["run_id = ?"]
+        params = [run_id]
         for column, value in (("actor", actor), ("operation_id", operation_id), ("gateway_verdict", verdict)):
             if value is not None:
                 clauses.append(f"{column} = ?")
@@ -574,6 +588,7 @@ class Store:
                     yield item
 
     def count_incomplete_events(self, *, run_id: str) -> int:
+        """Forwarded events of a run that have no response."""
         with self._read_connection() as conn:
             with closing(conn.execute(
                 "SELECT COUNT(*) FROM events LEFT JOIN event_responses USING(event_id) WHERE events.run_id = ? AND events.gateway_verdict = 'forwarded' AND event_responses.event_id IS NULL AND events.response_redacted IS NULL",
@@ -582,6 +597,7 @@ class Store:
                 return cursor.fetchone()[0]
 
     def put_model(self, *, version: str, payload: Any, reason: str | None = None, model_name: str | None = None) -> None:
+        """Store a model version once; an existing version is never replaced."""
         if model_name:
             version = f"{model_name}:{version}"
         def write(conn: sqlite3.Connection) -> None:
@@ -592,6 +608,7 @@ class Store:
         self._write(write)
 
     def get_model(self, *, version: str | None = None, model_name: str | None = None) -> Any:
+        """The stored payload of a model version; None when unknown."""
         if version is None:
             raise ValueError("version is required")
         key = f"{model_name}:{version}" if model_name else version
@@ -601,16 +618,16 @@ class Store:
         return json.loads(row["payload"]) if row else None
 
     def put_finding(self, record: Mapping[str, Any]) -> None:
-        """Store one Finding 1.0.0 (README §6); re-judging replaces it under the same id.
+        """Store one Finding 1.0.0; re-judging replaces it under the same id.
 
         The record is validated against the frozen schema before it is written,
-        and its id must be the deterministic id of README §6.1.
+        and its id must be the deterministic id from ``contracts.finding_id``.
         """
         finding = dict(record)
         contracts.validate("finding", finding)
         expected = contracts.finding_id(finding["run_id"], finding["event_id"], finding["finding_class"], finding["secondary_class"])
         if finding["finding_id"] != expected:
-            raise contracts.ContractViolation(f"finding_id must be deterministic (README §6.1): expected {expected}")
+            raise contracts.ContractViolation(f"finding_id must be deterministic so that re-judging replaces it: expected {expected}")
         row = {
             "finding_id": finding["finding_id"],
             "run_id": finding["run_id"],
@@ -635,7 +652,8 @@ class Store:
 
     def list_findings(self, *, run_id: str, finding_class: str | None = None, verdict: str | None = None) -> list[dict[str, Any]]:
         """Return the stored Finding records of a run in insertion order."""
-        sql, params = "SELECT record FROM findings WHERE run_id = ?", [run_id]
+        sql = "SELECT record FROM findings WHERE run_id = ?"
+        params = [run_id]
         for column, value in (("finding_class", finding_class), ("verdict", verdict)):
             if value is not None:
                 sql += f" AND {column} = ?"
@@ -646,6 +664,7 @@ class Store:
                 return [json.loads(row["record"]) for row in cursor]
 
     def close(self) -> None:
+        """Stop the writer thread and close every connection once all leases are back."""
         with self._reader_lock:
             if not self._closed:
                 self._closed = True
@@ -671,7 +690,7 @@ class Store:
 
 
 def _check_event_vocabulary(event: Mapping[str, Any]) -> None:
-    """Fail closed on closed-vocabulary values and on system steps that cannot be judged (README §5, §7.1)."""
+    """Fail closed on closed-vocabulary values and on system steps that cannot be judged."""
     origin = event.get("origin")
     if origin is not None and origin not in contracts.ORIGINS:
         raise ValueError(f"origin must be one of {sorted(contracts.ORIGINS)}, got {origin!r}")
@@ -680,7 +699,8 @@ def _check_event_vocabulary(event: Mapping[str, Any]) -> None:
         raise ValueError(f"gateway_verdict must be one of {sorted(contracts.GATEWAY_VERDICTS)}, got {verdict!r}")
     role = event.get("step_role")
     if origin == "system":
-        sequence_id, step_idx = event.get("sequence_id"), event.get("step_idx")
+        sequence_id = event.get("sequence_id")
+        step_idx = event.get("step_idx")
         if not sequence_id or not isinstance(step_idx, int) or isinstance(step_idx, bool) or step_idx < 0:
             raise ValueError("system events need sequence_id and a non-negative step_idx")
         if role not in contracts.STEP_ROLES:
@@ -689,8 +709,8 @@ def _check_event_vocabulary(event: Mapping[str, Any]) -> None:
         if event.get("action_id") is None:
             event["action_id"] = expected  # type: ignore[index]
         elif event["action_id"] != expected:
-            raise ValueError(f"action_id must be {expected!r} (Q-44)")
+            raise ValueError(f"action_id must be {expected!r} so that it is identical across replays")
         if event.get("valid_request") is None:
-            raise ValueError("system events need valid_request (Q-39)")
+            raise ValueError("system events need valid_request: the oracle judges only valid requests")
     elif role is not None or event.get("action_id") is not None:
         raise ValueError("step_role and action_id are set only on system events")

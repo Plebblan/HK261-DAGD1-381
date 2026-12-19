@@ -13,4 +13,5 @@ def dump_artifact(obj: Any) -> bytes:
 
 
 def write_artifact(obj: Any, path: str | Path) -> None:
+    """Write an artifact to ``path`` in the canonical form of ``dump_artifact``."""
     Path(path).write_bytes(dump_artifact(obj))

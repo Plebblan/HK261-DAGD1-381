@@ -18,7 +18,7 @@ from src.common.redaction import redact_log_text, redact_payload
 from .base import CaptureExchange, CaptureResponse, ExchangeObserver, GatewaySender
 
 logger = logging.getLogger(__name__)
-MAX_HAR_BODY_BYTES = 1_000_000
+MAX_HAR_BODY_BYTES = 1_000_000   # larger bodies are replaced by a placeholder in the HAR
 
 
 def make_gateway_route(
@@ -33,6 +33,7 @@ def make_gateway_route(
     response for Playwright to fulfill. No route is continued to the network.
     """
     async def handle(route: Any) -> None:
+        """Send one browser request through the gateway and fulfil it; abort on any failure."""
         request = route.request
         parsed = urlsplit(request.url)
         if parsed.scheme not in {"http", "https"} or request.resource_type == "websocket":
@@ -97,6 +98,7 @@ def safety_gateway_sender(
         raise ValueError("actor, run_id, and sequence_id are required")
 
     async def send(method: str, url: str, headers: dict[str, str], body: bytes | None) -> CaptureResponse:
+        """Send one request through ``gateway.send`` in a worker thread."""
         parsed = urlsplit(url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("gateway sender only accepts absolute HTTP(S) URLs")
@@ -126,11 +128,13 @@ def safety_gateway_sender(
 
 
 def _header_pairs(headers: Mapping[str, str]) -> list[dict[str, str]]:
+    """Redacted HAR header list."""
     raw = [{"name": str(name), "value": str(value)} for name, value in headers.items()]
     return redact_payload(raw)
 
 
 def _cookie_pairs(cookie_header: str | None) -> list[dict[str, str]]:
+    """HAR cookies of a Cookie header, names only (values masked)."""
     if not cookie_header:
         return []
     cookie = SimpleCookie()
@@ -142,6 +146,7 @@ def _cookie_pairs(cookie_header: str | None) -> list[dict[str, str]]:
 
 
 def _set_cookie_pairs(cookie_header: str | None) -> list[dict[str, Any]]:
+    """HAR cookies of a Set-Cookie header with their attributes, values masked."""
     if not cookie_header:
         return []
     cookie = SimpleCookie()
@@ -166,6 +171,7 @@ def _set_cookie_pairs(cookie_header: str | None) -> list[dict[str, Any]]:
 
 
 def _safe_body(body: bytes | None, content_type: str) -> tuple[str | None, str | None]:
+    """(redacted body text, MIME override) for the HAR; oversized and binary bodies become placeholders."""
     if not body:
         return None, None
     if len(body) > MAX_HAR_BODY_BYTES:
@@ -185,9 +191,11 @@ def _safe_body(body: bytes | None, content_type: str) -> tuple[str | None, str |
 
 
 def _content_type(headers: Mapping[str, str]) -> str:
+    """Content-Type header value, case-insensitive; octet-stream when absent."""
     return next((value for name, value in headers.items() if name.lower() == "content-type"), "application/octet-stream")
 
 
+# Query keys whose value is masked when the key contains one of these words.
 _SENSITIVE_QUERY_KEYS = (
     "authorization", "auth", "password", "passwd", "secret", "token", "jwt",
     "session", "access_token", "refresh_token", "api_key", "client_secret",
@@ -195,6 +203,7 @@ _SENSITIVE_QUERY_KEYS = (
 
 
 def _safe_url_parts(url: str) -> tuple[str, list[dict[str, str]]]:
+    """(redacted URL, redacted HAR queryString); user info is dropped."""
     parsed = urlsplit(url)
     hostname = parsed.hostname or ""
     netloc = f"[{hostname}]" if ":" in hostname and not hostname.startswith("[") else hostname
@@ -217,6 +226,7 @@ def _safe_url_parts(url: str) -> tuple[str, list[dict[str, str]]]:
 
 
 def _har_entry(exchange: CaptureExchange, *, actor: str, field_access: list[str]) -> dict[str, Any]:
+    """One redacted HAR entry, with the actor and the JSON fields the page read."""
     safe_url, safe_query = _safe_url_parts(exchange.url)
     safe_request_headers = _header_pairs(exchange.request_headers)
     safe_response_headers = _header_pairs(exchange.response_headers)

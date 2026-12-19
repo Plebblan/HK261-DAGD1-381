@@ -18,10 +18,10 @@ class EvidenceTier(str, Enum):
 class LifecycleStatus(str, Enum):
     """Model element promotion lifecycle."""
 
-    INFERRED = "inferred"
-    PROBED = "probed"
-    HUMAN_CONFIRMED = "human_confirmed"
-    REJECTED = "rejected"
+    INFERRED = "inferred"                    # derived from the spec or traffic, not tested
+    PROBED = "probed"                        # confirmed by a probe
+    HUMAN_CONFIRMED = "human_confirmed"      # stated by the operator, e.g. in the inventory
+    REJECTED = "rejected"                    # disproved; not used
 
 
 @dataclass(frozen=True)
@@ -30,12 +30,12 @@ class TrackedObject:
 
     object_id: str
     resource_type: str
-    owner: str | None = None
-    tenant: str | None = None
-    relation: str = "visible_to"
-    tier: EvidenceTier = EvidenceTier.WEAK
+    owner: str | None = None                 # owning actor, when known
+    tenant: str | None = None                # owning tenant, when known
+    relation: str = "visible_to"             # how ``owner`` relates to the object
+    tier: EvidenceTier = EvidenceTier.WEAK   # strength of the ownership evidence
     status: LifecycleStatus = LifecycleStatus.INFERRED
-    source_event_id: str | None = None
+    source_event_id: str | None = None       # event the object was first seen in
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -43,10 +43,10 @@ class TrackedObject:
 class RSOModel:
     """Versioned system model consumed by probes and the oracle."""
 
-    version: str
-    actors: dict[str, dict[str, Any]] = field(default_factory=dict)
-    objects: dict[str, TrackedObject] = field(default_factory=dict)
-    operations: dict[str, dict[str, Any]] = field(default_factory=dict)
-    field_policies: dict[str, dict[str, Any]] = field(default_factory=dict)
-    normalization_version: str = "v1"
-    frozen: bool = False
+    version: str                                                        # model_vN
+    actors: dict[str, dict[str, Any]] = field(default_factory=dict)     # actor id -> role, tenant, sessions
+    objects: dict[str, TrackedObject] = field(default_factory=dict)     # object id -> tracked object
+    operations: dict[str, dict[str, Any]] = field(default_factory=dict) # operation id -> classification and tags
+    field_policies: dict[str, dict[str, Any]] = field(default_factory=dict)   # field -> who may read or write it
+    normalization_version: str = "v1"                                   # version of the response normalization used for hashes
+    frozen: bool = False                                                # true once persisted; no further changes

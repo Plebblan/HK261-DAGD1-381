@@ -1,4 +1,4 @@
-"""Run lifecycle: stage sequencing under one run-control state (in-depth §11, §11.1, §11.2; DR43).
+"""Run lifecycle: stage sequencing under one run-control state.
 
 The runner owns ``RunControl``. A stage stub (``NotImplementedError``) or a
 failing stage pushes a stop; the lifecycle still completes: drain the writer,
@@ -30,11 +30,13 @@ class PipelineError(RuntimeError):
 
 @dataclass
 class RunOutcome:
+    """What a run ended with: its status, the stage results and where the exports are."""
+
     status: str                                   # ok | degraded | aborted
-    results: list[StageResult] = field(default_factory=list)
-    abort: dict | None = None
-    exports: Path | None = None
-    export_error: str | None = None
+    results: list[StageResult] = field(default_factory=list)   # results of the stages that finished
+    abort: dict | None = None                     # run.json ``abort`` when the run was stopped
+    exports: Path | None = None                   # exports folder
+    export_error: str | None = None               # why the export failed, if it did
 
 
 class PipelineRunner:
@@ -45,6 +47,7 @@ class PipelineRunner:
         self.registry = dict(registry or STAGE_REGISTRY)
 
     def select(self, from_stage: str | None, to_stage: str | None) -> list[str]:
+        """Stage names from ``from_stage`` to ``to_stage`` inclusive, in run order."""
         for name in (from_stage, to_stage):
             if name is not None and name not in STAGE_ORDER:
                 raise PipelineError(f"unknown stage: {name}")
@@ -56,6 +59,7 @@ class PipelineRunner:
 
     def run(self, *, from_stage: str | None = None, to_stage: str | None = None,
             stages: Sequence[str] | None = None) -> RunOutcome:
+        """Run the selected stages until done or stopped, then finish and export the run."""
         ctx = self.ctx
         selection = list(stages) if stages is not None else self.select(from_stage, to_stage)
         unknown = [name for name in selection if name not in self.registry]
@@ -72,7 +76,7 @@ class PipelineRunner:
 
         isolation = ctx.config.get("isolation") or {}
         crawler_on = "crawl" in selection and bool((ctx.config.get("crawler") or {}).get("enabled"))
-        # Q-31: executables are allowed only when the crawl stage will run.
+        # Executables are allowed only when the crawl stage will run.
         egress_guard.activate(
             allowed_executables=isolation.get("allowed_executables") or () if crawler_on else (),
             on_violation=lambda reason: control.push(Signal("egress_guard", "stop", "egress_violation", stage=ctx.stage)),
@@ -107,6 +111,7 @@ class PipelineRunner:
 
     # ------------------------------------------------------------------ lifecycle
     def _open_run(self) -> None:
+        """Create the run record unless it already exists."""
         ctx = self.ctx
         if ctx.store.get_run(run_id=ctx.run_id) is not None:
             return
@@ -119,6 +124,7 @@ class PipelineRunner:
         )
 
     def _finish(self, control: RunControl, outcome: RunOutcome) -> None:
+        """Drain the writer, close the run record with its abort and control summary, export."""
         ctx = self.ctx
         stats: dict = {"egress_violations": egress_guard.violations()}
         if ctx.writer is not None:

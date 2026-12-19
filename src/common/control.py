@@ -1,9 +1,8 @@
-"""Run-control types shared by every layer (DR43, in-depth §11.2).
+"""Run-control types shared by every layer.
 
 ``client`` (L3) and ``store`` (L1) push signals to the orchestrator (L7)
 without importing it: they hold a :class:`ControlPort`, which
-``pipeline.run_control.RunControl`` implements and ``RunContext`` injects
-(dependency inversion; [P] Martin, C++ Report 1996).
+``pipeline.run_control.RunControl`` implements and ``RunContext`` injects.
 """
 
 from __future__ import annotations
@@ -16,9 +15,11 @@ from typing import Protocol
 
 
 class Level(str, Enum):
-    NORMAL = "normal"
-    THROTTLED = "throttled"
-    STOPPED = "stopped"
+    """Run-control level of a run."""
+
+    NORMAL = "normal"                        # sending at the ceiling rate
+    THROTTLED = "throttled"                  # rate lowered after congestion signals
+    STOPPED = "stopped"                      # nothing more is sent; final
 
 
 @dataclass(frozen=True)
@@ -30,31 +31,36 @@ class ControlState:
     ceiling: float              # rate_max
     hold_until: float | None    # monotonic seconds; no send before it
     seq: int                    # change counter, stamped on every event
-    reason: str | None
+    reason: str | None          # reason of the last change
     since: float                # monotonic time of the last change
 
     @property
     def stopped(self) -> bool:
+        """True once the run is stopped."""
         return self.level is Level.STOPPED
 
     def stamp(self) -> dict:
-        """``metadata.control`` of an HTTP event (Q-54)."""
+        """``metadata.control`` of an HTTP event."""
         return {"level": self.level.value, "rate": self.rate, "seq": self.seq}
 
 
+# congestion lowers the rate, hold pauses sends, ack raises the rate, stop ends the run.
 SIGNAL_KINDS = frozenset({"congestion", "hold", "ack", "stop"})
 
 
 @dataclass(frozen=True)
 class Signal:
+    """One request to change the run-control state, pushed by any layer."""
+
     source: str                 # client | store | operator | egress_guard | runner
     kind: str                   # congestion | hold | ack | stop
     reason: str | None = None
     until: float | None = None  # hold: monotonic deadline
-    event_id: str | None = None
+    event_id: str | None = None # event that caused the signal
     stage: str | None = None    # stop: the stage that was running
 
     def __post_init__(self) -> None:
+        """Refuse an unknown kind, a hold without ``until`` and a stop without a reason."""
         if self.kind not in SIGNAL_KINDS:
             raise ValueError(f"unknown signal kind: {self.kind!r}")
         if self.kind == "hold" and self.until is None:
@@ -64,13 +70,19 @@ class Signal:
 
 
 class ControlPort(Protocol):
-    def snapshot(self) -> ControlState: ...
+    """What a layer needs of run control: read the state and push signals."""
 
-    def push(self, signal: Signal) -> None: ...
+    def snapshot(self) -> ControlState:
+        """Current run-control state."""
+        ...
+
+    def push(self, signal: Signal) -> None:
+        """Hand a signal to the run-control writer."""
+        ...
 
 
 def parse_retry_after(value: str | None, *, now_wall: float | None = None) -> float | None:
-    """Seconds to wait from a Retry-After value: delay-seconds or HTTP-date ([S] RFC 9110 §10.2.3).
+    """Seconds to wait from a Retry-After value: delay-seconds or HTTP-date.
 
     Returns None for a missing or unparseable value; a date in the past gives 0.
     """

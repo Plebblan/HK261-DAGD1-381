@@ -1,10 +1,10 @@
-"""System entry point (in-depth §11.3).
+"""System entry point.
 
     python -m src run --config FILE --openapi FILE [--har FILE ...] --inventory FILE [--dry-run]
 
 The target host comes from the config file. Every stage runs in order from the
 start; the first unbuilt stage raises NotImplementedError and the run stops
-there (DR43 ``stage_not_implemented``). Results of the stages before it stay
+there (``stage_not_implemented``). Results of the stages before it stay
 in the run folder. Exit codes: 0 ok, 1 degraded, 2 usage/config error, 4 aborted.
 """
 
@@ -28,12 +28,14 @@ from src.pipeline.run_control import RunControl, RunControlConfig
 from src.spec.loader import SpecLoadError, load_spec
 from src.store import Store
 
-EXIT_CODES = {"ok": 0, "degraded": 1, "aborted": 4}
-EXIT_USAGE = 2
+EXIT_CODES = {"ok": 0, "degraded": 1, "aborted": 4}   # run status -> process exit code
+EXIT_USAGE = 2                                          # bad arguments, input or configuration
+# Flaw-family taxonomy; its hash is recorded with every run.
 FAMILIES_YAML = Path(__file__).resolve().parents[1] / "docs" / "Taxonomy" / "families.yaml"
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Argument parser of ``python -m src``."""
     parser = argparse.ArgumentParser(prog="python -m src")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="run the pipeline from the start until done or the first unbuilt stage")
@@ -48,15 +50,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _fail(message: str) -> int:
+    """Print a usage error and return its exit code."""
     print(f"error: {message}", file=sys.stderr)
     return EXIT_USAGE
 
 
 def _file_hash(path: Path) -> str:
+    """SHA-256 of a file's bytes."""
     return sha256_hex(path.read_bytes())
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    """``run``: check the inputs, prepare the run folder and run every stage; returns the exit code."""
     inputs = {"openapi": args.openapi, "inventory": args.inventory}
     missing = [str(p) for p in [*inputs.values(), *args.har, FAMILIES_YAML] if not p.is_file()]
     if missing:
@@ -77,7 +82,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     run_id = make_run_id()
     run_dir = runs_root / target_id / run_id   # same folder export_run writes exports/ into
     run_dir.mkdir(parents=True, exist_ok=True)
-    # §11 lifecycle: the run folder keeps what the run started from.
+    # The run folder keeps what the run started from.
     (run_dir / "config.snapshot.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     (run_dir / "allowlist.generated.json").write_text(json.dumps(allowlist, indent=2, default=str), encoding="utf-8")
     input_record = {
@@ -105,7 +110,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         )
         ctx.control = RunControl(RunControlConfig.from_config(config),
                                  sink=lambda record: store.append_control_event(run_id=run_id, record=record))
-        restore_signals = install_signal_handlers(ctx.control)   # Ctrl-C / SIGTERM -> stop(kill_switch), DR43
+        restore_signals = install_signal_handlers(ctx.control)   # Ctrl-C / SIGTERM -> stop(kill_switch)
         try:
             outcome = PipelineRunner(ctx).run()
         finally:
@@ -123,6 +128,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Parse the command line and run the chosen command."""
     args = build_parser().parse_args(argv)
     if args.command == "run":
         return cmd_run(args)

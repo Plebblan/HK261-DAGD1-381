@@ -1,11 +1,11 @@
 """Transport-independent Safety Gateway policy decision function.
 
-DR44 (owner rulings 2026-12-15, 2026-12-16): the gateway only keeps requests in
+The gateway only keeps requests in
 scope (host:port, method + path against the allowlist), nothing else. Whether
 an operation may be sent is decided by the stage planner before the request
 reaches the gateway (``src/inference/send_policy.py``; crawler:
 ``src/capture/unsafe_guard.py``); kill switch, dry run, request cap and audit
-are ``client`` and run control (in-depth §4, §5.2).
+are ``client`` and run control.
 """
 from __future__ import annotations
 
@@ -15,10 +15,11 @@ from typing import Any, Mapping
 from src.common.types import GatewayRequest, VerdictRecord
 
 
-_HEX_RE = re.compile(r"%([0-9a-fA-F]{2})")
+_HEX_RE = re.compile(r"%([0-9a-fA-F]{2})")      # one percent-encoded byte
 
 
 def _decode_percent_segment(segment: str) -> str:
+    """Percent-decode one path segment."""
     return _HEX_RE.sub(lambda m: chr(int(m.group(1), 16)), segment)
 
 
@@ -79,15 +80,17 @@ def match_path_template(template: str, actual: str) -> bool:
 
 
 def _host(value: str) -> str:
+    """Host in comparable form: trimmed, lower-case, no trailing dot."""
     return str(value).strip().lower().rstrip(".")
 
 
 def _host_matches(request_host: str, configured_host: str) -> bool:
+    """Exact host match after normalization; no wildcards."""
     return _host(request_host) == _host(configured_host)
 
 
 def _excluded(method: str, path: str, entry: Mapping[str, Any] | None, excluded: Any) -> bool:
-    """``excluded_operations`` keys are an ``operation_id`` or ``"METHOD /path"`` (in-depth §3).
+    """``excluded_operations`` keys are an ``operation_id`` or ``"METHOD /path"``.
 
     A ``"METHOD /path"`` key also excludes an undocumented request, so an exclusion
     holds even under ``undocumented_policy: allow_and_flag``.
@@ -113,7 +116,7 @@ def decide(
     allowlist: Mapping[str, Any] | list[dict[str, Any]] | None = None,
     profile: str = "strict",
 ) -> VerdictRecord:
-    """Is this request in scope? Pure; no network I/O; reads only the allowlist (in-depth §4).
+    """Is this request in scope? Pure; no network I/O; reads only the allowlist.
 
     Checks, in order: unknown profile; allowlist present (``strict``);
     canonical path; host and port in scope (``scope_only`` stops here);
@@ -121,7 +124,7 @@ def decide(
     not in ``excluded_operations``; otherwise ``undocumented_policy``.
     Nothing else: the kill switch, dry run, request cap and audit belong to
     ``client`` and run control, and whether an operation may be sent belongs to
-    the stage's send policy (DR44, owner ruling 2026-12-16).
+    the stage's send policy.
     """
     if profile not in {"strict", "scope_only"}:
         return VerdictRecord(action="blocked", reason="unknown_profile")

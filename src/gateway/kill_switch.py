@@ -20,12 +20,15 @@ class KillSwitch:
         self._lock = threading.Lock()
 
     def enable(self) -> None:
+        """Turn the in-memory switch on."""
         self.set_enabled(True)
 
     def disable(self) -> None:
+        """Turn the in-memory switch off; an existing kill file still keeps it on."""
         self.set_enabled(False)
 
     def set_enabled(self, enabled: bool) -> None:
+        """Set the in-memory switch."""
         with self._lock:
             self._enabled = bool(enabled)
 
@@ -35,6 +38,7 @@ class KillSwitch:
         return self.is_enabled()
 
     def is_enabled(self) -> bool:
+        """On when set in memory or when the kill file exists; an unreadable file counts as on."""
         with self._lock:
             if self._enabled:
                 return True

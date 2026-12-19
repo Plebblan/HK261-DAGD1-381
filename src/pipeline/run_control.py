@@ -1,11 +1,11 @@
-"""Run control: kill switch and AIMD throttle, one state with one writer (DR43, in-depth §11.2).
+"""Run control: kill switch and AIMD throttle, one state with one writer.
 
 Modules push :class:`Signal` values; only :class:`RunControl` changes the
 state. ``stopped`` latches. The rate goes down on a congestion signal
 (multiplicative decrease) and up only here, after a quiet period (additive
 increase); Retry-After adds a hold that can only slow sending. Every change is
 handed to ``sink`` (store table ``control_events``, exported as
-``control.jsonl``, Q-54).
+``control.jsonl``).
 """
 
 from __future__ import annotations
@@ -21,18 +21,19 @@ from src.common.control import ControlPort, ControlState, Level, Signal
 
 @dataclass(frozen=True)
 class RunControlConfig:
-    """Defaults and their evidence: in-depth §11.2 AIMD table (Q-59)."""
+    """Throttle settings of a run, read from ``run_control`` in the configuration."""
 
-    rate_max: float = 10.0
-    rate_min: float = 0.5
-    beta: float = 0.5                   # [S] RFC 5681 §3.1; [P] Chiu & Jain 1989
-    increase_step_rps: float = 1.0      # [A]
-    increase_interval_s: float = 10.0   # [A]
-    quiet_period_s: float = 30.0        # [C] Kubernetes HPA stabilization window; value [A]
-    consecutive_floor_signals: int = 5  # [S] RFC 1122 §4.2.3.5 shape; value [A]
-    max_retry_after_s: float = 300.0    # [A]
+    rate_max: float = 10.0              # ceiling rate, requests per second
+    rate_min: float = 0.5               # floor rate; congestion at the floor counts toward a stop
+    beta: float = 0.5                   # factor applied to the rate on each congestion signal
+    increase_step_rps: float = 1.0      # rate added per increase step
+    increase_interval_s: float = 10.0   # time between increase steps
+    quiet_period_s: float = 30.0        # time without congestion or hold before the rate rises
+    consecutive_floor_signals: int = 5  # congestion signals at the floor that stop the run
+    max_retry_after_s: float = 300.0    # a longer Retry-After stops the run instead of holding
 
     def __post_init__(self) -> None:
+        """Refuse settings that would make the throttle meaningless."""
         if not 0 < self.rate_min <= self.rate_max:
             raise ValueError("run_control needs 0 < rate_min <= rate_max")
         if not 0 < self.beta < 1:
@@ -55,10 +56,11 @@ class RunControlConfig:
         return cls(**values)
 
 
-Sink = Callable[[dict[str, Any]], None]
+Sink = Callable[[dict[str, Any]], None]   # receives one record per state change
 
 
 def _wall() -> str:
+    """Current UTC time, ISO-8601 with milliseconds and ``Z``."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -73,26 +75,27 @@ class RunControl(ControlPort):
         self._lock = threading.Lock()
         now = clock()
         self._state = ControlState(Level.NORMAL, self.config.rate_max, self.config.rate_max, None, 0, None, now)
-        self._last_congestion: float | None = None
-        self._last_increase = now
-        self._last_store_decrease: float | None = None
-        self._floor_count = 0
-        self._throttled_since: float | None = None
-        self._seconds_throttled = 0.0
+        self._last_congestion: float | None = None       # time of the last congestion signal
+        self._last_increase = now                        # time the last increase step was due
+        self._last_store_decrease: float | None = None   # time of the last decrease caused by the store
+        self._floor_count = 0                            # congestion signals in a row at the floor rate
+        self._throttled_since: float | None = None       # start of the current throttled period
+        self._seconds_throttled = 0.0                    # total of the finished throttled periods
         self._decreases = 0
         self._holds = 0
-        self._min_rate: float | None = None
-        self._resent_steps = 0
-        self._abort: dict[str, Any] | None = None
+        self._min_rate: float | None = None              # lowest rate reached
+        self._resent_steps = 0                           # steps re-sent after a 429
+        self._abort: dict[str, Any] | None = None        # run.json ``abort`` once stopped
 
     # --- reading -----------------------------------------------------------------
     def snapshot(self) -> ControlState:
+        """Current state, after any additive increase that has come due."""
         with self._lock:
             self._advance(self._clock())
             return self._state
 
     def summary(self) -> dict[str, Any]:
-        """``run.json`` ``control_summary`` (run 1.1.0, Q-55)."""
+        """``run.json`` ``control_summary``."""
         with self._lock:
             now = self._clock()
             self._advance(now)
@@ -108,22 +111,23 @@ class RunControl(ControlPort):
 
     @property
     def abort(self) -> dict[str, Any] | None:
-        """``run.json`` ``abort`` once the run is stopped (Q-55)."""
+        """``run.json`` ``abort`` once the run is stopped."""
         with self._lock:
             return dict(self._abort) if self._abort else None
 
     def note_resent(self) -> None:
-        """A step was re-sent after a 429 (rule 5); counted in ``control_summary.resent_steps``."""
+        """A step was re-sent after a 429; counted in ``control_summary.resent_steps``."""
         with self._lock:
             self._resent_steps += 1
 
     # --- writing -----------------------------------------------------------------
     def push(self, signal: Signal) -> None:
+        """Apply one signal; nothing changes once the run is stopped."""
         with self._lock:
             now = self._clock()
             self._advance(now)
             if self._state.stopped:
-                return  # rule 1: stopped latches; nothing leaves it
+                return  # stopped latches; nothing leaves it
             if signal.kind == "stop":
                 self._stop(signal, signal.reason or "stop", now)
             elif signal.kind == "hold":
@@ -134,11 +138,13 @@ class RunControl(ControlPort):
                 self._floor_count = 0
 
     def _stop(self, signal: Signal, reason: str, now: float) -> None:
+        """Latch STOPPED and record the abort."""
         new = replace(self._state, level=Level.STOPPED, seq=self._state.seq + 1, reason=reason, since=now)
         self._change(new, signal, now)
         self._abort = {"reason": reason, "stage": signal.stage, "at": _wall(), "control_seq": new.seq}
 
     def _hold(self, signal: Signal, now: float) -> None:
+        """Extend the hold to ``signal.until``; a hold past the cap stops the run instead."""
         assert signal.until is not None
         if signal.until - now > self.config.max_retry_after_s:
             self._stop(Signal(signal.source, "stop", "retry_after_exceeds_cap", event_id=signal.event_id), "retry_after_exceeds_cap", now)
@@ -151,9 +157,10 @@ class RunControl(ControlPort):
                              reason=signal.reason or "retry_after", since=now), signal, now)
 
     def _congestion(self, signal: Signal, now: float) -> None:
+        """Multiplicative decrease; repeated congestion at the floor stops the run."""
         state = self._state
         if signal.source == "store":
-            # Store pressure is coalesced to one decrease per send interval (in-depth §11.2).
+            # Store pressure is coalesced to one decrease per send interval.
             if self._last_store_decrease is not None and now - self._last_store_decrease < 1.0 / state.rate:
                 return
             self._last_store_decrease = now
@@ -171,7 +178,7 @@ class RunControl(ControlPort):
                              reason=signal.reason or "congestion", since=now), signal, now)
 
     def _advance(self, now: float) -> None:
-        """Additive increase, only after a quiet period counted from the end of any hold (rule 2)."""
+        """Additive increase, only after a quiet period counted from the end of any hold."""
         state = self._state
         if state.level is not Level.THROTTLED:
             return
@@ -193,6 +200,7 @@ class RunControl(ControlPort):
                      Signal("run_control", "ack", "additive_increase"), now)
 
     def _change(self, new: ControlState, signal: Signal, now: float) -> None:
+        """Install the new state, keep the throttled-time total and hand the change to the sink."""
         old = self._state
         if old.level is Level.THROTTLED and new.level is not Level.THROTTLED and self._throttled_since is not None:
             self._seconds_throttled += now - self._throttled_since
@@ -215,4 +223,5 @@ class RunControl(ControlPort):
 
 
 def _remaining(until: float | None, now: float) -> float | None:
+    """Seconds left until ``until``, never negative; None when there is no hold."""
     return None if until is None else round(max(0.0, until - now), 3)

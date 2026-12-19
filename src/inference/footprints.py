@@ -15,9 +15,9 @@ class EffectFootprint:
     """
 
     operation_id: str
-    before_hash: str | None = None
-    after_hash: str | None = None
-    changed_paths: tuple[str, ...] = ()
+    before_hash: str | None = None           # normalized hash of the state read before the operation
+    after_hash: str | None = None            # normalized hash of the state read after it
+    changed_paths: tuple[str, ...] = ()      # JSON paths whose value differs between the two
 
 
 def normalized_hash(payload: Any, *, version: str = "v1") -> str:

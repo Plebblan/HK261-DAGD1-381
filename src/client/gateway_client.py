@@ -1,15 +1,15 @@
-"""Sole HTTP client of the system (DR13, in-depth §5.2).
+"""Sole HTTP client of the system.
 
 Per request: read the run-control snapshot and wait for the send slot (a
 stopped run returns here, unsent) → normalize → ``decide()`` (scope only) →
 dry run (recorded, not sent) → admission → write-ahead commit → re-read the
 snapshot → send (stdlib ``http.client``, which never follows redirects) →
-commit the response → push a run-control signal (DR43, Q-58) → return.
+commit the response → push a run-control signal → return.
 
 Identity (run, actor, session, sequence, step) comes from the caller's
-:class:`StepContext`, never from request headers (DR15). At most one request
-is in flight (DR28). Destructiveness is not checked here: the stage planner
-decides before calling (DR44).
+:class:`StepContext`, never from request headers. At most one request
+is in flight. Destructiveness is not checked here: the stage planner
+decides before calling.
 """
 
 from __future__ import annotations
@@ -35,8 +35,9 @@ from src.gateway.budgets import RuntimeBudget
 from src.gateway.engine import decide
 from src.proxy.normalizer import NormalizationError, NormalizedRequest, normalize_request
 
-DEFAULT_THROTTLE_STATUSES = (429, 504)   # Q-58: throttle (429 also holds on Retry-After)
-DEFAULT_STOP_STATUSES = (502, 503)       # Q-58: stop(target_server_error); 500 is no signal
+DEFAULT_THROTTLE_STATUSES = (429, 504)   # congestion signal (429 also holds on Retry-After)
+DEFAULT_STOP_STATUSES = (502, 503)       # stop(target_server_error); 500 is no signal
+# Response headers kept in the stored event; the rest are dropped.
 _KEPT_RESPONSE_HEADERS = {"content-type", "location", "retry-after", "content-disposition", "etag", "set-cookie"}
 
 
@@ -45,7 +46,7 @@ class GatewayBlockedError(RuntimeError):
 
 
 class AuditFailureError(RuntimeError):
-    """Write-ahead audit commit failed; the request was not sent (invariant 13, fail closed)."""
+    """Write-ahead audit commit failed; the request was not sent (fail closed)."""
 
 
 class AdmissionError(RuntimeError):
@@ -57,15 +58,15 @@ class StepContext:
     """Who is sending and why: filled by the calling stage's run context (Event 1.0.0 fields)."""
 
     run_id: str
-    origin: str = "system"
+    origin: str = "system"                   # system | crawler | import
     actor: str | None = None
-    session_id: str | None = None
+    session_id: str | None = None            # actor session used for the request
     sequence_id: str | None = None
-    step_idx: int | None = None
-    step_role: str | None = None
-    probe_template: str | None = None
-    valid_request: bool | None = None
-    model_version: str | None = None
+    step_idx: int | None = None              # position in the sequence
+    step_role: str | None = None             # prefix | baseline | attack | readback | nonexistent_id
+    probe_template: str | None = None        # "<family>.<template>" of the sequence
+    valid_request: bool | None = None        # the step is well-formed apart from its deliberate mutation
+    model_version: str | None = None         # model_vN the step was planned from
 
 
 @dataclass(frozen=True)
@@ -73,11 +74,11 @@ class AdmissionToken:
     """Single-use admission token issued after ``decide()`` returns forwarded."""
 
     token_id: str
-    event_id: str
+    event_id: str                            # event the admitted request is recorded under
     run_id: str
-    verdict: VerdictRecord
+    verdict: VerdictRecord                   # the forwarded verdict the token rests on
     issued_at: str
-    host: str = ""
+    host: str = ""                           # the only host the token admits
     port: int = 0
 
 
@@ -88,15 +89,16 @@ class ClientResponse:
     status: int | None
     headers: dict[str, str] = field(default_factory=dict)
     body: bytes = b""
-    gateway_verdict: str = "forwarded"
+    gateway_verdict: str = "forwarded"       # forwarded | blocked | dry_run | not_sent
     gateway_reason: str | None = None
-    event_id: str | None = None
+    event_id: str | None = None              # None when nothing was recorded
     response_hash: str | None = None
-    error: str | None = None
-    resent_from: str | None = None
+    error: str | None = None                 # not_sent:<reason> | timeout | transport:<exception>
+    resent_from: str | None = None           # event of the 429 attempt this step re-sent
 
 
 def _utc_now() -> str:
+    """Current UTC time, ISO-8601 with milliseconds and ``Z``."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -126,7 +128,7 @@ class GatewayClient:
         self.netloc = parts.netloc
         self.allowlist = allowlist
         self.config = dict(config)
-        self.dry_run = bool(self.config.get("dry_run", False))   # §5.2 step 2b: recorded, never sent
+        self.dry_run = bool(self.config.get("dry_run", False))   # recorded, never sent
         self.store_writer = store_writer
         self.control = control
         self.budget = budget or RuntimeBudget.from_config({"max_requests_per_run": (config.get("budgets") or {}).get("max_requests_per_run", 0)})
@@ -139,9 +141,9 @@ class GatewayClient:
         run_control = dict(config.get("run_control") or {})
         self._throttle_statuses = frozenset(run_control.get("throttle_statuses") or DEFAULT_THROTTLE_STATUSES)
         self._stop_statuses = frozenset(run_control.get("stop_statuses") or DEFAULT_STOP_STATUSES)
-        self._serial = asyncio.Lock()          # DR28: one request in flight
+        self._serial = asyncio.Lock()          # one request in flight
         self._issued: set[str] = set()         # unused admission tokens
-        self._last_send: float | None = None
+        self._last_send: float | None = None   # clock time of the last send, for the rate slot
 
     # ------------------------------------------------------------------ public
     async def request(
@@ -154,7 +156,7 @@ class GatewayClient:
         headers: Mapping[str, str] | None = None,
         body: bytes | str | None = None,
     ) -> ClientResponse:
-        """Send one step through the safety path. A 429 on a system step is re-sent once (rule 5, Q-56)."""
+        """Send one step through the safety path. A 429 on a system step is re-sent once."""
         async with self._serial:
             first = await self._attempt(method, path, step=step, query=query, headers=headers, body=body)
             if first.status != 429 or step.origin != "system" or self.control.snapshot().stopped:
@@ -170,9 +172,10 @@ class GatewayClient:
     # ------------------------------------------------------------------ steps
     async def _attempt(self, method: str, path: str, *, step: StepContext, query: str,
                        headers: Mapping[str, str] | None, body: bytes | str | None) -> ClientResponse:
-        snapshot = await self._wait_for_slot()                                    # step 0
+        """One pass of the safety path for one request, recording its event and response."""
+        snapshot = await self._wait_for_slot()
         if snapshot.stopped:
-            # The run is stopped: return without sending; nothing was attempted, so no event (§5.2 step 0).
+            # Nothing was attempted, so no event.
             return ClientResponse(None, gateway_verdict="not_sent", gateway_reason=snapshot.reason,
                                   error=f"not_sent:{snapshot.reason or 'stopped'}")
         event_id = self._event_ids()
@@ -185,12 +188,12 @@ class GatewayClient:
             await self._write_ahead(self._event(event_id, step, snapshot, verdict, None, method, path, query, body))
             return ClientResponse(None, gateway_verdict="blocked", gateway_reason="non_canonical", event_id=event_id)
 
-        verdict = decide(normalized.gateway_request, allowlist=self.allowlist, profile=self.profile)   # step 1 (scope only)
+        verdict = decide(normalized.gateway_request, allowlist=self.allowlist, profile=self.profile)
         if verdict.action == "forwarded":
             exhausted = self.budget.check()
             if exhausted is not None:
                 verdict = exhausted
-        if verdict.action == "forwarded" and self.dry_run:                                              # step 2b
+        if verdict.action == "forwarded" and self.dry_run:
             verdict = VerdictRecord("dry_run", "dry_run", allowlist_rule=verdict.allowlist_rule,
                                     tags=verdict.tags, metadata=verdict.metadata)
         event = self._event(event_id, step, snapshot, verdict, normalized, method, path, query, body)
@@ -199,14 +202,14 @@ class GatewayClient:
             return ClientResponse(None, gateway_verdict=verdict.action, gateway_reason=verdict.reason, event_id=event_id)
 
         host, port = self._host_port()
-        admission = AdmissionToken(uuid.uuid4().hex, event_id, step.run_id, verdict, _utc_now(), host, port)   # step 2
+        admission = AdmissionToken(uuid.uuid4().hex, event_id, step.run_id, verdict, _utc_now(), host, port)
         self._issued.add(admission.token_id)
         try:
-            await self._write_ahead(event)                                                                   # step 3
+            await self._write_ahead(event)
         except AuditFailureError:
             self._issued.discard(admission.token_id)
             raise
-        if self.control.snapshot().stopped:                                                                 # step 4
+        if self.control.snapshot().stopped:
             self._issued.discard(admission.token_id)
             await self.store_writer.write_control(("merge_event_metadata", {"event_id": event_id, "patch": {"not_sent_reason": "kill_switch"}}))
             return ClientResponse(None, gateway_verdict="forwarded", gateway_reason=verdict.reason, event_id=event_id, error="not_sent:kill_switch")
@@ -220,12 +223,12 @@ class GatewayClient:
             self.control.push(Signal("client", "congestion", "timeout", event_id=event_id))
             return ClientResponse(None, event_id=event_id, gateway_reason=verdict.reason, error="timeout")
         except OSError as exc:
-            # Based on the assumption that a refused or reset connection is a target fault, not load:
-            # no signal (Q-58 lists statuses and timeouts only); the step stays incomplete.
+            # A refused or reset connection is taken as a target fault, not load:
+            # no signal; the step stays incomplete.
             return ClientResponse(None, event_id=event_id, gateway_reason=verdict.reason, error=f"transport:{type(exc).__name__}")
         elapsed_ms = (self._clock() - started) * 1000
         response_hash = hashlib.sha256(raw).hexdigest()
-        await self.store_writer.write_response({                                                            # step 5
+        await self.store_writer.write_response({
             "event_id": event_id,
             "status": status,
             "elapsed_ms": round(elapsed_ms, 3),
@@ -238,7 +241,7 @@ class GatewayClient:
         return ClientResponse(status, response_headers, raw, "forwarded", verdict.reason, event_id, response_hash)
 
     async def _wait_for_slot(self) -> ControlState:
-        """Wait for ``max(last_send + 1/rate, hold_until)``; Retry-After only ever slows sending (rule 4)."""
+        """Wait for ``max(last_send + 1/rate, hold_until)``; Retry-After only ever slows sending."""
         while True:
             snapshot = self.control.snapshot()
             if snapshot.stopped:
@@ -252,13 +255,14 @@ class GatewayClient:
             await asyncio.sleep(min(ready - now, 1.0))  # re-read: a stop must not wait for the slot
 
     async def _write_ahead(self, event: dict[str, Any]) -> None:
+        """Commit the event before anything is sent; any failure raises :class:`AuditFailureError`."""
         try:
             await self.store_writer.write_event(event)
         except Exception as exc:  # any failure to commit means the request is not sent
             raise AuditFailureError(f"write-ahead commit failed: {type(exc).__name__}") from exc
 
     def _signal(self, status: int, headers: Mapping[str, str], event_id: str) -> None:
-        """Classify the response (Q-58) and push at most one rate signal per request."""
+        """Classify the response and push at most one rate signal per request."""
         if status in self._stop_statuses:
             self.control.push(Signal("client", "stop", "target_server_error", event_id=event_id))
             return
@@ -273,6 +277,7 @@ class GatewayClient:
 
     # ------------------------------------------------------------------ transport
     def _host_port(self) -> tuple[str, int]:
+        """Host and port of ``base_url``, with the scheme's default port."""
         parts = urlsplit(f"{self.scheme}://{self.netloc}")
         return str(parts.hostname), parts.port or (443 if self.scheme == "https" else 80)
 
@@ -307,6 +312,7 @@ class GatewayClient:
     def _event(self, event_id: str, step: StepContext, snapshot: ControlState, verdict: VerdictRecord,
                normalized: NormalizedRequest | None, method: str, path: str, query: str,
                body: bytes | str | None) -> dict[str, Any]:
+        """Request-side event record of one step; works without a normalized request too."""
         match = verdict.metadata or {}
         request = normalized.gateway_request if normalized else None
         return {
@@ -341,6 +347,7 @@ class GatewayClient:
 
 
 def _bytes(body: bytes | str | None) -> bytes:
+    """Body as bytes; a missing body is empty."""
     if body is None:
         return b""
     return body.encode("utf-8") if isinstance(body, str) else bytes(body)

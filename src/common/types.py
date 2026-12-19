@@ -15,9 +15,9 @@ class GatewayRequest:
     path: str
     headers: Mapping[str, str] = field(default_factory=dict)
     body: bytes | str | None = None
-    actor: str | None = None
-    tags: tuple[str, ...] = ()
-    origin: str = "system"  # vocab 1.0.0 (closed): system | crawler | import
+    actor: str | None = None                 # inventory actor the request is sent as
+    tags: tuple[str, ...] = ()               # free-form labels carried into the verdict
+    origin: str = "system"                   # system | crawler | import (closed vocabulary)
     run_id: str | None = None
 
 
@@ -25,8 +25,8 @@ class GatewayRequest:
 class VerdictRecord:
     """Decision returned by the gateway after policy evaluation."""
 
-    action: str
-    reason: str = ""
-    allowlist_rule: str | None = None
+    action: str                              # forwarded | blocked | dry_run
+    reason: str = ""                         # machine-readable cause of the action
+    allowlist_rule: str | None = None        # allowlist entry that matched, if any
     tags: tuple[str, ...] = ()
     metadata: dict[str, Any] | None = None

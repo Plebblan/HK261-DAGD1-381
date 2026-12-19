@@ -1,10 +1,10 @@
-"""Runtime egress guard (DR18, in-depth §5.4): one outbound path, enforced at runtime.
+"""Runtime egress guard: one outbound path, enforced at runtime.
 
-A process-wide audit hook ([S] PEP 578, ``sys.addaudithook``) denies every
+A process-wide audit hook (``sys.addaudithook``) denies every
 socket connection and every subprocess unless:
 - the connection happens inside an admission opened by ``GatewayClient`` for
   that host and port (``admitted``), or
-- the executable is listed in ``isolation.allowed_executables`` (Q-31; empty by
+- the executable is listed in ``isolation.allowed_executables`` (empty by
   default, filled only by the crawl stage).
 
 An audit hook cannot be removed once added, so the hook is installed once per
@@ -31,19 +31,23 @@ class EgressViolation(RuntimeError):
 
 @dataclass(frozen=True)
 class _Admission:
+    """One host and port the current client request may connect to."""
+
     host: str
     port: int
-    addresses: frozenset[str]
+    addresses: frozenset[str]                # host name and its resolved addresses
 
 
+# Admission of the request running in this context, if any.
 _admission: contextvars.ContextVar[_Admission | None] = contextvars.ContextVar("egress_admission", default=None)
 _lock = threading.Lock()
-_installed = False
-_active = False
-_allowed_executables: frozenset[str] = frozenset()
-_on_violation: Callable[[str], None] | None = None
-_violations = 0
+_installed = False                                    # the audit hook was added to this process
+_active = False                                       # the hook enforces only while true
+_allowed_executables: frozenset[str] = frozenset()    # bare executable names a subprocess may run
+_on_violation: Callable[[str], None] | None = None    # told the reason of every violation
+_violations = 0                                       # violations since the last activate
 
+# Audit events that start a process.
 _SUBPROCESS_EVENTS = {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty", "pty.spawn"}
 
 
@@ -68,16 +72,19 @@ def activate(*, allowed_executables: Iterable[str] = (), on_violation: Callable[
 
 
 def deactivate() -> None:
+    """Stop enforcing; the hook stays installed but lets everything through."""
     global _active, _on_violation
     with _lock:
         _active, _on_violation = False, None
 
 
 def is_active() -> bool:
+    """True between ``activate`` and ``deactivate``."""
     return _active
 
 
 def violations() -> int:
+    """Violations since the last ``activate``."""
     return _violations
 
 
@@ -98,6 +105,7 @@ def admitted(host: str, port: int) -> Iterator[None]:
 
 
 def _violation(reason: str) -> None:
+    """Count a violation, report it to the sink and raise :class:`EgressViolation`."""
     global _violations
     _violations += 1
     sink = _on_violation
@@ -110,6 +118,7 @@ def _violation(reason: str) -> None:
 
 
 def _hook(event: str, args: tuple) -> None:
+    """Audit hook: refuse a connection outside the admission and a subprocess not allowed."""
     if not _active:
         return
     if event == "socket.connect":
@@ -127,6 +136,7 @@ def _hook(event: str, args: tuple) -> None:
 
 
 def _executable(event: str, args: tuple) -> str | None:
+    """Executable a subprocess audit event would run, or None when it cannot be told."""
     if not args:
         return None
     first = args[0]

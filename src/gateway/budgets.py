@@ -9,6 +9,7 @@ from typing import Any, Callable, Mapping
 
 from src.common.types import VerdictRecord
 
+# Budgets used when the configuration names none.
 DEFAULT_BUDGETS = {
     "max_requests_per_run": 5000,
     "rate_per_second": 10,
@@ -27,14 +28,14 @@ class RuntimeBudget:
         zero_means_unlimited: bool = True,
         exhausted_reason: str = "budget_max_requests_per_run",
     ) -> None:
-        self._max_requests = max(0, int(max_requests_per_run or 0))
-        self._zero_means_unlimited = zero_means_unlimited
-        self._exhausted_reason = exhausted_reason
-        self._rate_per_second = max(0.0, float(rate_per_second or 0.0))
+        self._max_requests = max(0, int(max_requests_per_run or 0))     # cap on forwarded requests
+        self._zero_means_unlimited = zero_means_unlimited                # a cap of 0 means no cap
+        self._exhausted_reason = exhausted_reason                        # verdict reason once the cap is reached
+        self._rate_per_second = max(0.0, float(rate_per_second or 0.0))  # 0 means no rate limit
         self._clock = clock
         self._lock = threading.Lock()
         self._forwarded_count = 0
-        self._rate_events: deque[float] = deque()
+        self._rate_events: deque[float] = deque()                        # forward times within the last second
 
     @classmethod
     def from_config(
@@ -43,6 +44,7 @@ class RuntimeBudget:
         *,
         clock: Callable[[], float] = time.monotonic,
     ) -> "RuntimeBudget":
+        """Run-wide budget from the configuration's ``budgets`` block."""
         cfg = budgets or {}
         return cls(
             max_requests_per_run=int(cfg.get("max_requests_per_run", 0) or 0),
@@ -57,7 +59,7 @@ class RuntimeBudget:
         *,
         clock: Callable[[], float] = time.monotonic,
     ) -> "RuntimeBudget":
-        """Separate cap for crawler unsafe-method requests (DR37).
+        """Separate cap for crawler unsafe-method requests.
 
         Reads ``crawler.budgets.max_unsafe_requests``. A missing or zero value
         allows no unsafe request (fail closed), unlike the run-wide cap.
@@ -72,6 +74,7 @@ class RuntimeBudget:
 
     @property
     def forwarded_count(self) -> int:
+        """Requests forwarded so far."""
         with self._lock:
             return self._forwarded_count
 

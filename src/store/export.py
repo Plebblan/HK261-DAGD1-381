@@ -1,6 +1,6 @@
-"""Contract exports (README §3, Q-50) and interchange helpers.
+"""Contract exports and interchange helpers.
 
-``export_run`` writes the three frozen files of contracts 1.0.0 (DR41) to
+``export_run`` writes the three frozen files of contracts 1.0.0 to
 ``runs/<target>/<run_id>/exports/``. Every record is validated against its
 JSON Schema before anything is written, so a run either exports in full or
 not at all. Database access remains behind :class:`Store`.
@@ -19,6 +19,7 @@ from typing import Any, Iterable, Iterator, Mapping
 from . import contracts
 from .store import Store
 
+# Files ``export_run`` writes into the exports folder.
 EXPORT_FILES = ("run.json", "events.jsonl", "findings.jsonl", "control.jsonl")
 
 
@@ -30,7 +31,7 @@ def export_jsonl(rows: Iterable[dict[str, Any]], *, path: str | Path) -> None:
 
 
 def export_dir(runs_root: str | Path, *, target: str, run_id: str) -> Path:
-    """Q-50: ``runs/<target>/<run_id>/exports/``."""
+    """``runs/<target>/<run_id>/exports/``; refuses a target or run id that is not one safe path segment."""
     for label, value in (("target", target), ("run_id", run_id)):
         if not value or value in {".", ".."} or "/" in value or "\\" in value:
             raise ValueError(f"{label} is not a safe path segment: {value!r}")
@@ -38,7 +39,7 @@ def export_dir(runs_root: str | Path, *, target: str, run_id: str) -> Path:
 
 
 def contract_event(row: Mapping[str, Any]) -> dict[str, Any]:
-    """Map one stored event (``Store.get_events`` row) to an Event 1.0.0 record (README §5).
+    """Map one stored event (``Store.get_events`` row) to an Event 1.0.0 record.
 
     The store keeps the response body in ``event_responses`` and its headers in
     the response metadata; the contract carries both as ``response_redacted``
@@ -103,7 +104,7 @@ def contract_event(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def no_verdict_reason(event: Mapping[str, Any]) -> str | None:
-    """README §7.1 filters for a system ``attack`` step, checked in the README's order.
+    """Eligibility filters for a system ``attack`` step, checked in their contract order.
 
     Returns the first filter the step fails, or None when it is eligible for a
     Finding. ``actor_unavailable`` has no event (the liveness check stops the
@@ -121,7 +122,7 @@ def no_verdict_reason(event: Mapping[str, Any]) -> str | None:
 
 
 def build_run_manifest(run: Mapping[str, Any], events: Iterable[Mapping[str, Any]], findings: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
-    """Assemble ``run.json`` (README §4) from the run row, contract events and findings."""
+    """Assemble ``run.json`` from the run row, contract events and findings."""
     by_origin: Counter[str] = Counter()
     gateway: Counter[str] = Counter()
     no_verdict: Counter[str] = Counter()
@@ -173,7 +174,7 @@ def build_run_manifest(run: Mapping[str, Any], events: Iterable[Mapping[str, Any
 def export_run(store: Store, *, run_id: str, runs_root: str | Path = "runs") -> Path:
     """Write ``run.json``, ``events.jsonl``, ``findings.jsonl`` and ``control.jsonl`` for a finished run.
 
-    ``control.jsonl`` (run-control changes, DR43) is provisional 0.x and is not
+    ``control.jsonl`` (run-control changes) is provisional 0.x and is not
     schema-validated.
 
     Fails closed: nothing is written unless every record validates against its
@@ -190,15 +191,15 @@ def export_run(store: Store, *, run_id: str, runs_root: str | Path = "runs") -> 
     for event in events:
         contracts.validate("event", event)
         if "lab" in event["metadata"]:
-            # README §5: lab-only labels (case ids, expected outcomes) never appear in events.
-            raise contracts.ContractViolation(f"event {event['event_id']} carries lab labels; lab recorder stores are not exportable (DR16)")
+            # Lab-only labels (case ids, expected outcomes) never appear in events.
+            raise contracts.ContractViolation(f"event {event['event_id']} carries lab labels; lab recorder stores are not exportable, so ground truth never leaks into the exports")
     event_ids = {event["event_id"] for event in events}
     for finding in findings:
         contracts.validate("finding", finding)
         if finding["event_id"] not in event_ids:
             raise contracts.ContractViolation(f"finding {finding['finding_id']} points at unknown event {finding['event_id']}")
         if finding["seed"] != run.get("seed_id"):
-            raise contracts.ContractViolation(f"finding {finding['finding_id']} seed differs from run seed_id (Q-44)")
+            raise contracts.ContractViolation(f"finding {finding['finding_id']} seed differs from run seed_id; a finding must come from the run's start state")
     manifest = build_run_manifest(run, events, findings)
     contracts.validate("run", manifest)
 
@@ -212,10 +213,12 @@ def export_run(store: Store, *, run_id: str, runs_root: str | Path = "runs") -> 
 
 
 def _line(row: Mapping[str, Any]) -> str:
+    """One compact JSON line."""
     return json.dumps(row, ensure_ascii=False, separators=(",", ":"), default=str) + "\n"
 
 
 def _atomic_write(path: Path, text: str) -> None:
+    """Write through a temporary file and rename, so a reader never sees a partial file."""
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
@@ -278,6 +281,7 @@ def export_har(store: Store, *, run_id: str, path: str | Path, **filters: Any) -
 
 
 def _url(event: dict[str, Any]) -> str:
+    """Full request URL of a stored event."""
     scheme = event.get("metadata", {}).get("scheme", "https")
     host = event.get("host") or ""
     path = event.get("path") or "/"
@@ -286,6 +290,7 @@ def _url(event: dict[str, Any]) -> str:
 
 
 def _query(value: str | None) -> list[dict[str, str]]:
+    """HAR ``queryString`` from a query string."""
     if not value:
         return []
     from urllib.parse import parse_qsl
@@ -293,6 +298,7 @@ def _query(value: str | None) -> list[dict[str, str]]:
 
 
 def _har_headers(value: Any) -> list[dict[str, str]]:
+    """HAR header list from a dict or a list of name/value items."""
     if isinstance(value, dict):
         return [{"name": str(key), "value": str(item)} for key, item in value.items()]
     if isinstance(value, list):
@@ -301,6 +307,7 @@ def _har_headers(value: Any) -> list[dict[str, str]]:
 
 
 def _header_value(headers: list[dict[str, str]], name: str) -> str | None:
+    """First value of header ``name`` (lower-case), if any."""
     for header in headers:
         if header["name"].lower() == name:
             return header["value"]
@@ -308,6 +315,7 @@ def _header_value(headers: list[dict[str, str]], name: str) -> str | None:
 
 
 def _har_cookies(headers: list[dict[str, str]], name: str) -> list[dict[str, str]]:
+    """HAR cookies parsed from every ``name`` header; unparseable headers are skipped."""
     cookies: list[dict[str, str]] = []
     for header in headers:
         if header["name"].lower() != name:

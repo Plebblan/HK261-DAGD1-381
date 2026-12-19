@@ -396,7 +396,7 @@ def test_export_refuses_lab_labels_in_event_metadata(store, tmp_path):
                           "method": "GET", "host": "h", "path": "/x", "request_fingerprint": "fp",
                           "metadata": {"lab": {"case_id": "AUTHZ-001"}}}])
     store.finish_run(run_id="r-1", status="ok")
-    with pytest.raises(ContractViolation, match="DR16"):
+    with pytest.raises(ContractViolation, match="lab labels"):
         export_run(store, run_id="r-1", runs_root=tmp_path / "runs")
     assert not (tmp_path / "runs").exists()
 

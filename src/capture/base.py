@@ -19,8 +19,8 @@ class CaptureResponse:
 class CaptureExchange:
     """In-memory request and response used to build a redacted HAR entry."""
 
-    started_at: str
-    elapsed_ms: float
+    started_at: str                          # ISO-8601 time the request was sent
+    elapsed_ms: float                        # time until the response was complete
     method: str
     url: str
     request_headers: dict[str, str]
@@ -30,7 +30,9 @@ class CaptureExchange:
     response_body: bytes
 
 
+# Sends (method, url, headers, body) through the gateway and returns its response.
 GatewaySender = Callable[[str, str, dict[str, str], bytes | None], Awaitable[CaptureResponse]]
+# Receives every finished exchange, for example to build the HAR.
 ExchangeObserver = Callable[[CaptureExchange], None]
 
 __all__ = ["CaptureExchange", "CaptureResponse", "ExchangeObserver", "GatewaySender"]

@@ -20,11 +20,11 @@ class NormalizedRequest:
     """Canonicalized GatewayRequest with pre-redaction hashes and canonical URL."""
 
     gateway_request: GatewayRequest
-    canonical_url: str
-    query: str = ""
-    raw_body_hash: str = ""
-    request_fingerprint: str = ""
-    headers_lower: dict[str, str] = field(default_factory=dict)
+    canonical_url: str                       # scheme://host[:port]/path[?query]
+    query: str = ""                          # query string as received, without "?"
+    raw_body_hash: str = ""                  # SHA-256 of the body bytes before redaction
+    request_fingerprint: str = ""            # SHA-256 of the canonical fingerprint JSON
+    headers_lower: dict[str, str] = field(default_factory=dict)   # lower-cased names, lab headers removed
 
 
 def canonicalize_host(host: str, scheme: str = "https") -> str:

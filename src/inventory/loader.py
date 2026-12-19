@@ -1,8 +1,8 @@
 """Inventory loader for hosts, actors, their sessions, the ``auth`` block, and token-to-actor resolution.
 
-Contract: ``docs/Contracts/INVENTORY.md`` (1.0.0 DRAFT) §1-§3.1. A session's
+Implements inventory contract 1.0.0 (draft). A session's
 secret is either written in the inventory (``password`` or ``token``, lab
-targets only, DR51) or referenced (``env:NAME``, ``dotenv:NAME``, ``login_flow``).
+targets only) or referenced (``env:NAME``, ``dotenv:NAME``, ``login_flow``).
 Values are never repr-ed; every literal value is registered with
 ``src.common.redaction`` so it is masked in events, metadata, logs and exports,
 and :meth:`Inventory.redacted_view` is the only form that may be hashed or shown
@@ -50,18 +50,18 @@ class SessionConfig:
 
 @dataclass(frozen=True)
 class AuthConfig:
-    """How sessions log in (INVENTORY.md §3.1, DR47). Placeholders only, never secrets."""
+    """How sessions log in. Placeholders only, never secrets."""
 
-    login_operation: str
+    login_operation: str                  # operation id of the login request
     token_from: str                       # JSON path ($...) or set-cookie:<name>
-    body: dict[str, Any] = field(default_factory=dict)
+    body: dict[str, Any] = field(default_factory=dict)   # login body with {secret} / {identifier.<claim>} placeholders
     inject: str | None = None             # None = from OpenAPI securitySchemes
     refresh_operation: str | None = None  # None = log in again
     refresh_interval_s: float | None = None   # None = from the JWT exp
 
     @property
     def operations(self) -> frozenset[str]:
-        """The operations the send policy's ``auth`` stage may send (DR47)."""
+        """The operations the send policy's ``auth`` stage may send."""
         return frozenset(op for op in (self.login_operation, self.refresh_operation) if op)
 
 
@@ -73,8 +73,8 @@ class ActorConfig:
     role: str | None = None
     tenant: str | None = None
     sessions: tuple[SessionConfig, ...] = ()
-    identifiers: tuple[str, ...] = ()
-    identifier_claims: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    identifiers: tuple[str, ...] = ()        # every identifier value of the actor, deduplicated
+    identifier_claims: dict[str, tuple[str, ...]] = field(default_factory=dict)   # claim name -> values, e.g. sub, username
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -82,14 +82,14 @@ class ActorConfig:
 class Inventory:
     """In-memory target inventory used by ingest, client, and planting."""
 
-    target_id: str
+    target_id: str                           # name of the inventory's folder
     hosts: tuple[str, ...] = ()
-    actors: dict[str, ActorConfig] = field(default_factory=dict)
-    seed_objects: tuple[dict[str, Any], ...] = ()
+    actors: dict[str, ActorConfig] = field(default_factory=dict)   # label -> actor; always has "anonymous"
+    seed_objects: tuple[dict[str, Any], ...] = ()                  # objects known to exist before the run
     auth: AuthConfig | None = None
-    _env: Mapping[str, str] | None = field(default=None, repr=False, compare=False)
-    _env_files: tuple[Path, ...] = field(default_factory=tuple, repr=False, compare=False)
-    _bound_token_hashes: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _env: Mapping[str, str] | None = field(default=None, repr=False, compare=False)            # read before os.environ; tests
+    _env_files: tuple[Path, ...] = field(default_factory=tuple, repr=False, compare=False)     # .env files, in lookup order
+    _bound_token_hashes: dict[str, str] = field(default_factory=dict, repr=False, compare=False)   # SHA-256 of token -> actor label
 
     def bind_token(self, token: str, label: str) -> None:
         """Bind an opaque token in memory using only a SHA-256 token hash."""
@@ -180,7 +180,7 @@ class Inventory:
         reads the environment, ``dotenv:NAME`` the ``.env`` files (working
         directory, then the inventory's folder); a resolved value is registered
         for redaction. ``login_flow`` and an actor without sessions return
-        ``{}``: the session module logs in with the ``auth`` block (§5.5).
+        ``{}``: the session module logs in with the ``auth`` block.
         """
         session = self.get_session(actor_label, session_id)
         if session is None or session.kind == "login_flow":
@@ -220,9 +220,10 @@ class Inventory:
         """The parsed inventory with every literal secret replaced by ``[REDACTED]``.
 
         The only form that may be hashed (``inventory_hash``), stored, exported
-        or put in a model prompt (DR51).
+        or put in a model prompt.
         """
         def session_view(session: SessionConfig) -> dict[str, Any]:
+            """A session with its literal secret masked."""
             view: dict[str, Any] = {"session_id": session.session_id}
             if session.credential is not None:
                 view["credential"] = session.credential
@@ -261,6 +262,7 @@ class Inventory:
 
 
 def _decode_jwt_payload(token: str) -> dict[str, Any] | None:
+    """JWT claims without verifying the signature; None when the token is not a JWT."""
     parts = token.split(".")
     if len(parts) != 3:
         return None
@@ -273,6 +275,7 @@ def _decode_jwt_payload(token: str) -> dict[str, Any] | None:
 
 
 def _read_dotenv_value(path: Path, name: str) -> str | None:
+    """Value of ``name`` in a ``.env`` file, surrounding quotes removed; None when absent."""
     if not path.is_file():
         return None
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -288,18 +291,20 @@ def _read_dotenv_value(path: Path, name: str) -> str | None:
     return None
 
 
+# Keys allowed at each level of the document; any other key is refused.
 _TOP_LEVEL_KEYS = {"hosts", "actors", "seed_objects", "auth"}
 _ACTOR_KEYS = {"label", "role", "tenant", "sessions", "credential_source", "identifiers"}
 _SESSION_KEYS = {"session_id", "credential", "password", "token"}
-_SESSION_SECRET_KEYS = {"password", "token"}
-_SESSION_LOCATION_RE = re.compile(r"^inventory\.actors\[\d+\]\.sessions\[\d+\]$")
+_SESSION_SECRET_KEYS = {"password", "token"}           # the only keys that may hold a literal secret
+_SESSION_LOCATION_RE = re.compile(r"^inventory\.actors\[\d+\]\.sessions\[\d+\]$")   # where they may appear
 _AUTH_KEYS = {"login_operation", "body", "token_from", "inject", "refresh_operation", "refresh_interval_s"}
 _CREDENTIAL_RE = re.compile(r"^(env|dotenv):[A-Z_][A-Z0-9_]*$")
 _BARE_CREDENTIAL_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")   # deprecated form of env:NAME
 _TOKEN_FROM_RE = re.compile(r"^(\$\S*|set-cookie:\S+)$")
 _INJECT_RE = re.compile(r"^(bearer|cookie:\S+|header:\S+)$")
-_PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
+_PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")                                      # {name} in an auth body value
 _ALLOWED_PLACEHOLDER_RE = re.compile(r"^(secret|identifier\.[A-Za-z0-9_]+)$")
+# Key names that suggest a secret value.
 _SECRET_KEY_RE = re.compile(
     r"(password|passwd|secret|(?:api[_-]?key)|authorization|bearer|(?:^|[_-])token(?:$|[_-]))",
     re.IGNORECASE,
@@ -307,12 +312,13 @@ _SECRET_KEY_RE = re.compile(
 
 
 def _secret_scan(value: Any, location: str = "inventory") -> None:
+    """Refuse any secret-named key outside a session's ``password`` or ``token``."""
     if isinstance(value, Mapping):
         for key, child in value.items():
             key_text = str(key).strip()
             normalized = re.sub(r"[-]", "_", key_text).lower()
             if key_text in _SESSION_SECRET_KEYS and _SESSION_LOCATION_RE.match(location):
-                continue   # a session's own password or token: allowed (DR51), checked in _parse_sessions
+                continue   # a session's own password or token: allowed, checked in _parse_sessions
             if _SECRET_KEY_RE.search(normalized):
                 raise InventoryLoadError(
                     f"inline secret is not allowed at {location}.{key_text}: "
@@ -325,18 +331,20 @@ def _secret_scan(value: Any, location: str = "inventory") -> None:
 
 
 def _normalize_credential(value: Any, label: str) -> str:
+    """A credential reference in its canonical form: ``env:NAME``, ``dotenv:NAME`` or ``login_flow``."""
     if value == "login_flow":
         return "login_flow"
     if isinstance(value, str) and _CREDENTIAL_RE.match(value):
         return value
     if isinstance(value, str) and _BARE_CREDENTIAL_RE.match(value):
-        return f"env:{value}"      # deprecated bare NAME (INVENTORY.md §8)
+        return f"env:{value}"      # deprecated bare NAME
     raise InventoryLoadError(
         f"invalid credential reference for actor {label}: use env:NAME, dotenv:NAME or login_flow"
     )
 
 
 def _parse_sessions(actor_raw: Mapping[str, Any], label: str) -> tuple[SessionConfig, ...]:
+    """Sessions of an actor from ``sessions`` or the deprecated ``credential_source``."""
     if "sessions" in actor_raw and "credential_source" in actor_raw:
         raise InventoryLoadError(f"actor {label}: use sessions or credential_source, not both")
     if "credential_source" in actor_raw:
@@ -404,6 +412,7 @@ def _check_auth_body(value: Any, location: str, secret_key: bool = False) -> Non
 
 
 def _parse_auth(auth_raw: Any) -> AuthConfig | None:
+    """Validated ``auth`` block; None when absent. ``x-`` keys are ignored."""
     if auth_raw is None:
         return None
     if not isinstance(auth_raw, Mapping):
@@ -445,6 +454,7 @@ def _parse_auth(auth_raw: Any) -> AuthConfig | None:
 def _normalize_identifier_values(identifier_data: Any) -> tuple[
     tuple[str, ...], dict[str, tuple[str, ...]]
 ]:
+    """(all identifier values, claim name -> values) from a mapping, a list or one value."""
     values: list[str] = []
     claims: dict[str, tuple[str, ...]] = {}
     if isinstance(identifier_data, Mapping):
@@ -473,11 +483,11 @@ def load_inventory(
 
     Schema: top-level ``hosts`` (list), ``actors`` (list of
     label/role/tenant/identifiers/sessions), optional ``seed_objects`` (list)
-    and optional ``auth`` (INVENTORY.md §3.1). Each session is ``session_id``
+    and optional ``auth``. Each session is ``session_id``
     plus exactly one of ``password`` (literal; logs in with ``auth``), ``token``
     (literal; injected as is) or ``credential`` (``env:NAME``, ``dotenv:NAME``
     or ``login_flow``, which needs ``auth``). Literal values are registered for
-    redaction on load (DR51). The deprecated
+    redaction on load. The deprecated
     ``credential_source: NAME`` is read as one session ``<label>-1`` with
     ``env:NAME``. Identifier values may use claim names, for example
     ``identifiers: {sub: actor-amy, username: amy, user_id: 3}``.

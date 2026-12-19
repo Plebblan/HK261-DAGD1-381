@@ -1,4 +1,4 @@
-"""Stage d: Observed/declared flows and on-demand shortest prefix chains (DR30)."""
+"""Stage d: observed and declared flows, and on-demand shortest prefix chains."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ class OperationFlow:
     """Deduplicated operation sequence from observed HAR traffic or declared workflows."""
 
     flow_id: str
-    operations: tuple[str, ...]
-    status: str = "observed"
-    source: str = "har"
+    operations: tuple[str, ...]              # operation ids in call order
+    status: str = "observed"                 # observed in traffic, or declared
+    source: str = "har"                      # where the sequence came from
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
