@@ -1,14 +1,14 @@
 # Audit Protocol — BUILD (Draft)
 
-**Status:** BUILD approved by owner on 2026-12-16; revised after approved CHALLENGE.  
-**Draft date:** 2026-12-16  
+**Status:** BUILD approved by owner on 2026-12-16; expanded to the full registered pipeline on 2026-12-19.
+**Draft date:** 2026-12-19
 **Protocol version:** 0.2.0-validation-revision-draft
 
 **Revision note:** This design module is preserved as the BUILD baseline. For the current normative procedure and operational controls, use `PROTOCOL.md` 0.2.0 and `VALIDATION_REPORT.md`; where the older baseline conflicts, the revised core governs pending independent review.
 
 ## 1. Purpose and audit object
 
-This protocol audits the owner's **audit work and reports**, including the processing that produces them. Shared critical processing checks apply across audits; domain-specific checks and metrics come from the selected, versioned audit template. The protocol is intended to support multiple web application types as the project develops new templates. It does not claim those future templates are already covered or validated.
+This protocol audits the **end-to-end correctness of the project pipeline and its resulting audit work and reports**. It covers every registered stage and the handoffs between stages, including optional and currently unimplemented stages. Static inspection may assess a stage's contract and failure behavior, but an unimplemented or unexercised stage is `NOT ASSESSED`; it cannot support a claim that the full pipeline completed correctly. Shared critical processing checks apply across audits; target-specific checks and metrics come from the selected, versioned template. The protocol does not claim that future templates are already covered or validated.
 
 It evaluates the system against three target profiles:
 
@@ -21,7 +21,7 @@ It evaluates the system against three target profiles:
 
 The project proposal describes multiple application profiles and future extension to other web domains. The owner's instruction is to audit all current target types, including `custom`, crAPI, e-commerce (ShopFlow) and TenantDesk. Each target is assessed using its own reviewed model, seeds, policy and applicable template. Results must not be pooled in a way that hides a target-specific failure. Future application types require a new reviewed template/profile before any claim of coverage.
 
-The audit object is **not** a general security certification of the applications. It audits the owner's audit work and reports. Templates define domain-specific checks; common critical processing controls apply across templates.
+The audit object is the project's pipeline implementation and its audit outputs. Target applications provide test inputs and behavior under an approved scope; this protocol is not a general security certification of those applications. Templates define target-specific checks; common pipeline controls apply across targets.
 
 ## 2. Scope and boundaries
 
@@ -43,6 +43,8 @@ Each approved template defines its applicable domain checks, metrics, evidence a
   - F5 — bounded workflow/state-transition abuse
 - Critical shared processing checks: authorization/scope, sensitive-data handling, evidence integrity, uncertainty handling, traceability, human review and reporting.
 - Template-specific claim path and checks: inputs/provenance, test selection and execution, gateway decision, oracle/verdict, domain-specific coverage, evaluation evidence and metrics.
+- Every registered pipeline stage and stage handoff, from `ingest`, optional `crawl`, `analyze`, `allowlist`, `plant`, `infer`, `assemble_freeze`, `probe`, `oracle`, through `report`; verify implemented, skipped, stopped, failed, and unimplemented states distinctly.
+- End-to-end data lineage across stage inputs/outputs, persisted events/findings, exported artifacts, and evaluator inputs, including consistency of identifiers, versions, and contracts.
 - Per-target and per-family applicability, unsupported cases, skipped tests and reasons.
 
 ### Out of scope
@@ -95,6 +97,7 @@ Score each shared critical criterion and each applicable template criterion per 
 | R-1 | Replay reproducibility | Repeat from the same target build and verified initial-state fingerprint or documented fresh-object isolation. Compare ordered suite/test IDs and verdict/effect equivalence after declared volatile-value normalization. Otherwise mark not assessable. | Yes for reproducibility claims |
 | H-1 | Human review and accountability | Named reviewer, review date, adjudication and rationale for normative model changes, high-impact findings, exceptions and release decision. | Yes |
 | P-1 | Reporting completeness | Report denominators, scope, methods, artifacts/versions, limitations, uncertainty, deviations, per-target results and unresolved actions. | Yes |
+| PIP-1 | Registered-stage and handoff coverage | Inventory every stage and every registered optional branch; trace inputs, outputs, state changes, stop/error behavior and downstream consumption. Optional stages must have both enabled-path and disabled/skip-path behavior assessed, even if a particular run uses only one. Record static, unit, integration and end-to-end evidence separately. Missing implementation or execution evidence for an in-scope path is `NOT ASSESSED` and blocks an end-to-end pass. | Yes for end-to-end claims |
 
 **Metric definitions:** use the project evaluator's frozen definitions where present. Keep precision/recall/FPR, evidence completeness, RSO allow/deny quality, flow coverage, review queue size and requests per true positive as separate measures; do not combine them into one weighted metric. Report both conditional detector metrics on judged/probed cases and end-to-end metrics where unprobed known positives count as misses. State exact denominators and exclusions.
 
@@ -230,18 +233,20 @@ Date:
 
 ## 10. Owner decisions and rationale
 
-These are design choices, not established facts. Owner response on 2026-12-16: audit work must cover all current target types and support future web types through templates; critical processing checks should be common, while other checks depend on the template; the five families are the current project capability boundary; numeric thresholds are not set yet. BUILD is approved.
+These are design choices, not established facts. Owner response on 2026-12-16: audit work must cover all current target types and support future web types through templates; critical processing checks should be common, while other checks depend on the template; the five families are the current project capability boundary; numeric thresholds are not set yet. On 2026-12-19 the owner expanded the audit object to end-to-end pipeline correctness and confirmed that every registered stage, including optional/unimplemented stages, must be covered. BUILD scope is approved; CHALLENGE is in progress.
 
-1. **Audit object:** Confirmed by the owner: audit the owner's audit work and reports; templates define domain-specific checks, with common critical processing controls.
+1. **Audit object:** Confirmed by the owner: audit end-to-end correctness of the complete registered pipeline, stage handoffs and resulting audit work/reports. All registered stages are in scope; missing execution evidence blocks an end-to-end pass.
 2. **Target/template set:** `custom`, crAPI, ShopFlow and TenantDesk are current required profiles; future web domains require new templates. A future template requires an owner and independent reviewer approval before use.
 3. **Five-family boundary:** the project taxonomy is the current system capability boundary; injection, SSRF, broken authentication and rate/volume abuse remain excluded. This is not a claim of broad web security coverage.
 4. **Scoring:** non-compensating criterion ratings and critical gates; template-specific checks remain template-defined. The owner has not yet set numeric metric thresholds.
 5. **Release thresholds:** numeric effectiveness and coverage thresholds remain unset because the repository provides none. They must be justified before validation results are observed.
 6. **Authority:** project taxonomy and output contracts govern project semantics; OWASP and NIST are guidance/mappings, not certification. No additional jurisdiction or standard has been specified.
+7. **Pipeline completeness:** every stage in `src/pipeline/stages.py`, including optional and unimplemented paths, is in audit scope. Owner confirmed on 2026-12-19 that optional paths must be checked even when disabled in the selected run; for `crawl`, assess both enabled execution and disabled/skipped behavior. Static review is not execution evidence; stage status and handoff evidence must be reported individually.
 
 ## 11. Current limitations
 
 - This is a protocol design draft, not an executed audit. No test results or validation results are claimed.
-- Existing project docs list target-specific artifacts, but this draft has not yet reconciled every artifact's version, review status or ground-truth adequacy across all three targets.
+- Existing project docs list target-specific artifacts, but this draft has not yet reconciled every artifact's version, review status or ground-truth adequacy across all four current target profiles.
+- The registered pipeline stage inventory and stage-by-stage evidence matrix have not yet been completed; end-to-end correctness is not assessed.
 - The repository's inventory input contract is explicitly draft; any criterion depending on it requires version/status disclosure.
 - Numeric release thresholds and minimum sample sizes remain owner decisions pending justification.
