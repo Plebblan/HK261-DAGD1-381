@@ -2,6 +2,14 @@
 
 Rules: README.md §9. Every entry names the contract, the version bump and the decision that approved it.
 
+## 1.2.1 (2026-12-19)
+
+PATCH, approved by the owner, Joichiro, 2026-12-19. Bundle 1.2.1; only `event` changes.
+
+- `event` 1.0.2: a system event whose `sequence_id` starts with `b-` (build-phase step: planting, classification, login; Q-66) has `step_role` null and may have `valid_request` null. Every other system event keeps the 1.0.1 rule: `step_role` in the step-role enum and `valid_request` a boolean.
+- Why: README §5 and Q-66 already said that build-phase steps carry a null `step_role`, but `event` 1.0.1 still required the enum and a boolean for every system event, so the export of any run that sent planting or classification requests failed (`step_role: None is not one of […]`) and wrote no `events.jsonl`.
+- `src/store/contracts.py` pins `event` 1.0.2 and the bundle 1.2.1. Examples re-stamped (`contracts.bundle`, `contracts.event`, the events' `schema_version`, `contracts_version`) with the new versions only.
+
 ## 1.2.0 (2026-12-16)
 
 MINOR, approved by the owner 2026-12-16 (Q-69 in `docs/Workflows/decisions.md`). Bundle 1.2.0; only `vocab` changes.
