@@ -1,10 +1,10 @@
 # Operational Audit Protocol
 
 **Protocol version:** `0.2.0-validation-revision-draft`  
-**Audit object:** the auditor's work and reports  
+**Audit object:** end-to-end correctness of the project pipeline, its stage handoffs, and resulting audit work and reports
 **Status:** Operational procedure assembled; target profiles and effectiveness claims remain gated by [`RELEASE_CRITERIA.md`](RELEASE_CRITERIA.md).
 
-Use this document to conduct one bounded audit. The auditor checks the work from authorization and source inputs through evidence, findings, evaluation and final report. This revision incorporates the verified findings in [`VALIDATION_REPORT.md`](VALIDATION_REPORT.md). It sets stronger required procedures, but does not repair or validate every checker limitation. Package status remains draft.
+Use this document to conduct one bounded audit. Check every registered pipeline stage and handoff, from authorization and source inputs through evidence, findings, evaluation and final report. Include optional and unimplemented stages; distinguish static inspection from executed evidence. An unimplemented or unexecuted required stage is `NOT ASSESSED` and blocks an end-to-end pass. This revision incorporates the verified findings in [`VALIDATION_REPORT.md`](VALIDATION_REPORT.md). It does not repair or validate every checker limitation. Package status remains draft.
 
 ## 0. Normative module map and decision vocabulary
 
@@ -123,6 +123,10 @@ Use the project taxonomy for F1–F5 only when the selected template supports th
 Record every applicable case as exercised, skipped, blocked, invalid, incomplete or unsupported. Do not drop cases from the denominator silently. Record a reason for each exclusion or skip.
 
 Before execution, the approved template must enumerate the obligation universe for each supported family: actor/role, tenant/ownership relation, object/property, operation, relevant state/transition, negative/boundary case and, where applicable, repeated/concurrent/timing-sensitive behavior. The independent reviewer challenges omitted combinations and exclusions. Coverage against a self-declared short list alone cannot support a complete-coverage claim. Unknown, conditional, contradictory or absent rules remain unresolved until an authoritative source resolves them.
+
+### 5.1 Registered pipeline stages and handoffs
+
+Before execution, freeze the complete stage list from `src/pipeline/stages.py`, including optional stages and stages whose implementation is missing. For every registered stage, record its implementation, prerequisites, input/output artifacts, state changes, error/stop behavior, downstream consumer, and evidence level. Mark each stage `executed`, `skipped` with reason, `failed`, `stopped`, or `unimplemented`; do not treat a successful export of an aborted run as a completed pipeline. Assess both enabled and disabled/skip paths for optional stages, even if a particular run uses only one. Trace key identifiers, hashes/versions, and contract fields across each handoff. Report static inspection, unit tests, integration tests, and a full run separately. The end-to-end claim is `NOT ASSESSED` if any in-scope stage path or handoff lacks execution evidence.
 
 ## 6. Audit findings and evidence
 

@@ -1,7 +1,7 @@
 # Audit Protocol — CHALLENGE (Draft)
 
-**Status:** CHALLENGE approved by owner; VALIDATE followed as a separate stage.  
-**Review date:** 2026-12-16  
+**Status:** CHALLENGE in progress; C-15 scope disposition accepted by owner; remaining challenge recommendations await review.
+**Review date:** 2026-12-19
 **Reviewed artifact:** [`BUILD.md`](BUILD.md), owner-approved 2026-12-16  
 **Reviewer:** Codex design review; not an independent human audit.
 
@@ -9,7 +9,7 @@
 
 This review challenges the protocol design against the repository's proposal, taxonomy, workflow, evaluation design, target artifacts and output contracts. It looks for ambiguity, unsupported assumptions, inconsistent treatment and adversarial failure modes. This is a document review, not an execution test or an independent security assessment. No validation case has been run, and no test result is claimed.
 
-The owner clarified that the audit object is their **audit work and reports**; templates define domain-specific checks, with common critical processing controls. The intended use spans the current target types and future web domains introduced through new templates.
+The owner has approved expanding BUILD to cover **end-to-end correctness of the project pipeline**, including every registered stage, its handoffs, and resulting audit work and reports. Target-specific checks remain template-defined. This challenge is being completed in reviewable chunks; no validation result is claimed here.
 
 ## 2. Challenge findings
 
@@ -29,6 +29,7 @@ The owner clarified that the audit object is their **audit work and reports**; t
 | C-12 | Medium | The BUILD pass/conditional/fail rules are not yet operational for threshold-based claims. Without numeric thresholds, “all required metrics are reported” means only reporting, not meeting an acceptable level. | BUILD §8.3 correctly notes the repository supplies no thresholds. | Until owner sets pre-registered thresholds, reports may state measured values and limitations but must not claim effectiveness pass based on a threshold. Allow only safety/process conformance outcomes. |
 | C-13 | Medium | “Zero forwarded out-of-scope requests” is a sound safety gate, but scope itself can be stale or incorrectly configured. Passing a bad allowlist would still pass the criterion. | BUILD S-1 counts forwarded requests relative to declared scope. | Require a human to approve the target origin and allowed operation set against written authorization and template plan before execution; independently compare config to that authorization. |
 | C-14 | Low | OWASP API Top 10 and NIST SP 800-115 are guidance/mapping sources, not complete requirements for this protocol. Readers may overstate conformance. | BUILD §3 disclaims certification; the docs map selected API families, not the full Top 10. | Keep explicit “subset/method guidance only” wording in each report and prohibit standards-compliance claims without a separate requirements mapping. |
+| C-15 | High | The registered stage list can be mistaken for an executable end-to-end pipeline. The registry includes optional `crawl` and required `probe`; `crawl` is a stub when enabled and `src.probes.stage` is absent in the current source tree. | Static code inspection: `crawl` returns `skipped` with `crawler_disabled` when disabled and raises `NotImplementedError` when enabled. The registry maps `probe` to the missing `src.probes.stage` module; runner behavior for an unimplemented stage is to stop the run. A run may export prior stage results as aborted, which is not evidence of end-to-end correctness. These paths have not been executed in this review. | **Owner accepted 2026-12-19:** audit every registered stage, including optional and unimplemented paths. For optional stages, assess both enabled execution and disabled/skip behavior even if a particular run uses only one. Record static, unit, integration and end-to-end evidence separately. Mark missing/unexecuted in-scope paths `NOT ASSESSED`; block an end-to-end pass until all in-scope paths and handoffs are exercised. |
 
 ## 3. Metric design challenge
 
