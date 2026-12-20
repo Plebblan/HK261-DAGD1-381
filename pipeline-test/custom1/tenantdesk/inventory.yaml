@@ -1,0 +1,87 @@
+schema_version: "1.0.0"
+target_id: tenantdesk
+
+hosts:
+  - {base_url: 'http://127.0.0.1:8001'}
+
+roles:
+  - {name: admin}
+  - {name: agent}
+  - {name: member}
+tenants: [acme, globex]
+
+auth:
+  login_operation: login
+  body:
+    username: '{identifier.username}'
+    password: '{secret}'
+  token_from: $.token
+  inject: bearer
+
+actors:
+  - label: actor-alice
+    role: admin
+    tenant: acme
+    identifiers: {username: alice, user_id: 1, sub: actor-alice}
+    sessions:
+      - {session_id: actor-alice-1, password: pw-alice}
+  - label: actor-adam
+    role: agent
+    tenant: acme
+    identifiers: {username: adam, user_id: 2, sub: actor-adam}
+    sessions:
+      - {session_id: actor-adam-1, password: pw-adam}
+  - label: actor-amy
+    role: member
+    tenant: acme
+    identifiers: {username: amy, user_id: 3, sub: actor-amy}
+    sessions:
+      - {session_id: actor-amy-1, password: pw-amy}
+  - label: actor-ann
+    role: member
+    tenant: acme
+    identifiers: {username: ann, user_id: 4, sub: actor-ann}
+    sessions:
+      - {session_id: actor-ann-1, password: pw-ann}
+  - label: actor-gina
+    role: admin
+    tenant: globex
+    identifiers: {username: gina, user_id: 5, sub: actor-gina}
+    sessions:
+      - {session_id: actor-gina-1, password: pw-gina}
+  - label: actor-greg
+    role: agent
+    tenant: globex
+    identifiers: {username: greg, user_id: 6, sub: actor-greg}
+    sessions:
+      - {session_id: actor-greg-1, password: pw-greg}
+  - label: actor-gus
+    role: member
+    tenant: globex
+    identifiers: {username: gus, user_id: 7, sub: actor-gus}
+    sessions:
+      - {session_id: actor-gus-1, password: pw-gus}
+
+resources:
+  - {name: user, id_params: [user_id]}
+  - {name: ticket, id_params: [ticket_id]}
+  - {name: comment, id_params: [comment_id]}
+  - {name: document, id_params: [doc_id]}
+
+seed_objects:
+  - {resource: user, id: 1, owner: actor-alice, tenant: acme, state: active}
+  - {resource: user, id: 2, owner: actor-adam, tenant: acme, state: active}
+  - {resource: user, id: 3, owner: actor-amy, tenant: acme, state: active}
+  - {resource: user, id: 4, owner: actor-ann, tenant: acme, state: active}
+  - {resource: user, id: 5, owner: actor-gina, tenant: globex, state: active}
+  - {resource: user, id: 6, owner: actor-greg, tenant: globex, state: active}
+  - {resource: user, id: 7, owner: actor-gus, tenant: globex, state: active}
+  - {resource: ticket, id: 1001, owner: actor-amy, tenant: acme, state: open}
+  - {resource: ticket, id: 1002, owner: actor-ann, tenant: acme, state: in_progress}
+  - {resource: ticket, id: 1003, owner: actor-gus, tenant: globex, state: open}
+  - {resource: comment, id: 1, owner: actor-adam, tenant: acme, state: internal}
+  - {resource: comment, id: 2, owner: actor-ann, tenant: acme, state: public}
+  - {resource: document, id: 2001, owner: actor-amy, tenant: acme, state: draft}
+  - {resource: document, id: 2002, owner: actor-ann, tenant: acme, state: published}
+  - {resource: document, id: 2003, owner: actor-gus, tenant: globex, state: draft}
+  - {resource: document, id: 2004, owner: actor-gina, tenant: globex, state: published}
