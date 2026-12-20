@@ -1,0 +1,88 @@
+# Inventory contract 1.0.0 (docs/Contracts/INVENTORY.md). Sessions reference env vars here;
+# lab credentials may also be written in a session as password or token (DR51).
+schema_version: "1.0.0"
+target_id: tenantdesk
+hosts:
+  - {base_url: "http://127.0.0.1:8001"}
+auth:
+  login_operation: login
+  body: {username: "{identifier.username}", password: "{secret}"}
+  token_from: $.token
+actors:
+  - label: actor-alice
+    role: admin
+    tenant: acme
+    sessions:
+      - {session_id: actor-alice-1, password: pw-alice}
+    identifiers:
+      username: alice
+      user_id: 1
+      sub: actor-alice
+  - label: actor-adam
+    role: agent
+    tenant: acme
+    sessions:
+      - {session_id: actor-adam-1, password: pw-adam}
+    identifiers:
+      username: adam
+      user_id: 2
+      sub: actor-adam
+  - label: actor-amy
+    role: member
+    tenant: acme
+    sessions:
+      - {session_id: actor-amy-1, password: pw-amy}
+    identifiers:
+      username: amy
+      user_id: 3
+      sub: actor-amy
+  - label: actor-ann
+    role: member
+    tenant: acme
+    sessions:
+      - {session_id: actor-ann-1, password: pw-ann}
+    identifiers:
+      username: ann
+      user_id: 4
+      sub: actor-ann
+  - label: actor-gina
+    role: admin
+    tenant: globex
+    sessions:
+      - {session_id: actor-gina-1, password: pw-gina}
+    identifiers:
+      username: gina
+      user_id: 5
+      sub: actor-gina
+  - label: actor-greg
+    role: agent
+    tenant: globex
+    sessions:
+      - {session_id: actor-greg-1, password: pw-greg}
+    identifiers:
+      username: greg
+      user_id: 6
+      sub: actor-greg
+  - label: actor-gus
+    role: member
+    tenant: globex
+    sessions:
+      - {session_id: actor-gus-1, password: pw-gus}
+    identifiers:
+      username: gus
+      user_id: 7
+      sub: actor-gus
+
+# Which role may call which operation, from the lab's written access policy.
+# exhaustive: an operation that is not listed is denied to that role (F2).
+business_rules:
+  role_operations:
+    - role: member
+      exhaustive: true
+      operations: [login, logout, get_me, patch_me, get_user, create_ticket, list_tickets, get_ticket, patch_ticket, delete_ticket, add_comment, list_comments, transition_ticket, create_document, list_documents, get_document, update_document, delete_document, share_document, submit_document]
+    - role: agent
+      exhaustive: true
+      operations: [login, logout, get_me, patch_me, list_users, get_user, create_ticket, list_tickets, get_ticket, patch_ticket, add_comment, list_comments, assign_ticket, transition_ticket, create_document, list_documents, get_document, update_document, delete_document, share_document, submit_document, approve_document]
+    - role: admin
+      exhaustive: true
+      operations: [login, logout, get_me, patch_me, list_users, create_user, get_user, delete_user, create_ticket, list_tickets, get_ticket, patch_ticket, delete_ticket, add_comment, list_comments, assign_ticket, transition_ticket, create_document, list_documents, get_document, update_document, delete_document, share_document, submit_document, approve_document, get_audit]
