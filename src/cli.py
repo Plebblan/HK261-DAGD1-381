@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--dry-run", action="store_true", help="client records requests but sends none")
     run.add_argument("--runs-root", type=Path, default=Path("runs"))
     run.add_argument("--seed-id", default=None, help="start-state label; default: config seed_id, else unlabeled-<run start>")
-    run.add_argument("--no-progress", action="store_true", help="no stage progress display on stderr")
+    run.add_argument("--verbose", action="store_true", help="verbose stage progress display on stderr")
     run.add_argument("--tls", default=None, help="path to the TLS certification")
     return parser
 
@@ -115,7 +115,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             isolation_mode=(config.get("isolation") or {}).get("mode", "fresh_objects"),
             seed_id=seed_id, hashes=hashes, runs_root=runs_root,
             inputs={"openapi": args.openapi, "har": tuple(args.har), "inventory": args.inventory},
-            run_key=os.urandom(32), progress=Progress.for_cli(enabled=not args.no_progress),
+            run_key=os.urandom(32), progress=Progress.for_cli(enabled=args.verbose),
         )
         ctx.control = RunControl(RunControlConfig.from_config(config),
                                  sink=lambda record: store.append_control_event(run_id=run_id, record=record))

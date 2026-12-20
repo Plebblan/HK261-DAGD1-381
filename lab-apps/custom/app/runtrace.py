@@ -17,7 +17,7 @@ for _path in (REPO_ROOT, TOOLS_ROOT):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from recorder.client import SafetyGateway, GatewayResult
+from tools.recorder.client import SafetyGateway, GatewayResult
 
 
 def _public_result(value: Any) -> Any:

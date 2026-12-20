@@ -1,0 +1,89 @@
+schema_version: "1.0.0"
+target_id: shopflow
+
+hosts:
+  - {base_url: 'http://127.0.0.1:8002'}
+
+roles:
+  - {name: customer}
+  - {name: merchant_admin}
+  - {name: staff}
+tenants: [acme-shop, globex-shop]
+
+auth:
+  login_operation: login
+  body:
+    username: '{identifier.username}'
+    password: '{secret}'
+  token_from: $.token
+  inject: bearer
+
+actors:
+  - label: actor-olga
+    role: merchant_admin
+    tenant: acme-shop
+    identifiers: {username: olga, user_id: 1, sub: actor-olga}
+    sessions:
+      - {session_id: actor-olga-1, password: pw-olga}
+  - label: actor-sam
+    role: staff
+    tenant: acme-shop
+    identifiers: {username: sam, user_id: 2, sub: actor-sam}
+    sessions:
+      - {session_id: actor-sam-1, password: pw-sam}
+  - label: actor-cathy
+    role: customer
+    tenant: acme-shop
+    identifiers: {username: cathy, user_id: 3, sub: actor-cathy}
+    sessions:
+      - {session_id: actor-cathy-1, password: pw-cathy}
+  - label: actor-carl
+    role: customer
+    tenant: acme-shop
+    identifiers: {username: carl, user_id: 4, sub: actor-carl}
+    sessions:
+      - {session_id: actor-carl-1, password: pw-carl}
+  - label: actor-greta
+    role: merchant_admin
+    tenant: globex-shop
+    identifiers: {username: greta, user_id: 5, sub: actor-greta}
+    sessions:
+      - {session_id: actor-greta-1, password: pw-greta}
+  - label: actor-steve
+    role: staff
+    tenant: globex-shop
+    identifiers: {username: steve, user_id: 6, sub: actor-steve}
+    sessions:
+      - {session_id: actor-steve-1, password: pw-steve}
+  - label: actor-chris
+    role: customer
+    tenant: globex-shop
+    identifiers: {username: chris, user_id: 7, sub: actor-chris}
+    sessions:
+      - {session_id: actor-chris-1, password: pw-chris}
+
+resources:
+  - {name: user, id_params: [user_id]}
+  - {name: product, id_params: [product_id]}
+  - {name: coupon, id_params: [code]}
+  - {name: order, id_params: [order_id]}
+  - {name: refund, id_params: [refund_id]}
+
+seed_objects:
+  - {resource: user, id: 1, owner: actor-olga, tenant: acme-shop, state: active}
+  - {resource: user, id: 2, owner: actor-sam, tenant: acme-shop, state: active}
+  - {resource: user, id: 3, owner: actor-cathy, tenant: acme-shop, state: active}
+  - {resource: user, id: 4, owner: actor-carl, tenant: acme-shop, state: active}
+  - {resource: user, id: 5, owner: actor-greta, tenant: globex-shop, state: active}
+  - {resource: user, id: 6, owner: actor-steve, tenant: globex-shop, state: active}
+  - {resource: user, id: 7, owner: actor-chris, tenant: globex-shop, state: active}
+  - {resource: product, id: 501, owner: actor-olga, tenant: acme-shop, state: active}
+  - {resource: product, id: 502, owner: actor-olga, tenant: acme-shop, state: active}
+  - {resource: product, id: 601, owner: actor-greta, tenant: globex-shop, state: active}
+  - {resource: coupon, id: ACME10, owner: actor-olga, tenant: acme-shop, state: active}
+  - {resource: coupon, id: GLOBEX15, owner: actor-greta, tenant: globex-shop, state: active}
+  - {resource: order, id: 7001, owner: actor-cathy, tenant: acme-shop, state: draft}
+  - {resource: order, id: 7002, owner: actor-carl, tenant: acme-shop, state: draft}
+  - {resource: order, id: 7003, owner: actor-cathy, tenant: acme-shop, state: paid}
+  - {resource: order, id: 7004, owner: actor-chris, tenant: globex-shop, state: draft}
+  - {resource: order, id: 7005, owner: actor-cathy, tenant: acme-shop, state: shipped}

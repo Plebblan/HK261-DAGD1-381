@@ -1,0 +1,77 @@
+schema_version: "1.0.0"
+target_id: custom
+
+hosts:
+  - {base_url: 'http://127.0.0.1:8000'}
+
+roles:
+  - {name: customer}
+  - {name: supplier}
+tenants: [tenant-a, tenant-b]
+
+auth:
+  login_operation: POST /api/v1/authentication/customers/sign-in
+  body:
+    Email: '{identifier.email}'
+    Password: '{secret}'
+  token_from: $.Token
+  inject: bearer
+
+actors:
+  - label: actor-customer-a
+    role: customer
+    tenant: tenant-a
+    identifiers: {email: linh@example.test, id: 11111111-1111-4111-8111-111111111111}
+    sessions:
+      - {session_id: actor-customer-a-1, password: demo123}
+      - {session_id: actor-customer-a-2, password: demo123}
+  - label: actor-customer-b
+    role: customer
+    tenant: tenant-b
+    identifiers: {email: minh@example.test, id: 22222222-2222-4222-8222-222222222222}
+    sessions:
+      - {session_id: actor-customer-b-1, password: demo123}
+      - {session_id: actor-customer-b-2, password: demo123}
+  # The single login operation above is customer-only. This local mock token
+  # comes from POST /api/v1/authentication/suppliers/sign-in.
+  - label: actor-supplier-a
+    role: supplier
+    tenant: tenant-a
+    identifiers: {email: supplier@example.test, id: 33333333-3333-4333-8333-333333333333}
+    sessions:
+      - {session_id: actor-supplier-a-1, token: 'local:supplier:supplier@example.test'}
+
+resources:
+  - {name: customer, id_params: [ID, CustomerID]}
+  - {name: supplier, id_params: [ID]}
+  - {name: supplier_company, id_params: [ID]}
+  - {name: product, id_params: [ID, ProductID]}
+  - {name: product_discount, id_params: [ID]}
+  - {name: order, id_params: [ID]}
+  - {name: order_item, id_params: [ID]}
+  - {name: payment_option, id_params: [ID]}
+  - {name: billing_address, id_params: [ID]}
+  - {name: yearly_report, id_params: [ID]}
+  - {name: quarterly_report, id_params: [ID]}
+
+seed_objects:
+  - {resource: customer, id: 11111111-1111-4111-8111-111111111111, owner: actor-customer-a, tenant: tenant-a}
+  - {resource: customer, id: 22222222-2222-4222-8222-222222222222, owner: actor-customer-b, tenant: tenant-b}
+  - {resource: supplier, id: 33333333-3333-4333-8333-333333333333, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: supplier_company, id: 44444444-4444-4444-8444-444444444444, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: product, id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: product, id: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: product, id: cccccccc-cccc-4ccc-8ccc-cccccccccccc, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: product_discount, id: dddddddd-dddd-4ddd-8ddd-dddddddddddd, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: product_discount, id: eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: order, id: 55555555-5555-4555-8555-555555555555, owner: actor-customer-a, tenant: tenant-a, state: Processing}
+  - {resource: order, id: 66666666-6666-4666-8666-666666666666, owner: actor-customer-b, tenant: tenant-b, state: Delivered}
+  - {resource: order_item, id: 77777777-7777-4777-8777-777777777777, owner: actor-customer-a, tenant: tenant-a}
+  - {resource: order_item, id: 88888888-8888-4888-8888-888888888888, owner: actor-customer-a, tenant: tenant-a}
+  - {resource: order_item, id: 99999999-9999-4999-8999-999999999999, owner: actor-customer-b, tenant: tenant-b}
+  - {resource: payment_option, id: 12121212-1212-4212-8212-121212121212, owner: actor-customer-a, tenant: tenant-a}
+  - {resource: billing_address, id: 13131313-1313-4313-8313-131313131313, owner: actor-customer-a, tenant: tenant-a}
+  - {resource: billing_address, id: 14141414-1414-4414-8414-141414141414, owner: actor-customer-b, tenant: tenant-b}
+  - {resource: yearly_report, id: 2025, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: quarterly_report, id: 1, owner: actor-supplier-a, tenant: tenant-a}
+  - {resource: quarterly_report, id: 2, owner: actor-supplier-a, tenant: tenant-a}
