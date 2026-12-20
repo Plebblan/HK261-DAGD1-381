@@ -1,4 +1,4 @@
-"""Resource-State-Ownership (RSO) model types, evidence tiers, and lifecycle status."""
+"""Role-Session-Object (RSO) model types, evidence tiers, and lifecycle status."""
 
 from __future__ import annotations
 
