@@ -33,4 +33,4 @@ config/*/certs/*.key
 evaluation/private/
 .agent/
 
-pipeline-test/
+# pipeline-test/
