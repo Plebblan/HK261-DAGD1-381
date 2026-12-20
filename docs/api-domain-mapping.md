@@ -1,10 +1,10 @@
 # Incremental API Domain Mapping
 
-**Status: owner-assisted utility.** This workflow stores API examples supplied by the project owner and compares them incrementally. It is not a stage in the automated pipeline and does not change `deps.json`, the frozen model, or probe generation.
+**Status: owner-assisted mapping input.** This workflow stores API field metadata supplied by the project owner and compares it incrementally. Ranked correlations remain candidates; planting uses a candidate for payload generation only when imported traffic from the same actor proves that the exact response value was previously sent in that request field. It does not change `deps.json` or the frozen model.
 
 ## Goal
 
-Build a human-reviewable map of data domains from concrete API request and response examples. Each domain has a stable key chosen by the owner (for example, `report`, `user`, or `trip`). When a new GET API is added, extract its fields and compare them with fields already recorded under that and other domain keys. Return ranked correlations with the evidence behind each rank.
+Build a human-reviewable map of data domains from concrete API request and response examples. Each domain has a stable key chosen by the owner (for example, `report`, `user`, or `trip`). When an API example is added, extract its fields and compare them with fields already recorded under that and other domain keys. Return ranked correlations with the evidence behind each rank.
 
 The map is an aid for understanding producer-consumer relationships and planning test data. A high-ranked correlation is still a candidate until an API contract, example value flow, or explicit owner confirmation supports the binding.
 
@@ -111,7 +111,7 @@ Ranks are local to the current map and are recalculated when APIs or evidence ar
 
 ## Method coverage
 
-GET is the initial supported input because its request and response examples expose read-side fields and identifiers. POST, PUT, PATCH, and DELETE entries remain placeholders until explicitly added to the workflow. A placeholder records the method/path and status `pending_examples`; it contributes no field correlations.
+GET examples contribute response fields as possible sources. POST, PUT, and PATCH examples with a request body contribute request fields as possible binding targets; request and response fields can both be included when provided. Write operations without a request-body example remain `pending_examples` placeholders and contribute no field correlations. DELETE and body-less writes remain placeholders.
 
 ```yaml
 operations:
@@ -132,7 +132,37 @@ python scripts/update_api_domain_map.py \\
   --registry docs/api-domain-map.yaml
 ```
 
-The command upserts the API by `(domain_key, method, path)`, extracts field paths and types, stores only example shapes (not scalar payload values), recomputes ranked response-to-request and response-to-response candidates, and writes the accumulated YAML registry. It prints a compact summary in the `domain` / `api` / `fields` / `correlations` / `matches` shape shown above. Non-GET methods are recorded as `pending_examples` placeholders and add no field candidates. The current scorer uses embedding similarity as the main signal, with type compatibility and example shape as supporting signals; the score is a review rank, not a confirmed binding.
+The command upserts the API by `(domain_key, method, path)`, extracts field paths and types, stores only example shapes (not scalar payload values), recomputes ranked response-to-request and response-to-response candidates, and writes the accumulated YAML registry. It prints a compact summary in the `domain` / `api` / `fields` / `correlations` / `matches` shape shown above. The current scorer uses embedding similarity as the main signal, with type compatibility and example shape as supporting signals; the score is a review rank, not a confirmed binding.
+
+## Automatic run-scoped population
+
+At ingest, the pipeline loads `docs/api-domain-map.yaml` by default (or the
+path configured by `domain_map_registry`), adds APIs matched from imported HAR
+events, and writes the result to `artifacts/domain-map.yaml`. OpenAPI tags
+provide domain keys; if an operation has no tags, its first meaningful resource
+path segment is used. The shared registry is never modified by a run.
+The pipeline uses `SentenceTransformerRanker` for candidate scores at ingest
+and planting. Install the optional dependency with `pip install -e '.[semantic]'`;
+before a guarded pipeline run, cache the default multilingual embedding model
+outside the run's egress guard:
+
+```sh
+uv run --extra semantic -- python -c \
+  'from sentence_transformers import SentenceTransformer; from src.spec.analyzer.domain_map import DEFAULT_MODEL; SentenceTransformer(DEFAULT_MODEL)'
+```
+
+Pipeline stages load the model with local-only mode so embedding inference does
+not make unadmitted network connections.
+
+During planting, successful create and collection-readback requests add field
+metadata to the same run artifact. The map contains field locations, types,
+and value shapes, not example scalar values. Only `request.body` candidates
+targeting the current operation are considered for payload linking. A
+candidate is applied when an earlier imported response and a later imported
+request from the same actor contain the same non-redacted scalar at the mapped
+paths, and its type is compatible. Otherwise the schema/HAR-generated value
+remains unchanged. The recipe records `domain_map` as the origin of linked
+fields.
 
 To retrieve saved candidates by domain from Python, call `get_domain_correlations`:
 
@@ -148,4 +178,4 @@ Pass `registry_path="path/to/api-domain-map.yaml"` when the map is stored somewh
 
 ## Boundary with the automated tester
 
-The current analyzer builds dependency hints from OpenAPI links, compatible field names/types, and exact values observed flowing through HAR (`src/spec/analyzer/deps.py`). This assisted mapping is a separate, owner-reviewed input until an explicit integration is designed. It must not be treated as ground truth or silently promoted into `model_vN`. Any later integration should preserve provenance, confidence, and the evidence for each binding.
+The current analyzer also builds dependency hints from OpenAPI links, compatible field names/types, and exact values observed flowing through HAR (`src/spec/analyzer/deps.py`). Domain-map candidates do not replace those hints, are not treated as ground truth, and are not promoted into `model_vN`. Value links applied during planting retain `domain_map` provenance in the generated recipe.

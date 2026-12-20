@@ -17,14 +17,13 @@ for _path in (REPO_ROOT, TOOLS_ROOT):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from recorder.client import SafetyGateway, GatewayResult
+from recorder.client import RunTraceClient
 
 
 def _public_result(value: Any) -> Any:
     if is_dataclass(value):
         record = asdict(value)
-        # The proxy needs raw bytes to preserve the target response, but they are
-        # never part of RunTrace evidence (which could otherwise contain tokens).
+        # Raw response bytes are omitted so evidence cannot retain binary or secret data.
         record.pop("response_body", None)
         return record
     return value
@@ -65,9 +64,9 @@ DEFAULT_SCENARIO = [
 
 
 class DSLExecutor:
-    def __init__(self, gateway: SafetyGateway, *, run_id: str | None = None,
+    def __init__(self, proxy: RunTraceClient, *, run_id: str | None = None,
                  workflow_id: str = "trace"):
-        self.gateway = gateway
+        self.proxy = proxy
         self.run_id = run_id or str(uuid.uuid4())
         self.workflow_id = workflow_id
         self.sequence_id = f"{self.run_id}-sequence-001"
@@ -87,13 +86,13 @@ class DSLExecutor:
     def login(self, actor: str, *, interaction: dict | None = None) -> dict:
         cfg = ACTORS.get(actor)
         if not cfg: raise ValueError(f"Unknown actor alias: {actor}")
-        if self.gateway.dry_run:
+        if self.proxy.dry_run:
             # Placeholder is used only for local policy simulation; never sent to backend.
             token = "DRY_RUN_TOKEN"
         else:
             email, password = os.getenv(cfg["email_env"]), os.getenv(cfg["password_env"])
             # Prefer explicit environment overrides; otherwise use the synthetic RSO registry.
-            registry = self.gateway.actor_registry
+            registry = self.proxy.actor_registry
             actor_row = registry.get(actor) or registry.get(ACTOR_ID_ALIASES.get(actor, ""))
             if not email and actor_row:
                 email = actor_row.get("Email")
@@ -102,9 +101,9 @@ class DSLExecutor:
             if not email or not password:
                 raise RuntimeError(f"Missing credentials: set {cfg['email_env']}/{cfg['password_env']} or provide actor in rso.yaml.")
             step_idx = self._next()
-            token = self.gateway.issue_token(actor, email, password, self.run_id,
-                                             sequence_id=self.sequence_id, step_idx=step_idx,
-                                             workflow_id=self.workflow_id, interaction=interaction)
+            token = self.proxy.issue_token(actor, email, password, self.run_id,
+                                           sequence_id=self.sequence_id, step_idx=step_idx,
+                                           workflow_id=self.workflow_id, interaction=interaction)
         self.tokens[actor] = token
         self.current_actor = actor
         return {"actor": actor, "authenticated": True}
@@ -118,14 +117,14 @@ class DSLExecutor:
         request_headers.setdefault("x-lab-valid-request", "true")
         request_headers["x-lab-case-id"] = request_headers.get("x-lab-case-id", "")
         request_headers = {key: value for key, value in request_headers.items() if value != ""}
-        result = self.gateway.send(
+        result = self.proxy.send(
             actor=actor, method=method, path=path, token=self.tokens[actor],
             json_body=body, params=params, headers=request_headers,
             run_id=self.run_id, sequence_id=self.sequence_id, approval=approval,
             workflow_id=self.workflow_id, step_idx=step_idx,
         )
         record = _public_result(result)
-        self.results.append(self.gateway.redact(record))
+        self.results.append(self.proxy.redact(record))
         return result
 
     # DSL primitives; object IDs are translated to the app's resource route.
@@ -154,7 +153,7 @@ class DSLExecutor:
 
     def assert_condition(self, name: str, passed: bool, details: dict | None = None):
         item = {"name": name, "status": "passed" if passed else "failed",
-                "passed": bool(passed), "details": self.gateway.redact(details or {})}
+                "passed": bool(passed), "details": self.proxy.redact(details or {})}
         self.assertions.append(item)
         return item
     def list_resources(self, actor: str, resource_type=None):
@@ -233,7 +232,7 @@ class DSLExecutor:
         else: raise ValueError(f"Unsupported DSL command: {kind}")
         return {"step_id": step["id"], "dsl": kind, "actor": actor,
                 "interaction": interaction,
-                "result": self.gateway.redact(_public_result(value)),
+                "result": self.proxy.redact(_public_result(value)),
                 "assertions": self.assertions[-2:]}
 
     def export_evidence(self, output: str):
@@ -244,47 +243,18 @@ class DSLExecutor:
         Path(output).write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
 
 
-def _resolve_run_id(run_id: str | None, run_dir: str | Path | None, *, dry_run: bool) -> str:
-    """Resolve the proxy-owned run ID without silently inventing a different one."""
-    resolved = run_id or os.getenv("RUNTRACE_RUN_ID")
-    metadata_path = Path(run_dir) / "run.json" if run_dir else None
-    metadata = None
-    if metadata_path and metadata_path.is_file():
-        try:
-            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"Cannot read proxy run metadata at {metadata_path}: {exc}") from exc
-        recorded = metadata.get("run_id")
-        if not isinstance(recorded, str) or not recorded:
-            raise RuntimeError(f"Proxy run metadata has no valid run_id: {metadata_path}")
-        if resolved and resolved != recorded:
-            raise RuntimeError(
-                f"Run ID mismatch before sending traffic: --run-id/RUNTRACE_RUN_ID={resolved!r}, "
-                f"but {metadata_path} records {recorded!r}. Use the proxy's recorded run_id."
-            )
-        resolved = recorded
-    if not resolved:
-        if not dry_run:
-            raise RuntimeError(
-                "A shared proxy run ID is required. Pass --run-id with the exact ID used "
-                "to start lab-apps/tools/recorder/run.py, or pass --run-dir pointing to that proxy run's "
-                "directory containing run.json. Do not generate a new UUID in the runner."
-            )
-        resolved = str(uuid.uuid4())
-    return resolved
-
-
-def run_trace(scenario: list[dict] | None = None, *, allowlist="config/custom/config.yaml",
+def run_trace(scenario: list[dict] | None = None, *,
               rso="lab-apps/custom/app/cyber-range/model/rso.yaml", evidence_out="runtrace_evidence.json", dry_run=False,
-              workflow_id="trace", proxy_url="http://127.0.0.1:8088", run_id=None, run_dir=None) -> list[dict]:
+              workflow_id="trace", target_url="http://127.0.0.1:8000",
+              burp_proxy_url="http://127.0.0.1:8080", run_id=None, run_dir=None) -> list[dict]:
     """Execute a pre-authored trace. Does not inspect planner state or ground truth."""
-    run_id = _resolve_run_id(run_id, run_dir, dry_run=dry_run)
-    gateway = SafetyGateway(
-        allowlist, dry_run=dry_run, rso_path=rso,
-        proxy_url=None if dry_run else proxy_url, run_id=run_id,
+    run_id = run_id or os.getenv("RUNTRACE_RUN_ID") or uuid.uuid4().hex
+    proxy = RunTraceClient(
+        base_url=target_url, proxy_url=burp_proxy_url, direct_proxy=True,
+        dry_run=dry_run, rso_path=rso, run_id=run_id,
         workflow_id=workflow_id,
     )
-    dsl = DSLExecutor(gateway, run_id=run_id, workflow_id=workflow_id)
+    dsl = DSLExecutor(proxy, run_id=run_id, workflow_id=workflow_id)
     if run_dir:
         evidence_out = str(Path(run_dir) / "runtrace.json")
     outputs = []
@@ -294,22 +264,23 @@ def run_trace(scenario: list[dict] | None = None, *, allowlist="config/custom/co
         dsl.export_evidence(evidence_out)
         return outputs
     finally:
-        gateway.close()
+        proxy.close()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run fixed benign RunTrace through Safety Gateway")
-    parser.add_argument("--allowlist", default="config/custom/config.yaml", help="target gateway config (policy is enforced by the shared proxy)")
+    parser = argparse.ArgumentParser(description="Run fixed RunTrace requests through Burp Proxy")
     parser.add_argument("--rso", default="lab-apps/custom/app/cyber-range/model/rso.yaml", help="Synthetic actor registry; credentials may be overridden by environment variables")
     parser.add_argument("--scenario", help="JSON file containing a fixed list of DSL steps")
     parser.add_argument("--suite", help="Traffic suite JSON produced from workflows.yaml")
     parser.add_argument("--scenario-id", help="Select exactly one scenario from --suite (run each stateful workflow after a clean reset)")
     parser.add_argument("--evidence", default="runtrace_evidence.json")
     parser.add_argument("--run-id", default=os.getenv("RUNTRACE_RUN_ID"))
-    parser.add_argument("--run-dir", help="Run-scoped output directory created by the shared proxy")
+    parser.add_argument("--run-dir", help="Optional directory for runtrace.json evidence")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--proxy-url", default=os.getenv("RUNTRACE_GATEWAY_URL", "http://127.0.0.1:8088"),
-                        help="local Safety Gateway URL (default: %(default)s)")
+    parser.add_argument("--target-url", default=os.getenv("LAB_API_BASE_URL", "http://127.0.0.1:8000"),
+                        help="loopback lab API base URL (default: %(default)s)")
+    parser.add_argument("--burp-proxy", default=os.getenv("BURP_PROXY_URL", "http://127.0.0.1:8080"),
+                        help="loopback Burp HTTP listener URL (default: %(default)s)")
     args = parser.parse_args()
     workflow_id = "default-safe-trace"
     if args.suite:
@@ -331,8 +302,9 @@ def main():
         scenario = loaded_scenario.get("steps", []) if isinstance(loaded_scenario, dict) else loaded_scenario
         if isinstance(loaded_scenario, dict):
             workflow_id = loaded_scenario.get("id", workflow_id)
-    outputs = run_trace(scenario, allowlist=args.allowlist, rso=args.rso, evidence_out=args.evidence,
-                        dry_run=args.dry_run, workflow_id=workflow_id, proxy_url=args.proxy_url,
+    outputs = run_trace(scenario, rso=args.rso, evidence_out=args.evidence,
+                        dry_run=args.dry_run, workflow_id=workflow_id, target_url=args.target_url,
+                        burp_proxy_url=args.burp_proxy,
                         run_id=args.run_id, run_dir=args.run_dir)
     for item in outputs:
         print(json.dumps(item, ensure_ascii=False, default=str))

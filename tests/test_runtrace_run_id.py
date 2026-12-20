@@ -1,9 +1,6 @@
 import importlib.util
-import json
 import sys
 from pathlib import Path
-
-import pytest
 
 RUNTRACE_PATH = Path(__file__).resolve().parents[1] / "lab-apps/custom/app/runtrace.py"
 SPEC = importlib.util.spec_from_file_location("custom_runtrace", RUNTRACE_PATH)
@@ -11,33 +8,62 @@ RUNTRACE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 sys.modules[SPEC.name] = RUNTRACE
 SPEC.loader.exec_module(RUNTRACE)
-_resolve_run_id = RUNTRACE._resolve_run_id
 
 
-def test_runtrace_uses_proxy_run_metadata(tmp_path):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    (run_dir / "run.json").write_text(json.dumps({"run_id": "proxy-owned-id"}), encoding="utf-8")
-    assert _resolve_run_id(None, run_dir, dry_run=False) == "proxy-owned-id"
+def test_runtrace_sends_steps_in_order_without_proxy_run_metadata(tmp_path, monkeypatch):
+    class FakeProxyClient:
+        instance = None
 
+        def __init__(self, **options):
+            self.options = options
+            self.run_id = options["run_id"]
+            self.dry_run = False
+            self.actor_registry = {
+                "customer_a": {"Email": "customer@example.test", "Password": "synthetic-password"},
+            }
+            self.requests = []
+            type(self).instance = self
 
-def test_runtrace_rejects_mismatched_explicit_id(tmp_path):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    (run_dir / "run.json").write_text(json.dumps({"run_id": "proxy-owned-id"}), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="Run ID mismatch"):
-        _resolve_run_id("other-id", run_dir, dry_run=False)
+        def issue_token(self, actor, email, password, run_id, *, sequence_id, step_idx, workflow_id, interaction):
+            self.requests.append({
+                "method": "POST", "path": "/__lab/auth/token", "actor": actor,
+                "run_id": run_id, "sequence_id": sequence_id, "step_idx": step_idx,
+            })
+            return "test-token"
 
+        def send(self, **request):
+            self.requests.append(request)
+            return {"status_code": 200, "response": {"ok": True}}
 
-def test_runtrace_requires_id_for_non_dry_run(tmp_path, monkeypatch):
+        @staticmethod
+        def redact(value):
+            return value
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(RUNTRACE, "RunTraceClient", FakeProxyClient)
     monkeypatch.delenv("RUNTRACE_RUN_ID", raising=False)
-    with pytest.raises(RuntimeError, match="shared proxy run ID is required"):
-        _resolve_run_id(None, tmp_path / "missing-run-dir", dry_run=False)
+    scenario = [
+        {"id": "login", "dsl": "login", "actor": "customer_a"},
+        {"id": "first", "dsl": "request", "actor": "customer_a", "method": "GET", "path": "/first"},
+        {"id": "second", "dsl": "request", "actor": "customer_a", "method": "GET", "path": "/second"},
+    ]
 
+    RUNTRACE.run_trace(
+        scenario,
+        evidence_out=str(tmp_path / "runtrace.json"),
+        target_url="http://127.0.0.1:8000",
+        burp_proxy_url="http://127.0.0.1:8080",
+    )
 
-def test_runtrace_rejects_malformed_proxy_run_metadata(tmp_path):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    (run_dir / "run.json").write_text("{broken", encoding="utf-8")
-    with pytest.raises(RuntimeError, match="Cannot read proxy run metadata"):
-        _resolve_run_id(None, run_dir, dry_run=False)
+    proxy = FakeProxyClient.instance
+    assert proxy.options["base_url"] == "http://127.0.0.1:8000"
+    assert proxy.options["proxy_url"] == "http://127.0.0.1:8080"
+    assert proxy.options["direct_proxy"] is True
+    assert [request["path"] for request in proxy.requests] == [
+        "/__lab/auth/token", "/first", "/second",
+    ]
+    assert [request["step_idx"] for request in proxy.requests] == [0, 1, 2]
+    assert len({request["run_id"] for request in proxy.requests}) == 1
+    assert (tmp_path / "runtrace.json").is_file()

@@ -7,7 +7,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DATABASE: inlanefreight_api
       SEED_DEMO_DATA: "true"
-      LAB_VULNERABILITIES: ${LAB_VULNERABILITIES:-}
+      LAB_VULNERABILITIES: "${LAB_VULNERABILITIES-*}"
       LAB_MODE: ${LAB_MODE:-false}
       LAB_ADMIN_TOKEN: ${LAB_ADMIN_TOKEN:-}
       AUDIT_LOG_ENABLED: "true"

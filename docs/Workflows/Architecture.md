@@ -42,7 +42,7 @@ Boundary rules:
 - Lab labels (case IDs, expected outcomes, workflow/step labels) never enter a request, a HAR, or a system artifact. The evaluator joins them after execution.
 - RunTrace and its recorder are lab tooling. Their traffic enters the system only as imported HAR.
 
-An owner-assisted, incremental API domain map is described in [`api-domain-mapping.md`](../api-domain-mapping.md). It accepts concrete GET request/response examples grouped by an owner-provided `domain_key` and reports ranked, reviewable field correlations. It is currently outside the automated pipeline and does not feed the frozen model or probe generator.
+An owner-assisted, incremental API domain map is described in [`api-domain-mapping.md`](../api-domain-mapping.md). It accepts concrete API examples grouped by an owner-provided `domain_key` and reports ranked, reviewable field correlations. Planting may use a response-to-request-body candidate only when imported traffic from the same actor confirms the exact value flow; these bindings are recorded in recipe provenance and do not feed the frozen model.
 
 ---
 

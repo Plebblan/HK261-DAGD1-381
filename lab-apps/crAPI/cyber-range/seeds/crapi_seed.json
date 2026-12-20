@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "description": "Synthetic scenario records using crAPI's default test account as owner_a.",
-  "mechanic_api_url": "https://localhost:8443/workshop/api/mechanic/receive_report",
+  "mechanic_api_url": "https://localhost:8000/workshop/api/mechanic/receive_report",
   "actors": [
     {
       "key": "owner_a",
@@ -41,7 +41,7 @@
         "vin": "8IGEF39BZUJ159285"
       },
       "community_post": {
-        "id": "Z8WEq8cdR7iuSodAvgGhiE",
+        "id": "oD5Jxjw7kk54eXJPDFiwaH",
         "title": "Synthetic vehicle service update"
       },
       "mechanic_report": {
@@ -69,5 +69,5 @@
       "email": "crapi-seed-user-b@example.com"
     }
   },
-  "last_seeded_at": "2026-12-19T15:35:25.155681+07:00"
+  "last_seeded_at": "2026-12-20T15:03:03.000536+07:00"
 }

@@ -14,13 +14,22 @@ from pathlib import Path
 from typing import Any
 
 from src.common.hashing import keyed_hash
+from src.common.redaction import redact_payload
 from src.common.runfiles import artifacts_dir, read_json, write_json, write_jsonl
 from src.pipeline.aio import run_async
 from src.pipeline.context import RunContext, StageResult
 from src.planting.targets import PlantTarget, find_entry, list_entries, object_id, owner_field, select_targets, tenant_field
 from src.session import SessionManager, session_for
+from src.spec.analyzer.domain_map import (
+    SimilarityRanker,
+    add_runtime_api,
+    get_pipeline_domain_ranker,
+    load_registry,
+    write_registry,
+)
 from src.spec.loader import load_spec
 from src.synth.body import fill_body, pattern_errors, run_tag
+from src.synth.domain_map import link_request_body
 
 OBJECTS_PER_ACTOR = 2          # objects each actor creates per type
 STAGE = "plant"                # send-policy stage name
@@ -69,6 +78,9 @@ class _State:
     recipes: dict[str, dict[str, Any]] = field(default_factory=dict)
     failures: dict[str, list[dict[str, Any]]] = field(default_factory=dict)   # resource -> failed attempts
     feedback: list[dict[str, Any]] = field(default_factory=list)
+    runtime_responses: list[dict[str, Any]] = field(default_factory=list)
+    domain_ranker: SimilarityRanker = field(default_factory=get_pipeline_domain_ranker)
+    domain_map_path: Path | None = None
     budget_exhausted: bool = False
     stopped: bool = False
 
@@ -90,13 +102,43 @@ def _scalar_hashes(obj: dict[str, Any], key: bytes) -> dict[str, str]:
             if isinstance(v, (str, int, float)) and not isinstance(v, bool)}
 
 
+def _record_runtime_api(
+    state: _State,
+    registry: dict[str, Any],
+    operation: Any,
+    actor: str,
+    request_body: Any,
+    response_body: Any,
+    status: int | None,
+) -> None:
+    """Update the run map from one successful, redacted request/response."""
+    if status is None or not 200 <= status < 300:
+        return
+    redacted_response = redact_payload(response_body)
+    state.runtime_responses.append({
+        "origin": "system", "actor": actor, "operation_id": operation.operation_id,
+        "status": status, "response_redacted": redacted_response,
+    })
+    add_runtime_api(
+        registry, operation, request_body=redact_payload(request_body),
+        response_body=redacted_response, ranker=state.domain_ranker,
+    )
+    if state.domain_map_path is not None:
+        write_registry(state.domain_map_path, registry)
+
+
 async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str, Any], attempt: _Attempt,
-                   state: _State) -> str:
+                   state: _State, domain_registry: dict[str, Any], imported_events: list[dict[str, Any]],
+                   api_operation_ids: dict[str, str]) -> str:
     """Create one object and read it back; returns ok | retry | the failure reason."""
     target = attempt.target
     actor_cfg = session.inventory.actors[attempt.actor]
     tag = run_tag(ctx.run_id, attempt.actor, attempt.n)
     draft = fill_body(spec_ops[target.create_op], run_tag=tag, har_template=_har_template(ctx, target.create_op, attempt.actor))
+    draft = link_request_body(
+        draft, spec_ops[target.create_op], actor=attempt.actor, registry=domain_registry,
+        events=[*imported_events, *state.runtime_responses], api_operation_ids=api_operation_ids,
+    )
     attempt.field_errors = pattern_errors(spec_ops[target.create_op], draft.body)
     if attempt.field_errors:
         return "request_body_pattern_error"
@@ -121,10 +163,19 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
     if not created.ok:
         return "server_error" if created.status >= 500 else "precondition_unmet"
     body = created.json()
+    _record_runtime_api(
+        state, domain_registry, spec_ops[target.create_op], attempt.actor, draft.body, body, created.status,
+    )
     new_id = object_id(body, target.id_param, response.headers if response else None)
     readback = await session.send(stage=STAGE, operation_id=target.collection_get, actor=attempt.actor, session_id=attempt.session_id,
                                   step={"sequence_id": sequence, "step_idx": 1}, path_values=tenant_values)
-    entry = find_entry(list_entries(readback.json()), new_id, target.id_param) if new_id and readback.ok else None
+    readback_body = readback.json() if readback.ok else None
+    if readback.ok:
+        _record_runtime_api(
+            state, domain_registry, spec_ops[target.collection_get], attempt.actor, None,
+            readback_body, readback.status,
+        )
+    entry = find_entry(list_entries(readback_body), new_id, target.id_param) if new_id and readback.ok else None
     if entry is None:
         return "not_observable"
     obj = dict(body.get("data")) if isinstance(body, dict) and isinstance(body.get("data"), dict) else (dict(body) if isinstance(body, dict) else {})
@@ -164,9 +215,11 @@ def _template(body: Any, tag_path: str | None) -> Any:
     return body
 
 
-async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTarget], spec_ops: dict[str, Any]) -> tuple[_State, dict[str, Any]]:
+async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTarget], spec_ops: dict[str, Any],
+                 domain_registry: dict[str, Any], imported_events: list[dict[str, Any]],
+                 api_operation_ids: dict[str, str]) -> tuple[_State, dict[str, Any]]:
     """Run every planned create in deterministic order, retrying each 400/409 once after the rest."""
-    state = _State()
+    state = _State(domain_map_path=Path(ctx.run_dir) / "artifacts" / "domain-map.yaml")
     ready = await session.ready_check(stage=STAGE)
     session.announce(ready, ctx.progress)
     counters: dict[str, int] = {}
@@ -191,7 +244,9 @@ async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTa
                 break
             if state.budget_exhausted:
                 break
-            outcome = await _attempt(ctx, session, spec_ops, attempt, state)
+            outcome = await _attempt(
+                ctx, session, spec_ops, attempt, state, domain_registry, imported_events, api_operation_ids,
+            )
             if outcome == "retry":
                 counters[attempt.actor] = counters.get(attempt.actor, 0) + 1
                 retries.append(_Attempt(attempt.target, attempt.actor, attempt.session_id, counters[attempt.actor], retried=True))
@@ -212,8 +267,23 @@ def stage_plant(ctx: RunContext) -> StageResult:
     har_ops = {e.get("operation_id") for e in ctx.store.get_events(run_id=ctx.run_id) if e.get("origin") == "import"}
     targets, skipped = select_targets(resources, operations, ctx.config.get("excluded_operations") or (), har_ops)
     session = session_for(ctx)
-    spec_ops = {op.operation_id: op for op in load_spec(ctx.inputs["openapi"]).operations}
-    state, ready = run_async(ctx, _plant(ctx, session, targets, spec_ops))
+    operations_spec = load_spec(ctx.inputs["openapi"]).operations
+    spec_ops = {op.operation_id: op for op in operations_spec}
+    domain_map_path = artifacts / "domain-map.yaml"
+    domain_registry = load_registry(
+        domain_map_path if domain_map_path.is_file()
+        else ctx.config.get("domain_map_registry") or "docs/api-domain-map.yaml"
+    )
+    imported_events = [
+        dict(event) for event in ctx.store.get_events(run_id=ctx.run_id)
+        if event.get("origin") == "import"
+    ]
+    api_operation_ids = {
+        f"{op.method.upper()} {op.route_template}": op.operation_id for op in operations_spec
+    }
+    state, ready = run_async(ctx, _plant(
+        ctx, session, targets, spec_ops, domain_registry, imported_events, api_operation_ids,
+    ))
 
     planted_types = {obs.resource for obs in state.planted}
     unplanted = [asdict(s) for s in skipped]

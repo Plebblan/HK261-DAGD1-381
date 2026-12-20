@@ -74,6 +74,36 @@ python -m src run --config FILE --openapi FILE [--har FILE ...] --inventory FILE
 
 There is no stage selection: every run starts at the first stage.
 
+### Domain-map-assisted payload linking
+
+At ingest, the pipeline seeds a run-scoped map from
+`docs/api-domain-map.yaml` (or `domain_map_registry` in the run config) and
+adds API fields observed in matched HAR events. OpenAPI tags group APIs into
+domains; when tags are absent, the first meaningful resource path segment is
+used. The plant stage reads `artifacts/domain-map.yaml`, then merges metadata
+from successful runtime create/readback requests as the run proceeds. The
+shared registry is not modified. You can also prepopulate it with GET response
+examples (source fields) and POST/PUT/PATCH request-body examples (target
+fields) using the update script:
+
+```bash
+python -m pip install -e ".[semantic]"
+python scripts/update_api_domain_map.py \
+  --input path/to/get-user.yaml \
+  --registry docs/api-domain-map.yaml
+python scripts/update_api_domain_map.py \
+  --input path/to/post-report.yaml \
+  --registry docs/api-domain-map.yaml
+```
+
+Payload linking is applied only when the imported HAR shows the same actor
+sending an exact response value into the mapped request-body field, and the
+value types are compatible. Otherwise the existing HAR/schema filler is used.
+The map persists field metadata and value shapes, never example scalar values;
+map examples are never copied into generated requests. See
+[`../docs/api-domain-mapping.md`](../docs/api-domain-mapping.md) for the input
+format. To use another registry, set `domain_map_registry` in the run config.
+
 ### Example (custom app)
 
 ```bash
@@ -85,14 +115,42 @@ python -m src run \
   --dry-run
 ```
 
-Output today:
+### Example (local crAPI with domain map)
 
-```text
-run 9096e18baa37497bb170ec754c523122: aborted
-  stopped: stage_not_implemented at stage analyze
-  run folder: runs/custom/9096e18baa37497bb170ec754c523122
-  exports: runs/custom/9096e18baa37497bb170ec754c523122/exports
+Start the crAPI lab at `https://127.0.0.1:8443`, then run from the repository
+root. The command sends requests to that local target. Add `--dry-run` to
+check the pipeline without sending requests; dry-run does not exercise runtime
+payload linking.
+
+The pipeline's egress guard blocks model downloads while a run is active. Cache
+the model once beforehand, outside the pipeline run:
+
+```bash
+uv run --extra semantic -- python -c \
+  'from sentence_transformers import SentenceTransformer; from src.spec.analyzer.domain_map import DEFAULT_MODEL; SentenceTransformer(DEFAULT_MODEL)'
 ```
+
+```bash
+uv run --extra semantic --with exrex -- python -m src run \
+  --config config/crAPI/config.yaml \
+  --openapi lab-apps/crAPI/docs/openapi-spec/crapi-openapi-spec.json \
+  --har pipeline-test/crAPI/burp_http.har \
+  --inventory pipeline-test/crAPI/inventory.yaml \
+  --tls /tmp/crapi-seed-run/services/web/certs/crapi.crt \
+  --runs-root runs
+```
+
+This command seeds its run-scoped map from `docs/api-domain-map.yaml` unless
+`domain_map_registry` is set in `config/crAPI/config.yaml`, then adds matched
+HAR APIs. If the HAR has no matching same-actor value flow, the domain map will not
+change generated payloads. Each invocation gets a new run ID; outputs are
+written under `runs/crapi/<run_id>/`.
+The pipeline uses the multilingual Sentence Transformers ranker for domain-map
+candidates. The `semantic` extra installs the library; pipeline runs load the
+model from cache only and will fail clearly if the pre-cache step was skipped.
+
+The run status and any abort reason are recorded in
+`runs/crapi/<run_id>/exports/run.json`.
 
 ### What a run leaves behind
 
@@ -103,7 +161,7 @@ runs/<target_id>/
     config.snapshot.yaml           the configuration the run started from
     allowlist.generated.json       the allowlist built from the spec and the config's scope keys
     inputs.json                    paths and SHA-256 of the OpenAPI, HAR and inventory files
-    artifacts/                     what each stage wrote (ingest_report.json, operations.json, ...)
+    artifacts/                     what each stage wrote (domain-map.yaml, ingest_report.json, operations.json, ...)
     exports/
       run.json                     run record: status, abort reason and stage, hashes, counters
       events.jsonl                 every event of the run (imported HAR traffic included)

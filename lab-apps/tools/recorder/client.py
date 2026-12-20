@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 import yaml
 
@@ -28,6 +28,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 _NO_REDIRECT_OPENER = build_opener(_NoRedirect)
+_DIRECT_PROXY_OPENER = build_opener(_NoRedirect, ProxyHandler({}))
 
 
 class GatewayDenied(RuntimeError):
@@ -54,8 +55,28 @@ class GatewayResult:
     response_headers: dict[str, str]
 
 
-class SafetyGateway:
-    """Compatibility transport facade; enforcement belongs to the shared proxy."""
+def _loopback_http_url(value: str, label: str):
+    parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"{label} has an invalid port") from exc
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or port is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(f"{label} must be a loopback HTTP URL with an explicit port")
+    return parsed
+
+
+class RunTraceClient:
+    """RunTrace HTTP transport for the shared proxy or an explicit HTTP proxy."""
 
     def __init__(
         self,
@@ -70,14 +91,21 @@ class SafetyGateway:
         run_id: str | None = None,
         workflow_id: str | None = None,
         target_id: str | None = None,
+        direct_proxy: bool = False,
         timeout: float = 15.0,
     ):
         self.allowlist_path = Path(allowlist_path)
         self.base_url = (base_url or os.getenv("LAB_API_BASE_URL") or "").rstrip("/")
         self.proxy_url = (proxy_url or os.getenv("RUNTRACE_GATEWAY_URL") or "").rstrip("/")
+        self.direct_proxy = direct_proxy
         if not self.proxy_url and not dry_run:
             raise GatewayDenied("RUNTRACE_GATEWAY_URL must point to the shared local reverse proxy.")
-        if self.proxy_url:
+        if self.direct_proxy:
+            target = _loopback_http_url(self.base_url, "target URL")
+            proxy = _loopback_http_url(self.proxy_url, "Burp proxy URL")
+            self.target_authority = target.netloc
+            self.proxy_authority = proxy.netloc
+        elif self.proxy_url:
             parsed_proxy = urlsplit(self.proxy_url)
             if parsed_proxy.scheme != "http" or parsed_proxy.hostname not in {"127.0.0.1", "localhost", "::1"}:
                 raise GatewayDenied("RunTrace may connect only to a loopback HTTP gateway listener.")
@@ -111,11 +139,11 @@ class SafetyGateway:
         }
         if isinstance(value, dict):
             return {
-                key: "[REDACTED]" if key.lower() in secrets else SafetyGateway.redact(item)
+                key: "[REDACTED]" if key.lower() in secrets else RunTraceClient.redact(item)
                 for key, item in value.items()
             }
         if isinstance(value, list):
-            return [SafetyGateway.redact(item) for item in value]
+            return [RunTraceClient.redact(item) for item in value]
         return value
 
     def _request(
@@ -128,7 +156,10 @@ class SafetyGateway:
             self._dry_counter += 1
             return 200, json.dumps({"dry_run": True, "method": method, "path": path}).encode(), {}, 0.0
         query = urlencode(params or {}, doseq=True)
-        url = self.proxy_url + "/" + path.lstrip("/")
+        if self.direct_proxy:
+            url = self.base_url + "/" + path.lstrip("/")
+        else:
+            url = self.proxy_url + "/" + path.lstrip("/")
         if query:
             url += "?" + query
         outgoing = {str(k): str(v) for k, v in (headers or {}).items()}
@@ -143,6 +174,8 @@ class SafetyGateway:
             outgoing["X-Lab-Step-Index"] = str(step_idx)
         if token:
             outgoing["Authorization"] = "Bearer " + token
+        if self.direct_proxy:
+            outgoing["Host"] = self.target_authority
         data = content if content is not None else (
             json.dumps(json_body, separators=(",", ":"), ensure_ascii=False).encode()
             if json_body is not None else None
@@ -150,16 +183,20 @@ class SafetyGateway:
         if json_body is not None:
             outgoing.setdefault("Content-Type", "application/json")
         req = Request(url, data=data, headers=outgoing, method=method.upper())
+        if self.direct_proxy:
+            req.set_proxy(self.proxy_authority, "http")
         started = time.perf_counter()
         try:
-            response = _NO_REDIRECT_OPENER.open(req, timeout=self.timeout)
+            opener = _DIRECT_PROXY_OPENER if self.direct_proxy else _NO_REDIRECT_OPENER
+            response = opener.open(req, timeout=self.timeout)
             status, raw = response.status, response.read()
             response_headers = {k.lower(): v for k, v in response.headers.items()}
         except HTTPError as exc:
             status, raw = exc.code, exc.read()
             response_headers = {k.lower(): v for k, v in exc.headers.items()}
         except URLError as exc:
-            raise GatewayDenied(f"Shared gateway unavailable: {exc.reason}") from exc
+            message = "Burp proxy unavailable" if self.direct_proxy else "Shared gateway unavailable"
+            raise GatewayDenied(f"{message}: {exc.reason}") from exc
         elapsed = (time.perf_counter() - started) * 1000
         return status, raw, response_headers, round(elapsed, 3)
 
@@ -352,3 +389,6 @@ class SafetyGateway:
 
     def close(self) -> None:
         self._closed = True
+
+
+SafetyGateway = RunTraceClient

@@ -6,7 +6,10 @@ import json
 from types import SimpleNamespace
 
 from src.ingest import ingest_file
+from src.ingest.stage import stage_ingest
+from src.pipeline.context import RunContext
 from src.proxy.har_export import export_har
+from src.spec.analyzer.domain_map import LexicalRanker, load_registry
 from src.spec.loader import NormalizedOperation
 from conftest import entry, write_har
 
@@ -216,3 +219,55 @@ def test_ingest_har_export_round_trip_preserves_paths_methods_and_body_hashes(in
     assert [(event["method"], event["path"], event["raw_body_hash"]) for event in copied] == [
         (event["method"], event["path"], event["raw_body_hash"]) for event in source
     ]
+
+
+def test_ingest_stage_writes_run_scoped_domain_map_from_har(ingest_store, tmp_path, monkeypatch):
+    monkeypatch.setattr("src.ingest.stage.get_pipeline_domain_ranker", LexicalRanker)
+    inventory_dir = tmp_path / "test"
+    inventory_dir.mkdir()
+    inventory_path = inventory_dir / "inventory.yaml"
+    inventory_path.write_text(
+        'schema_version: "1.0.0"\ntarget_id: "test"\nactors:\n  - label: anonymous\n',
+        encoding="utf-8",
+    )
+    openapi_path = tmp_path / "openapi.yaml"
+    openapi_path.write_text(
+        """\
+openapi: 3.0.3
+info: {title: test, version: "1"}
+paths:
+  /tickets/{id}:
+    get:
+      operationId: getTicket
+      tags: [Tickets]
+      responses: {"200": {description: ok}}
+""",
+        encoding="utf-8",
+    )
+    har_path = write_har(
+        tmp_path / "tickets.har",
+        entry(
+            url="https://api.example.test/tickets/101",
+            response={"ticket_id": 101, "display_name": "private-example"},
+        ),
+    )
+    run_dir = tmp_path / "run"
+    ctx = RunContext(
+        run_id="ingest-run",
+        target_id="test",
+        run_dir=run_dir,
+        store=ingest_store,
+        inputs={"inventory": inventory_path, "openapi": openapi_path, "har": [har_path]},
+        config={"domain_map_registry": str(tmp_path / "shared-map.yaml")},
+    )
+
+    result = stage_ingest(ctx)
+
+    map_path = run_dir / "artifacts" / "domain-map.yaml"
+    registry = load_registry(map_path)
+    assert result.outputs["domain_map"] == str(map_path)
+    assert result.metrics["domain_map_apis"] == 1
+    assert registry["domains"]["tickets"]["operations"][0]["api_id"] == "GET /tickets/{id}"
+    saved_map = map_path.read_text(encoding="utf-8")
+    assert "private-example" not in saved_map
+    assert "101" not in saved_map

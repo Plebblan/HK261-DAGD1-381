@@ -8,9 +8,12 @@ map is updated with ``SentenceTransformerRanker``.
 
 from __future__ import annotations
 
+import os
 import re
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Mapping, Protocol, Sequence
+from urllib.parse import parse_qsl
 
 import yaml
 
@@ -28,20 +31,38 @@ class SimilarityRanker(Protocol):
 class SentenceTransformerRanker:
     """Sentence Transformers cosine similarity, loaded on the first comparison."""
 
-    def __init__(self, model_name: str = DEFAULT_MODEL) -> None:
+    def __init__(self, model_name: str = DEFAULT_MODEL, *, local_files_only: bool = False) -> None:
         self.model_name = model_name
+        self.local_files_only = local_files_only
         self.model = None
         self._embeddings: dict[str, Any] = {}
 
     def _load_model(self) -> Any:
         if self.model is None:
+            if self.local_files_only:
+                os.environ["HF_HUB_OFFLINE"] = "1"
+                os.environ["TRANSFORMERS_OFFLINE"] = "1"
             try:
                 from sentence_transformers import SentenceTransformer
             except ImportError as exc:  # pragma: no cover - optional dependency
                 raise RuntimeError(
                     "Install the semantic extra with `pip install -e '.[semantic]'`"
                 ) from exc
-            self.model = SentenceTransformer(self.model_name)
+            try:
+                self.model = SentenceTransformer(
+                    self.model_name,
+                    local_files_only=self.local_files_only,
+                )
+            except OSError as exc:
+                if self.local_files_only:
+                    raise RuntimeError(
+                        f"Sentence Transformer model {self.model_name!r} is not cached. "
+                        "Cache it before running the guarded pipeline with "
+                        "`uv run --extra semantic -- python -c 'from sentence_transformers "
+                        "import SentenceTransformer; from src.spec.analyzer.domain_map "
+                        "import DEFAULT_MODEL; SentenceTransformer(DEFAULT_MODEL)'`."
+                    ) from exc
+                raise
         return self.model
 
     def _embedding(self, text: str) -> Any:
@@ -55,8 +76,138 @@ class SentenceTransformerRanker:
         return max(0.0, min(1.0, similarity))
 
 
+@lru_cache(maxsize=1)
+def get_pipeline_domain_ranker() -> SentenceTransformerRanker:
+    """Share one lazy, offline model and its embedding cache across stages."""
+    return SentenceTransformerRanker(local_files_only=True)
+
+
+class LexicalRanker:
+    """Deterministic token-overlap ranker that needs no optional dependencies."""
+
+    _STOPWORDS = {
+        "api", "at", "body", "domain", "example", "field", "header", "named",
+        "path", "query", "request", "response", "shape", "type",
+    }
+
+    def score(self, left: str, right: str) -> float:
+        def tokens(text: str) -> set[str]:
+            separated = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+            return {
+                token for token in re.findall(r"[a-z0-9]+", separated.lower())
+                if token not in self._STOPWORDS
+            }
+
+        a, b = tokens(left), tokens(right)
+        union = a | b
+        return len(a & b) / len(union) if union else 0.0
+
+
 def _operation_id(method: str, path: str) -> str:
     return f"{method.upper()} {path}"
+
+
+def _operation_value(operation: Any, attribute: str, mapping_key: str) -> Any:
+    if isinstance(operation, Mapping):
+        return operation.get(mapping_key)
+    return getattr(operation, attribute, None)
+
+
+def domain_key_for_operation(
+    operation: Any, registry: Mapping[str, Any] | None = None,
+) -> str:
+    """Use an existing domain, the first OpenAPI tag, or the first resource path segment."""
+    method = str(_operation_value(operation, "method", "method") or "").upper()
+    path = str(_operation_value(operation, "route_template", "path") or "").strip()
+    api_id = _operation_id(method, path)
+    for domain, entry in sorted(((registry or {}).get("domains") or {}).items()):
+        if any(item.get("api_id") == api_id for item in entry.get("operations", [])):
+            return str(domain)
+
+    tags = _operation_value(operation, "tags", "tags") or ()
+    for tag in tags:
+        slug = re.sub(r"[^a-z0-9]+", "_", str(tag).lower()).strip("_")
+        if slug:
+            return slug
+
+    generic_segments = {"api", "openapi", "private", "public", "rest", "service", "services", "v1", "v2", "v3"}
+    for segment in path.strip("/").split("/"):
+        if not segment or segment.startswith("{") or segment.lower() in generic_segments:
+            continue
+        slug = re.sub(r"[^a-z0-9]+", "_", segment.lower()).strip("_")
+        if slug:
+            return slug
+    return "untagged"
+
+
+def api_example_for_operation(
+    operation: Any,
+    domain_key: str,
+    *,
+    request_path_params: Mapping[str, Any] | None = None,
+    query: Mapping[str, Any] | None = None,
+    request_headers: Mapping[str, Any] | None = None,
+    request_body: Any = None,
+    response_headers: Mapping[str, Any] | None = None,
+    response_body: Any = None,
+) -> dict[str, Any]:
+    """Build the transient example shape consumed by ``add_api``."""
+    return {
+        "domain_key": domain_key,
+        "method": _operation_value(operation, "method", "method"),
+        "path": _operation_value(operation, "route_template", "path"),
+        "summary": _operation_value(operation, "summary", "summary"),
+        "description": _operation_value(operation, "description", "description"),
+        "request": {
+            "path_params": dict(request_path_params or {}),
+            "query": dict(query or {}),
+            "headers": dict(request_headers or {}),
+            "body": request_body,
+        },
+        "response": {
+            "headers": dict(response_headers or {}),
+            "body": response_body,
+        },
+    }
+
+
+def _path_parameters(route_template: str, path: str) -> dict[str, str]:
+    template_parts = route_template.strip("/").split("/") if route_template.strip("/") else []
+    path_parts = path.split("?", 1)[0].strip("/").split("/") if path.strip("/") else []
+    if len(template_parts) != len(path_parts):
+        return {}
+    values = {}
+    for template_part, path_part in zip(template_parts, path_parts):
+        match = re.fullmatch(r"\{([^{}]+)\}", template_part)
+        if match:
+            values[match.group(1)] = path_part
+    return values
+
+
+def api_example_from_event(
+    event: Mapping[str, Any], operation: Any, domain_key: str,
+) -> dict[str, Any]:
+    """Build an example from a redacted imported event without persisting its values."""
+    request = event.get("request_redacted") or {}
+    if not isinstance(request, Mapping):
+        request = {}
+    response_metadata = event.get("response_metadata") or {}
+    if not isinstance(response_metadata, Mapping):
+        response_metadata = {}
+    raw_query = str(event.get("query") or "")
+    return api_example_for_operation(
+        operation,
+        domain_key,
+        request_path_params=_path_parameters(
+            str(_operation_value(operation, "route_template", "path") or ""),
+            str(event.get("path") or ""),
+        ),
+        query=dict(parse_qsl(raw_query, keep_blank_values=True)),
+        request_headers=request.get("headers") or {},
+        request_body=request.get("body"),
+        response_headers=response_metadata.get("headers") or {},
+        response_body=event.get("response_redacted"),
+    )
 
 
 def _field_type(value: Any) -> str:
@@ -161,7 +312,7 @@ def _field_text(domain: str, api: Mapping[str, Any], field: Mapping[str, Any]) -
     )
 
 
-def _compatible_types(source: str, target: str) -> bool:
+def compatible_types(source: str, target: str) -> bool:
     if source == target:
         return True
     return {source, target} <= {"integer", "number"}
@@ -180,7 +331,7 @@ def _correlation_score(
         _field_text(source_domain, source_api, source),
         _field_text(target_domain, target_api, target),
     )
-    type_ok = _compatible_types(str(source["type"]), str(target["type"]))
+    type_ok = compatible_types(str(source["type"]), str(target["type"]))
     shape_ok = source["value_shape"] == target["value_shape"]
     # Semantics carries the majority of the score; schema/shape are supporting
     # signals and incompatible types impose a penalty.
@@ -267,6 +418,25 @@ def load_registry(path: str | Path) -> dict[str, Any]:
     return data
 
 
+def _merge_fields(
+    existing: list[Mapping[str, Any]], incoming: list[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    fields: dict[tuple[str, str], dict[str, Any]] = {
+        (str(item["location"]), str(item["path"])): dict(item) for item in existing
+    }
+    for item in incoming:
+        key = (str(item["location"]), str(item["path"]))
+        previous = fields.get(key)
+        if previous is None:
+            fields[key] = dict(item)
+            continue
+        if previous.get("type") != item.get("type"):
+            previous["type"] = "unknown"
+        if previous.get("value_shape") != item.get("value_shape"):
+            previous["value_shape"] = "varied"
+    return [fields[key] for key in sorted(fields)]
+
+
 def add_api(
     registry: dict[str, Any],
     api: Mapping[str, Any],
@@ -274,14 +444,17 @@ def add_api(
     *,
     limit_per_source: int = 20,
     minimum_score: float = 0.0,
+    merge_fields: bool = False,
+    recompute: bool = True,
 ) -> dict[str, Any]:
-    """Upsert one API example by domain + method/path and recalculate ranks."""
+    """Upsert one API example, optionally merging observed fields and deferring reranking."""
     domain = str(api.get("domain_key") or "").strip()
     method = str(api.get("method") or "").upper().strip()
     path = str(api.get("path") or "").strip()
     if not domain or not method or not path:
         raise ValueError("API input requires domain_key, method, and path")
-    if method != "GET":
+    request_body = (api.get("request") or {}).get("body")
+    if method != "GET" and not isinstance(request_body, (Mapping, list)):
         operation = {
             "api_id": _operation_id(method, path), "method": method, "path": path,
             "status": "pending_examples", "fields": [],
@@ -296,16 +469,74 @@ def add_api(
     domains = registry.setdefault("domains", {})
     entry = domains.setdefault(domain, {"operations": []})
     operations = entry.setdefault("operations", [])
+    previous = next((item for item in operations if item.get("api_id") == operation["api_id"]), None)
+    if merge_fields and previous is not None:
+        if operation["status"] == "pending_examples" and previous.get("status") == "active":
+            operation = {
+                **previous,
+                "fields": [dict(item) for item in previous.get("fields", [])],
+            }
+        elif operation["status"] == "active" and previous.get("status") == "active":
+            operation["fields"] = _merge_fields(previous.get("fields", []), operation["fields"])
+            operation["summary"] = operation.get("summary") or previous.get("summary")
+            operation["description"] = operation.get("description") or previous.get("description")
     operations[:] = [item for item in operations if item.get("api_id") != operation["api_id"]]
     operations.append(operation)
     operations.sort(key=lambda item: item["api_id"])
-    if operation["status"] == "active":
+    if operation["status"] == "active" and recompute:
         recompute_correlations(
             registry, ranker,
             limit_per_source=limit_per_source,
             minimum_score=minimum_score,
         )
     return operation
+
+
+def add_har_apis(
+    registry: dict[str, Any],
+    operations: Sequence[Any],
+    events: Sequence[Mapping[str, Any]],
+    ranker: SimilarityRanker,
+) -> int:
+    """Accumulate API fields from matched HAR events and recompute correlations once."""
+    operations_by_id = {str(operation.operation_id): operation for operation in operations}
+    seen: set[tuple[str, str]] = set()
+    has_active_fields = False
+    for event in events:
+        if event.get("origin") != "import":
+            continue
+        operation = operations_by_id.get(str(event.get("operation_id") or ""))
+        if operation is None:
+            continue
+        domain = domain_key_for_operation(operation, registry)
+        api = api_example_from_event(event, operation, domain)
+        result = add_api(registry, api, ranker, merge_fields=True, recompute=False)
+        seen.add((domain, str(result["api_id"])))
+        has_active_fields = has_active_fields or bool(result["fields"])
+    if has_active_fields:
+        recompute_correlations(registry, ranker)
+    return len(seen)
+
+
+def add_runtime_api(
+    registry: dict[str, Any],
+    operation: Any,
+    *,
+    request_body: Any,
+    response_body: Any,
+    ranker: SimilarityRanker,
+) -> dict[str, Any]:
+    """Merge a successful runtime request/response into the in-memory run map."""
+    api = api_example_for_operation(
+        operation,
+        domain_key_for_operation(operation, registry),
+        request_body=request_body,
+        response_body=response_body,
+    )
+    result = add_api(registry, api, ranker, merge_fields=True, recompute=False)
+    if result["status"] == "active":
+        recompute_correlations(registry, ranker)
+    return result
 
 
 def summarize_operation(registry: Mapping[str, Any], domain: str, api_id: str) -> dict[str, Any]:
