@@ -1,0 +1,54 @@
+schema_version: "1.0.0"
+target_id: crAPI
+
+hosts:
+  - base_url: https://127.0.0.1:8443
+
+roles:
+  - {name: user}
+
+actors:
+  - label: owner_a
+    role: user
+    identifiers:
+      email: test@example.com
+    sessions:
+      - session_id: owner-a-1
+        password: "Test!123"
+  - label: user_b
+    role: user
+    identifiers:
+      email: haha@haha.com
+    sessions:
+      - session_id: user-b-1
+        password: "Password123!"
+
+auth:
+  login_operation: login
+  body:
+    email: "{identifier.email}"
+    password: "{secret}"
+  token_from: "$.token"
+  inject: bearer
+
+resources:
+  - name: vehicle
+    id_params: [vehicleId]
+  - name: community_post
+    id_params: [postId]
+    schemas: ["#/components/schemas/Post"]
+  - name: mechanic_report
+    id_params: [report_id]
+  - name: video
+    id_params: [video_id]
+  - name: order
+    id_params: [order_id]
+    schemas: ["#/components/schemas/Order"]
+
+seed_objects:
+  - {resource: vehicle, id: 4, owner: owner_a}
+  - {resource: community_post, id: aW44HLfyXxFjc8YQUhtrdk, owner: owner_a}
+  - {resource: mechanic_report, id: 13, owner: owner_a}
+  - {resource: video, id: 4, owner: owner_a}
+  - {resource: order, id: 12, owner: owner_a, state: delivered}
+  - {resource: order, id: 13, owner: owner_a, state: "return pending"}
