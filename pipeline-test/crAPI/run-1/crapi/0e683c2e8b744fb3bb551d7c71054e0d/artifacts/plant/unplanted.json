@@ -1,0 +1,109 @@
+{
+  "unplanted": [
+    {
+      "operation_id": "add_vehicle",
+      "reason": "not_observable",
+      "resource": "add_vehicle"
+    },
+    {
+      "operation_id": "apply_coupon",
+      "reason": "not_observable",
+      "resource": "apply_coupon"
+    },
+    {
+      "operation_id": "signup",
+      "reason": "not_observable",
+      "resource": "auth-signup"
+    },
+    {
+      "operation_id": "change_email",
+      "reason": "not_observable",
+      "resource": "change-email"
+    },
+    {
+      "operation_id": "contact_mechanic",
+      "reason": "not_observable",
+      "resource": "contact_mechanic"
+    },
+    {
+      "operation_id": "forgot_password",
+      "reason": "auth_operation",
+      "resource": "forget-password"
+    },
+    {
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "resource": "login"
+    },
+    {
+      "operation_id": "mechanic_signup",
+      "reason": "not_observable",
+      "resource": "mechanic-signup"
+    },
+    {
+      "operation_id": "add_new_coupon",
+      "reason": "not_observable",
+      "resource": "new-coupon"
+    },
+    {
+      "operation_id": "create_order",
+      "reason": "not_observable",
+      "resource": "orders"
+    },
+    {
+      "operation_id": "update_profile_pic",
+      "reason": "not_observable",
+      "resource": "pictures"
+    },
+    {
+      "operation_id": "create_post",
+      "reason": "not_observable",
+      "resource": "posts"
+    },
+    {
+      "operation_id": "vehicle_resend_email",
+      "reason": "not_observable",
+      "resource": "resend_email"
+    },
+    {
+      "operation_id": "reset_password",
+      "reason": "not_observable",
+      "resource": "reset-password"
+    },
+    {
+      "operation_id": "upload_profile_video",
+      "reason": "not_observable",
+      "resource": "user-videos"
+    },
+    {
+      "operation_id": "check_otp_v2",
+      "reason": "not_observable",
+      "resource": "v2-check-otp"
+    },
+    {
+      "operation_id": "login_with_token_v2_7",
+      "reason": "auth_operation",
+      "resource": "v2.7-user-login-with-token"
+    },
+    {
+      "operation_id": "check_otp_v3",
+      "reason": "not_observable",
+      "resource": "v3-check-otp"
+    },
+    {
+      "operation_id": "login_with_token",
+      "reason": "auth_operation",
+      "resource": "v4.0-user-login-with-token"
+    },
+    {
+      "operation_id": "validate_coupon",
+      "reason": "not_observable",
+      "resource": "validate-coupon"
+    },
+    {
+      "operation_id": "verify_email_token",
+      "reason": "auth_operation",
+      "resource": "verify-email-token"
+    }
+  ]
+}

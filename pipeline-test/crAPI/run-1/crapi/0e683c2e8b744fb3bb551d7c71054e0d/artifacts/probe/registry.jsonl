@@ -1,0 +1,4 @@
+{"creator_actor": "owner_a", "creator_session": "owner-a-1", "object_id": "3", "origin": "plant", "producing_event_id": "32bfe432734444fb833c947f4c3cd0d4", "resource": "products", "sequence_id": null, "tenant": null}
+{"creator_actor": "owner_a", "creator_session": "owner-a-1", "object_id": "4", "origin": "plant", "producing_event_id": "1900242a6a634c408f1a12f980b04083", "resource": "products", "sequence_id": null, "tenant": null}
+{"creator_actor": "user_b", "creator_session": "user-b-1", "object_id": "5", "origin": "plant", "producing_event_id": "78fffaffd23b4d0a8f275daea95a8f35", "resource": "products", "sequence_id": null, "tenant": null}
+{"creator_actor": "user_b", "creator_session": "user-b-1", "object_id": "6", "origin": "plant", "producing_event_id": "b6cbd1337a414bbeac345cd3102b0f7e", "resource": "products", "sequence_id": null, "tenant": null}

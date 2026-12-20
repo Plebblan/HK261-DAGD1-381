@@ -1,0 +1,79 @@
+{
+  "conflicts": [],
+  "tags": {
+    "get_dashboard": {
+      "evidence": [
+        "7c11efd3342a4bf6b740674c347a8110"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_orders": {
+      "evidence": [
+        "471b0a8d48c346af8d092f4ac5302395"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_products": {
+      "evidence": [
+        "dd786161f29f4e688975371350c51583"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_recent_posts": {
+      "evidence": [
+        "7fdb78c75cf44475adc8448bea08d462"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_service_requests_for_mechanic": {
+      "evidence": [
+        "ccc587524c274ab4bb9ed12b185485ad"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_vehicles": {
+      "evidence": [
+        "6f56a8e4d92b487292fef81f6eef7d66"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_workshop_qr_code": {
+      "evidence": [
+        "52e8780fe40c43ddb1bc18a0250cfc43"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_workshop_users_all": {
+      "evidence": [
+        "0d98189bb45a4b6ead5f83ffacbbb240"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    }
+  },
+  "tags_hash": "dda3e316443d6c2a187a0839cbf65117dcb0a4f103f3be5461ea4ab80d5d3982",
+  "version": "0.1.0"
+}

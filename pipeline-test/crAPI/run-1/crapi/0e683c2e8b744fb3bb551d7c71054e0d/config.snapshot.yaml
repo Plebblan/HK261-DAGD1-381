@@ -1,0 +1,22 @@
+target_id: crapi
+target:
+  base_url: https://127.0.0.1:8443
+openapi:
+  source: https://127.0.0.1:8443/openapi-source.json
+scope:
+  in_scope_hosts:
+  - 127.0.0.1:8443
+  out_of_scope_default: block
+undocumented_policy: block
+extra_methods: []
+excluded_operations: []
+budgets:
+  max_requests_per_run: 5000
+  rate_per_second: 10
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
+dry_run: false

@@ -1,0 +1,53 @@
+{
+  "ready_check": {
+    "live": [
+      "owner_a/owner-a-1",
+      "user_b/user-b-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "sacrificial_objects": [],
+  "skipped": [
+    {
+      "object_ref": null,
+      "operation_id": "convert_profile_video",
+      "reason": "object_ref_not_fillable",
+      "target_inputs": [
+        "video_id"
+      ]
+    },
+    {
+      "object_ref": null,
+      "operation_id": "create_service_report",
+      "reason": "object_ref_not_fillable",
+      "target_inputs": [
+        "mechanic_code",
+        "problem_details",
+        "vin"
+      ]
+    },
+    {
+      "object_ref": {
+        "basis": "id_name",
+        "in": "query",
+        "name": "report_id",
+        "pointer": null
+      },
+      "operation_id": "get_report_byID",
+      "reason": "object_ref_not_fillable",
+      "target_inputs": [
+        "report_id"
+      ]
+    }
+  ],
+  "surprise": null,
+  "tags": {
+    "read": 8
+  },
+  "tags_hash": "dda3e316443d6c2a187a0839cbf65117dcb0a4f103f3be5461ea4ab80d5d3982",
+  "unverified_no_target_gets": [
+    "get_mechanics"
+  ],
+  "writes_classified": false
+}

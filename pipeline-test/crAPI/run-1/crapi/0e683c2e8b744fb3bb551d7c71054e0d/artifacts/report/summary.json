@@ -1,0 +1,97 @@
+{
+  "findings": {},
+  "refusals": {},
+  "replay_files": 0,
+  "review_entries": 0,
+  "run_id": "0e683c2e8b744fb3bb551d7c71054e0d",
+  "secondary_findings": {},
+  "unavailable_sessions": {},
+  "unjudged": {},
+  "unplanted": [
+    [
+      "add_new_coupon",
+      "not_observable"
+    ],
+    [
+      "add_vehicle",
+      "not_observable"
+    ],
+    [
+      "apply_coupon",
+      "not_observable"
+    ],
+    [
+      "change_email",
+      "not_observable"
+    ],
+    [
+      "check_otp_v2",
+      "not_observable"
+    ],
+    [
+      "check_otp_v3",
+      "not_observable"
+    ],
+    [
+      "contact_mechanic",
+      "not_observable"
+    ],
+    [
+      "create_order",
+      "not_observable"
+    ],
+    [
+      "create_post",
+      "not_observable"
+    ],
+    [
+      "forgot_password",
+      "auth_operation"
+    ],
+    [
+      "login",
+      "auth_operation"
+    ],
+    [
+      "login_with_token",
+      "auth_operation"
+    ],
+    [
+      "login_with_token_v2_7",
+      "auth_operation"
+    ],
+    [
+      "mechanic_signup",
+      "not_observable"
+    ],
+    [
+      "reset_password",
+      "not_observable"
+    ],
+    [
+      "signup",
+      "not_observable"
+    ],
+    [
+      "update_profile_pic",
+      "not_observable"
+    ],
+    [
+      "upload_profile_video",
+      "not_observable"
+    ],
+    [
+      "validate_coupon",
+      "not_observable"
+    ],
+    [
+      "vehicle_resend_email",
+      "not_observable"
+    ],
+    [
+      "verify_email_token",
+      "auth_operation"
+    ]
+  ],
+  "unverified_liveness": []
+}
