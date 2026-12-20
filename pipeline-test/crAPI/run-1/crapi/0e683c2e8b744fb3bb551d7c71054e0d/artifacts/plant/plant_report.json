@@ -1,0 +1,20 @@
+{
+  "budget_exhausted": false,
+  "failures": {},
+  "planted_objects": 4,
+  "planted_types": [
+    "products"
+  ],
+  "ready_check": {
+    "live": [
+      "owner_a/owner-a-1",
+      "user_b/user-b-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "stopped": false,
+  "targets": 1,
+  "unplanted": 21,
+  "unverified_liveness": []
+}

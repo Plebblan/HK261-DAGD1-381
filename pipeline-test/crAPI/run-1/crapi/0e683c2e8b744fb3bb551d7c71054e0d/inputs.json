@@ -1,0 +1,16 @@
+{
+  "openapi": {
+    "path": "lab-apps/crAPI/docs/openapi-spec/crapi-openapi-spec.json",
+    "sha256": "9d57e0e76348a9a6bdff2c841ce791bb9de604a316b724074a998e3c484a4ace"
+  },
+  "har": [
+    {
+      "path": "pipeline-test/crAPI/burp_http.har",
+      "sha256": "e2901bb2943f7f91b909dbf09349a973c788c791a841da0fad32cd5efcc1130c"
+    }
+  ],
+  "inventory": {
+    "path": "pipeline-test/crAPI/inventory.yaml",
+    "sha256": "e2c65392cb2e008ac5a6fa46d257392b7fc3c3294b0727b5dbf781b9cf96dd0c"
+  }
+}
