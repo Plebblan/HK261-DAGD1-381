@@ -1,0 +1,72 @@
+schema_version: "1.0.0"
+target_id: custom
+hosts:
+  - {base_url: "http://127.0.0.1:8000"}
+auth:
+  login_operation: "POST /__lab/auth/token"
+  body: {Email: "{identifier.email}", Password: "{secret}"}
+  token_from: $.Token
+actors:
+  - label: actor-customer-a
+    role: customer
+    tenant: tenant-a
+    sessions:
+      - {session_id: actor-customer-a-1, password: lab123}
+      - {session_id: actor-customer-a-2, password: lab123}
+    identifiers:
+      email: customer-a@lab.test
+      id: actor-customer-a
+  - label: actor-customer-a2
+    role: customer
+    tenant: tenant-a
+    sessions:
+      - {session_id: actor-customer-a2-1, password: lab123}
+      - {session_id: actor-customer-a2-2, password: lab123}
+    identifiers:
+      email: customer-a2@lab.test
+      id: actor-customer-a2
+  - label: actor-customer-b
+    role: customer
+    tenant: tenant-b
+    sessions:
+      - {session_id: actor-customer-b-1, password: lab123}
+      - {session_id: actor-customer-b-2, password: lab123}
+    identifiers:
+      email: customer-b@lab.test
+      id: actor-customer-b
+  - label: actor-support-a
+    role: support
+    tenant: tenant-a
+    sessions:
+      - {session_id: actor-support-a-1, password: lab123}
+      - {session_id: actor-support-a-2, password: lab123}
+    identifiers:
+      email: support-a@lab.test
+      id: actor-support-a
+  - label: actor-admin-a
+    role: admin
+    tenant: tenant-a
+    sessions:
+      - {session_id: actor-admin-a-1, password: lab123}
+      - {session_id: actor-admin-a-2, password: lab123}
+    identifiers:
+      email: admin-a@lab.test
+      id: actor-admin-a
+  - label: actor-supplier-a
+    role: supplier
+    tenant: tenant-a
+    sessions:
+      - {session_id: actor-supplier-a-1, password: lab123}
+      - {session_id: actor-supplier-a-2, password: lab123}
+    identifiers:
+      email: supplier-a@lab.test
+      id: actor-supplier-a
+  - label: actor-supplier-b
+    role: supplier
+    tenant: tenant-b
+    sessions:
+      - {session_id: actor-supplier-b-1, password: lab123}
+      - {session_id: actor-supplier-b-2, password: lab123}
+    identifiers:
+      email: supplier-b@lab.test
+      id: actor-supplier-b
