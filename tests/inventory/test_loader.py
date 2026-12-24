@@ -143,14 +143,15 @@ def test_environment_credential_resolves_at_call_time(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "relative",
     [
-        "tenantdesk/inventory.yaml",
-        "shopflow/inventory.yaml",
+        "custom1/tenantdesk/inventory.yaml",
+        "custom1/shopflow/inventory.yaml",
         "custom/inventory.yaml",
+        "crAPI/inventory.yaml"
     ],
 )
 def test_shipped_inventories_load(relative: str) -> None:
     root = Path(__file__).resolve().parents[2]
-    inventory = load_inventory(root / "config" / relative)
+    inventory = load_inventory(root / "pipeline-test" / relative)
     assert "anonymous" in inventory.actors
 
 
