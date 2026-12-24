@@ -1,6 +1,6 @@
 # Source tree
 
-Implementation of the tool described in `docs/Workflows/Architecture.md` and `docs/Workflows/architecture_indepth.md`.
+Implementation of the tool described in `docs/Workflows/Architecture.md` and, per module, `docs/Workflows/Architecture/`.
 
 ```text
 src/
@@ -44,7 +44,7 @@ The lab mitmproxy recorder is not part of `src/`; it lives in `lab-apps/tools/re
 
 ## Running the pipeline
 
-The entry point is `src/cli.py` (design: `docs/Workflows/architecture_indepth.md` §11.3).
+The entry point is `src/cli.py` (design: `docs/Workflows/Architecture/pipeline/entry-point.md`).
 
 ### Install
 
