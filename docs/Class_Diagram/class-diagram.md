@@ -953,4 +953,4 @@ Names ending in `_` (`SessionManager_`, `ModelVN_`, `ModelElement_`, `ProbeSeque
 
 ## Source basis
 
-`docs/Contracts/README.md`, `docs/Contracts/INVENTORY.md`, `docs/Taxonomy/families.yaml`, `docs/Workflows/Architecture.md`, `docs/Workflows/workflow.md`, `docs/Workflows/architecture_indepth.md` (§2, §5.5, §8, §9, §10), and the class/type definitions under `src/`. The planning-pipeline tracker also uses `docs/Workflows/decisions.md` (DR21, DR33–DR36, DR42–DR50, Q-19, Q-71 to Q-97) and `docs/Workflows/phase2_ai_proposal.md` §3.
+`docs/Contracts/README.md`, `docs/Contracts/INVENTORY.md`, `docs/Taxonomy/families.yaml`, `docs/Workflows/Architecture.md`, `docs/Workflows/workflow.md`, `docs/Workflows/Architecture/` (in-depth §2, §5.5, §8, §9, §10), and the class/type definitions under `src/`. The planning-pipeline tracker also uses `docs/Workflows/decisions.md` (DR21, DR33–DR36, DR42–DR50, Q-19, Q-71 to Q-97) and `docs/Workflows/phase2_ai_proposal.md` §3.

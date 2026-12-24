@@ -1,6 +1,6 @@
-# Decisions, Problems and Open Questions (v0.41)
+# Decisions, Problems and Open Questions (v0.42)
 
-Companion to `Architecture.md` (current design) and `architecture_indepth.md` (module details and planning). This file is the single place for what was decided, why, what is wrong today, and what is still open.
+Companion to `Architecture.md` (current design) and `architecture_indepth.md` (index of the module details in `Architecture/`, cited as "in-depth §N"). This file is the single place for what was decided, why, what is wrong today, and what is still open.
 
 ID schemes: **DR#** decision record · **Q#** question (resolved or open) · **PR#** known problem. AU-# items refer to `related_works.md` §9.
 
@@ -402,3 +402,4 @@ Owner rulings 2026-12-15 (Q-54 to Q-60): separate `control.jsonl`; `run` 1.1.0 a
 | v0.39 | Q-98 accepted (F3-R readers and evidence level; crawler stays optional); contracts README wording fixed (no version change); inventory loader reads the full 1.0.0 contract (PR-18, PR-22 closed) |
 | v0.40 | Q-99 to Q-101 accepted (S8 oracle: secondary Finding verdicts, 400/5xx on an attack, provisional flag); event contract 1.0.2 / bundle 1.2.1 (build-phase events, Q-66) |
 | v0.41 | Q-102 accepted (object id location `object_ref` in `resources.json`); Q-77 amended (object target in any location; off-path GETs skipped as `object_ref_not_fillable` until request filling exists) |
+| v0.42 | `architecture_indepth.md` split into `Architecture/`, one folder per module (owner request 2026-12-24); section numbers unchanged, `architecture_indepth.md` is now the index; §15 Planning retired by the owner; no decision changed |
