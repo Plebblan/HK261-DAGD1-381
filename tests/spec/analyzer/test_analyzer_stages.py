@@ -171,3 +171,50 @@ def test_query_filter_of_a_reading_get_is_not_a_mass_assignment_candidate():
 def test_query_input_of_a_writing_get_is_a_mass_assignment_candidate():
     create = _operation("create_report", "GET", "/reports/create", params=[("owner_id", "query")], response=_object(owner_id={"type": "string"}))
     assert {"operation_id": "create_report", "field_name": "owner_id"} in classify_fields(_spec(create))["mass_assignment_candidates"]
+
+
+def _field_signals(spec, *responses):
+    """(field name, classification) -> signals, after each (actor, response body) pair was observed."""
+    events = [{"origin": "import", "actor": actor, "response_redacted": body} for actor, body in responses]
+    return {(row["field_name"], row["classification"]): row["signals"] for row in classify_fields(spec, events)["fields"]}
+
+
+def test_fields_of_a_top_level_list_response_are_signaled():
+    response = [{"flag": True}, {"flag": False}]
+    expected = {("flag", "server_controlled"): ("har_undeclared",)}
+    assert _field_signals(_spec(), ("a", response)) == expected
+    assert _field_signals(_spec(), ("a", json.dumps(response))) == expected
+
+
+def test_camel_case_response_fields_keep_their_observations():
+    signals = _field_signals(_spec(), ("a", {"secretFlag": 1}), ("b", {"data": {"secretFlag": 1}}))
+    assert signals == {
+        ("secretFlag", "server_controlled"): ("har_undeclared",),
+        ("secretFlag", "sensitive_candidate"): ("per_actor_presence_difference",),
+    }
+
+
+def test_declared_field_is_not_undeclared_because_another_case_was_observed():
+    create = _operation("create_order", "POST", "/orders", request=_object(Quantity={"type": "integer"}))
+    signals = _field_signals(_spec(create), ("a", {"quantity": 2}))
+    assert ("quantity", "server_controlled") in signals
+    assert ("Quantity", "server_controlled") not in signals
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("role", "ownership_bearing"), ("Role", "ownership_bearing"), ("userRole", "ownership_bearing"),
+    ("admin", "ownership_bearing"), ("isAdmin", "ownership_bearing"), ("is-admin", "ownership_bearing"),
+    ("ISADMIN", "ownership_bearing"), ("OwnerID", "ownership_bearing"), ("TenantID", "ownership_bearing"),
+    ("userId", "ownership_bearing"), ("userid", "ownership_bearing"),
+    ("Price", "sensitive_candidate"), ("discountPct", "sensitive_candidate"), ("costInternal", "sensitive_candidate"),
+    ("username", None), ("userAgent", None), ("status_code", None),
+])
+def test_name_patterns_match_in_any_naming_style(name, expected):
+    signals = _field_signals(_spec(), ("a", {name: "x"}))
+    assert [kind for (_, kind), fired in signals.items() if "name_pattern" in fired] == ([expected] if expected else [])
+
+
+def test_camel_case_owner_field_of_a_write_is_a_mass_assignment_candidate():
+    owner = _object(ownerId={"type": "string"})
+    create = _operation("create_order", "POST", "/orders", request=owner, response=owner)
+    assert classify_fields(_spec(create))["mass_assignment_candidates"] == [{"operation_id": "create_order", "field_name": "ownerId"}]
