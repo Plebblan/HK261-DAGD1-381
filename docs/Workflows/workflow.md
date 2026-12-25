@@ -2,7 +2,7 @@
 
 Status: living document. v0.10 (2026-12-18) applies DR50 (design-gap Block 5): replay files, review-queue format, baselines outside the system; the review write-back loop and automatic replay are pending (Q-92 to Q-97). v0.9 (2026-12-18) applies DR49 (design-gap Block 4): scoped lists give the strong tier, no `medium` tier or `probed` status, inventory always wins, F5 mining from HAR traces confirmed in S5, source-state paths (Q-87 to Q-91). v0.8 (2026-12-18) applies DR48 (design-gap Block 3): `terminal_planted`, runtime trust for spec-only operations, plant success needs a readback, `read_only` sends no writes (Q-83 to Q-86). v0.7 (2026-12-18) applies DR47 (design-gap Block 2): session handling, liveness by identity read, `hosts` not scope, `seed_id` default (Q-78 to Q-82). v0.6 (2026-12-18) applies DR46 (design-gap Block 1): resource map `resources.json`, actor context, label-fallback binding, two-tier E1, GETs without an object target (Q-72 to Q-77). v0.5 (2026-12-15) applies DR44: the gateway checks scope and the allowlist only; destructiveness and approval are decided by the stage before sending. v0.4 (2026-12-14) applies the owner's rulings of 2026-12-14: case examples come from public applications instead of the project's lab apps, no reset switch is assumed (DR11), imported HAR seeds the crawler (DR38), `valid_request` (Q-39) and the crawler unsafe-method guard (DR37) are accepted, and S4 gets a worked example. v0.3 (2026-12-13) applies the owner's rulings on `lint_against`, the restoration trigger and crawler scope. v0.2 was rewritten on 2026-12-13 to conform to the frozen `docs/Taxonomy/families.yaml`, which is the permanent base: where this file and families.yaml disagree, families.yaml wins and this file is the bug. It supersedes v0.1 and applies the pending amendments listed in `decisions.md` §5.
 
-Companion documents: `Architecture.md` (structure), `architecture_indepth.md` (module internals and contracts), `decisions.md` (decision log, rationale, problems). This file holds the workflow semantics: stages, oracle inputs, probe templates, verdict rules and evidence.
+Companion documents: `Architecture.md` (structure), `architecture_indepth.md` (index of module internals and contracts, one folder per module under `Architecture/`), `decisions.md` (decision log, rationale, problems). This file holds the workflow semantics: stages, oracle inputs, probe templates, verdict rules and evidence.
 
 **Tags.** **[CORE]** needed for the Phase 1 deliverable · **[OPTIONAL]** if time allows; the design must not depend on it. Deferred and dropped modules are not described here; see `decisions.md` §1.1.
 
@@ -82,7 +82,7 @@ The system accepts exactly three inputs. Everything else is inferred or discover
 | S8 oracle | no | `model_vN`, evidence, registry | findings | CORE |
 | S9 report | no | findings | review queue, exports | CORE |
 
-Stages never call each other; they communicate through the store and the run folder. Traffic stages refuse to start without an allowlist, an active egress guard and a configured isolation mode. [T] `architecture_indepth.md` §11.
+Stages never call each other; they communicate through the store and the run folder. Traffic stages refuse to start without an allowlist, an active egress guard and a configured isolation mode. [T] `Architecture/pipeline/README.md` (in-depth §11).
 
 ---
 
@@ -122,7 +122,7 @@ Why the benign-intent argument supports seeding but not trust:
    - `readOnly: true` in OpenAPI;
    - seen in HAR but undeclared in any schema;
    - request schema allows `additionalProperties`;
-   - name or value heuristics (`role`, `is_admin`, `owner_id`, `user_id`, `tenant_id`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`);
+   - name or value heuristics, matched on the name in snake_case (`*admin*`, `*role*`, `*tenant*`, `*owner*`, `*user_id*`, `*userid*`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`; `*` is any run of characters; Q-103);
    - present for one actor's responses and absent for another's.
 
    [P] Corradini et al. ICSE 2023 (mass-assignment candidates are read-only fields revealed by clustering operations on the same resource, i.e. response-only fields; `related_works.md` C3.1, abstract-level). The undocumented-field and heuristic rows are not from that paper: [A] based on the assumption that undocumented and privilege-named fields are the likeliest restricted properties (they rank, never decide); [T] D8. Heuristic lists are tuned on development apps only and frozen before held-out runs. [T] Q-10.
@@ -384,7 +384,7 @@ Common to every family (`families.yaml` `evidence_common`): redacted `request` a
 
 Definitions (Q-44, accepted 2026-12-14; field names stay as frozen in families.yaml):
 - **`seed`**: the identifier of the target's initial state the run started from (its start-state id, stored as `runs.seed_id`), e.g. the label of a seeded database, set by the tester in the configuration (`seed_id`); unset, it is `unlabeled-<run start, ISO UTC>`, so runs whose start state nobody named never compare as equal (Q-82). It is not a random-number seed (Phase 1 is deterministic and uses none), not a HAR or crawler seed (DR38), and not an inventory `seed_object`.
-- **`action_id`**: `<sequence_id>:<step_idx>`, the zero-based position of the request in its probe sequence (step 0 is the first request of the sequence's prefix chain). It is unique within a run and identical across replays of the same sequence. The schema and the producer of each item are in `architecture_indepth.md` §10.4. [T] families.yaml.
+- **`action_id`**: `<sequence_id>:<step_idx>`, the zero-based position of the request in its probe sequence (step 0 is the first request of the sequence's prefix chain). It is unique within a run and identical across replays of the same sequence. The schema and the producer of each item are in `Architecture/oracle/README.md` (in-depth §10.4). [T] families.yaml.
 
 ### 8.2 Secondary classes
 Reported separately, outside primary precision and recall unless the ground truth labels them: `ineffective_attempt` (2xx, no effect), `existence_leakage` (deny for an existing object distinguishable from the nonexistent-ID response, same actor), `wrong_401` (authenticated actor gets 401 where 403 or 404 is expected). For violation decisions 401, 403 and 404 stay equivalent. [T] D3, DR22.
@@ -441,7 +441,7 @@ Ground truth (planted and benign cases, development vs held-out) is joined by th
 | Safety path, evidence store, review queue | CORE |
 | Crawler (seeded from HAR page loads) and field-access trace | OPTIONAL |
 
-Deferred and dropped modules are recorded only in `decisions.md` §1.1. Build order and the Phase 1 cut line are in `architecture_indepth.md` §15.
+Deferred and dropped modules are recorded only in `decisions.md` §1.1. Build order is in `Architecture.md` §4.
 
 ---
 

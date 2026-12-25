@@ -12,7 +12,7 @@ from src.spec.loader import NormalizedSpec
 # Field-name patterns per signal; "*" matches any run of characters.
 # Frozen on the development apps: do not tune them against held-out apps.
 FROZEN_PATTERNS = {
-    "ownership": ("role", "is_admin", "owner_id", "tenant_id"),
+    "ownership": ("*admin*", "*role*", "*tenant*", "*owner*", "*user_id*", "*userid*"),
     "sensitive": ("price", "balance", "status", "verified", "discount*", "*_internal"),
 }
 _MAX_DEPTH = 32   # deepest schema or body nesting walked
@@ -28,16 +28,6 @@ class FieldClassification:
     signals: tuple[str, ...] = ()            # names of the signals that fired, sorted
     confidence: float = 0.0                  # min(1, signals / 3)
     metadata: dict[str, Any] = field(default_factory=dict)
-
-
-def _mapping(value: Any) -> dict[str, Any]:
-    """A dict, or a JSON string decoding to one; anything else gives {}."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except (TypeError, ValueError):
-            return {}
-    return value if isinstance(value, dict) else {}
 
 
 def _schema_fields(schema: Any, prefix: str = "", depth: int = 0) -> list[tuple[str, dict[str, Any]]]:
@@ -106,6 +96,22 @@ def _events(events: Sequence[Any]) -> list[dict[str, Any]]:
     return result
 
 
+def _decoded(value: Any) -> Any:
+    """Decode a JSON string, or return the value unchanged."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (ValueError, TypeError):
+            return value
+    return value
+
+
+def _snake(name: str) -> str:
+    """A field name in snake_case, whatever style it was written in."""
+    parted = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", name)
+    return re.sub(r"[^a-z0-9]+", "_", parted.lower()).strip("_")
+
+
 def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[str, Any]:
     """Classify resource fields; confidence = min(1, independent signals / 3)."""
     ops = list(spec.operations)
@@ -129,7 +135,7 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
     observed_values: dict[str, list[tuple[str, Any]]] = {}
     by_actor: dict[str, dict[str, set[str]]] = {}
     for event in event_rows:
-        body = _mapping(event.get("response_redacted"))
+        body = _decoded(event.get("response_redacted"))
         actor = str(event.get("actor") or "unknown")
         for name, value in _path_values(body):
             leaf = name.rsplit(".", 1)[-1]
@@ -153,10 +159,11 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
             signals["user_writable"].add("write_only_asymmetry")
         if req_nodes:
             signals["user_writable"].add("accepted_by_request_schema")
-        leaf = field_name.rsplit(".", 1)[-1].lower()
-        if any(leaf == pattern or (pattern.endswith("*") and leaf.startswith(pattern[:-1])) for pattern in FROZEN_PATTERNS["ownership"]):
+        leaf = field_name.rsplit(".", 1)[-1]
+        candidate = _snake(leaf)
+        if any(candidate == pattern or ("*" in pattern and re.fullmatch(pattern.replace("*", ".*"), candidate)) for pattern in FROZEN_PATTERNS["ownership"]):
             signals["ownership_bearing"].add("name_pattern")
-        if any(leaf == pattern or ("*" in pattern and re.fullmatch(pattern.replace("*", ".*"), leaf)) for pattern in FROZEN_PATTERNS["sensitive"]):
+        if any(candidate == pattern or ("*" in pattern and re.fullmatch(pattern.replace("*", ".*"), candidate)) for pattern in FROZEN_PATTERNS["sensitive"]):
             signals["sensitive_candidate"].add("name_pattern")
         if observed_values.get(leaf) and not any(name.rsplit(".", 1)[-1] == leaf for name in declared):
             signals["server_controlled"].add("har_undeclared")

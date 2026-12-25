@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from src.spec.analyzer.artifacts import dump_artifact
 from src.spec.analyzer.classify import classify_operations, to_artifact as operations_artifact
 from src.spec.analyzer.deps import build_dependency_graph, to_artifact as deps_artifact
@@ -96,3 +98,123 @@ def test_openapi_link_and_recursive_schema_are_finite():
     combined = build_dependency_graph(spec, har_events)
     observed = next(edge for edge in combined if edge.producer_op == "create_ticket" and edge.consumer_op == "get_ticket" and edge.consumer_param == "ticket_id")
     assert observed.tier == "har" and observed.metadata["spec_basis"] == "openapi_link"
+
+
+def _operation(operation_id, method, route, *, params=(), response=None, request=None):
+    """Operation with untyped (name, location) parameters and optional JSON response and request schemas."""
+    return NormalizedOperation(
+        operation_id, method, route,
+        parameters=tuple({"name": name, "in": where, "schema": {}} for name, where in params),
+        request_body={"content": {"application/json": {"schema": request}}} if request else None,
+        response_schemas={"200": {"application/json": response}} if response else {},
+    )
+
+
+def _spec(*operations):
+    return NormalizedSpec("synthetic", "3.0.0", {}, (), None, {}, {}, operations)
+
+
+def _edges(producer, consumer, response, **request):
+    """(producer field, consumer parameter) -> tier, after one actor calls the producer and then the consumer."""
+    events = [
+        {"origin": "import", "actor": "a", "ts": "1", "operation_id": producer.operation_id, "path": producer.route_template, "response_redacted": response},
+        {"origin": "import", "actor": "a", "ts": "2", "operation_id": consumer.operation_id, "path": consumer.route_template, **request},
+    ]
+    return {(edge.producer_field, edge.consumer_param): edge.tier for edge in build_dependency_graph(_spec(producer, consumer), events)}
+
+
+def _object(**properties):
+    return {"type": "object", "properties": properties}
+
+
+def test_integer_id_links_to_a_path_parameter():
+    create = _operation("create_order", "POST", "/orders")
+    get = _operation("get_order", "GET", "/orders/{ref}", params=[("ref", "path")])
+    assert _edges(create, get, {"id": 827}, path="/orders/827") == {("id", "ref"): "har"}
+    assert _edges(create, get, {"id": 827}, path="/orders/828") == {}
+
+
+def test_query_string_values_link_to_query_parameters():
+    create = _operation("create_report", "POST", "/reports")
+    get = _operation("get_report", "GET", "/report", params=[("ref", "query")])
+    assert _edges(create, get, {"id": "rep-1"}, query="limit=5&ref=rep-1") == {("id", "ref"): "har"}
+
+
+def test_top_level_list_response_yields_edges():
+    listing = _operation("list_orders", "GET", "/orders")
+    get = _operation("get_order", "GET", "/orders/{ref}", params=[("ref", "path")])
+    response = [{"id": "ord-1"}, {"id": "ord-2"}]
+    assert _edges(listing, get, response, path="/orders/ord-2") == {("id", "ref"): "har"}
+    assert _edges(listing, get, json.dumps(response), path="/orders/ord-2") == {("id", "ref"): "har"}
+
+
+def test_request_body_confirms_the_spec_edge_and_headers_are_ignored():
+    schema = _object(code={"type": "string"})
+    listing = _operation("list_mechanics", "GET", "/mechanics", response=schema)
+    contact = _operation("contact", "POST", "/contact", request=schema)
+    request = {"headers": {"x-code": "MECH1"}, "body": {"code": "MECH1"}}
+    assert _edges(listing, contact, {"code": "MECH1"}, request_redacted=request) == {("code", "code"): "har"}
+
+
+def test_nested_response_field_confirms_the_spec_edge():
+    listing = _operation("list_mechanics", "GET", "/mechanics", response=_object(data=_object(code={"type": "string"})))
+    get = _operation("get_mechanic", "GET", "/mechanics/{code}", params=[("code", "path")])
+    assert _edges(listing, get, {"data": {"code": "MECH1"}}, path="/mechanics/MECH1") == {("data.code", "code"): "har"}
+
+
+def test_query_filter_of_a_reading_get_is_not_a_mass_assignment_candidate():
+    listing = _operation("list_orders", "GET", "/orders", params=[("owner_id", "query")], response=_object(owner_id={"type": "string"}))
+    assert classify_fields(_spec(listing))["mass_assignment_candidates"] == []
+
+
+@pytest.mark.xfail(strict=True, reason="known gap: query inputs of a GET that writes are not considered for mass assignment")
+def test_query_input_of_a_writing_get_is_a_mass_assignment_candidate():
+    create = _operation("create_report", "GET", "/reports/create", params=[("owner_id", "query")], response=_object(owner_id={"type": "string"}))
+    assert {"operation_id": "create_report", "field_name": "owner_id"} in classify_fields(_spec(create))["mass_assignment_candidates"]
+
+
+def _field_signals(spec, *responses):
+    """(field name, classification) -> signals, after each (actor, response body) pair was observed."""
+    events = [{"origin": "import", "actor": actor, "response_redacted": body} for actor, body in responses]
+    return {(row["field_name"], row["classification"]): row["signals"] for row in classify_fields(spec, events)["fields"]}
+
+
+def test_fields_of_a_top_level_list_response_are_signaled():
+    response = [{"flag": True}, {"flag": False}]
+    expected = {("flag", "server_controlled"): ("har_undeclared",)}
+    assert _field_signals(_spec(), ("a", response)) == expected
+    assert _field_signals(_spec(), ("a", json.dumps(response))) == expected
+
+
+def test_camel_case_response_fields_keep_their_observations():
+    signals = _field_signals(_spec(), ("a", {"secretFlag": 1}), ("b", {"data": {"secretFlag": 1}}))
+    assert signals == {
+        ("secretFlag", "server_controlled"): ("har_undeclared",),
+        ("secretFlag", "sensitive_candidate"): ("per_actor_presence_difference",),
+    }
+
+
+def test_declared_field_is_not_undeclared_because_another_case_was_observed():
+    create = _operation("create_order", "POST", "/orders", request=_object(Quantity={"type": "integer"}))
+    signals = _field_signals(_spec(create), ("a", {"quantity": 2}))
+    assert ("quantity", "server_controlled") in signals
+    assert ("Quantity", "server_controlled") not in signals
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("role", "ownership_bearing"), ("Role", "ownership_bearing"), ("userRole", "ownership_bearing"),
+    ("admin", "ownership_bearing"), ("isAdmin", "ownership_bearing"), ("is-admin", "ownership_bearing"),
+    ("ISADMIN", "ownership_bearing"), ("OwnerID", "ownership_bearing"), ("TenantID", "ownership_bearing"),
+    ("userId", "ownership_bearing"), ("userid", "ownership_bearing"),
+    ("Price", "sensitive_candidate"), ("discountPct", "sensitive_candidate"), ("costInternal", "sensitive_candidate"),
+    ("username", None), ("userAgent", None), ("status_code", None),
+])
+def test_name_patterns_match_in_any_naming_style(name, expected):
+    signals = _field_signals(_spec(), ("a", {name: "x"}))
+    assert [kind for (_, kind), fired in signals.items() if "name_pattern" in fired] == ([expected] if expected else [])
+
+
+def test_camel_case_owner_field_of_a_write_is_a_mass_assignment_candidate():
+    owner = _object(ownerId={"type": "string"})
+    create = _operation("create_order", "POST", "/orders", request=owner, response=owner)
+    assert classify_fields(_spec(create))["mass_assignment_candidates"] == [{"operation_id": "create_order", "field_name": "ownerId"}]

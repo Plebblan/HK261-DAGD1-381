@@ -12,6 +12,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Literal, Sequence
+from urllib.parse import parse_qsl
 
 from src.spec.loader import NormalizedSpec
 
@@ -120,9 +121,14 @@ def _usable(value: Any) -> bool:
     return False
 
 
-def _event_body(event: dict[str, Any], key: str) -> dict[str, Any]:
-    """An event's request or response body as a dict."""
-    return _mapping(event.get(key))
+def _decoded(value: Any) -> Any:
+    """Decode a JSON string, or return the value unchanged."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (ValueError, TypeError):
+            return value
+    return value
 
 
 def _event_order(event: dict[str, Any], index: int) -> tuple[Any, ...]:
@@ -132,9 +138,8 @@ def _event_order(event: dict[str, Any], index: int) -> tuple[Any, ...]:
 
 def _event_param_values(event: dict[str, Any], operation: Any | None = None) -> list[tuple[str, Any]]:
     """(parameter, value) pairs a request sent: body fields, query pairs and path parameters."""
-    vals = _scalar_values(_event_body(event, "request_redacted"))
-    query = _mapping(event.get("query"))
-    vals.extend((str(k), v) for k, v in query.items())
+    vals = _scalar_values(_mapping(event.get("request_redacted")).get("body"))
+    vals.extend(parse_qsl(str(event.get("query") or "")))
     path = str(event.get("path") or "").split("?", 1)[0]
     concrete = path.strip("/").split("/") if path.strip("/") else []
     template = getattr(operation, "route_template", "")
@@ -203,6 +208,11 @@ def _resource_heuristic(producer: Any, consumer: Any, target_name: str) -> bool:
     return target_name.lower() == f"{noun}_id" and f"/{noun}" in route
 
 
+def _same_value(left: Any, right: Any) -> bool:
+    """Are two values the same, given that URL also carries IDs as texts?"""
+    return str(left) == str(right)
+
+
 def build_dependency_graph(spec: NormalizedSpec, events: Sequence[Any] = ()) -> list[DependencyEdge]:
     """Build dependency hints from declared links/schema shapes and same-actor HAR."""
     edges = _spec_edges(spec)
@@ -217,11 +227,10 @@ def build_dependency_graph(spec: NormalizedSpec, events: Sequence[Any] = ()) -> 
     for i, (_, earlier) in enumerate(eligible):
         actor = earlier.get("actor")
         producer_id = earlier.get("operation_id")
-        response = _event_body(earlier, "response_redacted")
+        response = _decoded(earlier.get("response_redacted"))
         for source_name, value in _scalar_values(response):
             if not _usable(value):
                 continue
-            source_leaf = source_name.rsplit(".", 1)[-1]
             for _, later in eligible[i + 1:]:
                 if later.get("actor") != actor or later.get("operation_id") == producer_id:
                     continue
@@ -230,8 +239,8 @@ def build_dependency_graph(spec: NormalizedSpec, events: Sequence[Any] = ()) -> 
                     continue
                 consumer_op = next((op for op in spec.operations if op.operation_id == consumer_id), None)
                 for param, candidate in _event_param_values(later, consumer_op):
-                    if candidate == value:
-                        key = (str(producer_id), source_leaf, str(consumer_id), param)
+                    if _same_value(candidate, value):
+                        key = (str(producer_id), source_name, str(consumer_id), param)
                         counts[key] = counts.get(key, 0) + 1
     output = []
     for key in set(edges) | set(counts):

@@ -1,6 +1,6 @@
 # Architecture: Overall Structure (v0.16)
 
-Living document. It states the current design only. Module internals and planning are in `architecture_indepth.md`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
+Living document. It states the current design only. Module internals are indexed in `architecture_indepth.md` ("in-depth §N"), one folder per module under `Architecture/`; decisions, problems and open questions are in `decisions.md`; workflow semantics (stages, oracle inputs, oracle rules, evidence) are in `workflow.md`. `docs/Taxonomy/families.yaml` is frozen and is the base: the architecture conforms to it, not the other way round (DR32).
 
 Tags: **[CORE]** needed for the Phase 1 deliverable · **[OPTIONAL]** if time allows. Deferred and dropped modules are recorded only in `decisions.md` §1.1.
 Status values: **done** · **scaffold** (stub exists) · **next** · **later** · **pending** (supervisor decision).
@@ -90,7 +90,7 @@ Dependencies point downward only. Stages communicate through the store and run-f
 | L2 | `lab/sidecar` | run labels for evaluation | lab only | lab | next |
 | L3 | `eval/` | join ground truth after run; metrics, coverage; the four evaluation baselines (manual/Burp, role-matrix, random mutation, schema-negative), compared on the same output contracts (Q-96) | lab only | lab | later |
 
-Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 16 (the runner grows as stages land). The traffic-free parts of 12 to 15 can be built in parallel against fixtures (in-depth §15.1). Details and planning: `architecture_indepth.md` §15. Delivery is best effort on the full pipeline; the Phase 1 cut line in §15.2 is a fallback only (owner ruling, 2026-12-13).
+Build order: entry point (16, now) → 8 → 9 → 10 → 7 → L2 → 11 → 12 → 13 → 14 → 15 → 16 (the runner grows as stages land). The traffic-free parts of 12 to 15 can be built in parallel against fixtures. Delivery is best effort on the full pipeline; the Phase 1 cut line is a fallback only (owner ruling, 2026-12-13).
 
 ---
 
@@ -202,7 +202,7 @@ repo/
 ├── runs/<target>/  store.db  logs/  <run_id>/ {run.json, config.snapshot.yaml,
 │                   allowlist.generated.json, artifacts/, exports/}
 ├── scripts/
-└── docs/           Architecture.md  architecture_indepth.md  decisions.md  workflow.md  ...
+└── docs/           Architecture.md  architecture_indepth.md (index)  Architecture/ (one folder per module)  decisions.md  workflow.md  ...
 ```
 
 ---
