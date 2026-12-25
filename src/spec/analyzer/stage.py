@@ -1,8 +1,9 @@
 """S2 analyze stage: wires the spec and the imported events to the analyzer.
 
-Runs the analyzer steps in order and writes each artifact into
+Runs the analyzer steps and writes each artifact into
 ``<run>/artifacts/`` as soon as it exists: a. ``operations.json``,
 b. ``fields.json``, c. ``deps.json``, d. ``flows.json``, e. ``resources.json``.
+Step b runs last, because it needs the resource types from e.
 Object traces (f) and F3 candidates are not built yet.
 
 Reads the ``NormalizedSpec`` and the run's imported events only; no policy or
@@ -40,9 +41,6 @@ def stage_analyze(ctx: RunContext) -> StageResult:
     write_artifact(operations_artifact(operations, spec=spec, events=events), artifacts / "operations.json")
     outputs["operations"] = str(artifacts / "operations.json")
 
-    write_artifact(fields_artifact(classify_fields(spec, events)), artifacts / "fields.json")
-    outputs["fields"] = str(artifacts / "fields.json")
-
     edges = build_dependency_graph(spec, events)
     write_artifact(deps_artifact(edges), artifacts / "deps.json")
     outputs["deps"] = str(artifacts / "deps.json")
@@ -56,6 +54,9 @@ def stage_analyze(ctx: RunContext) -> StageResult:
     resources = build_resources(spec, events, inventory, edges)
     write_artifact(resources, artifacts / "resources.json")
     outputs["resources"] = str(artifacts / "resources.json")
+    types = {operation_id: row["type"] for operation_id, row in resources["operations"].items()}
+    write_artifact(fields_artifact(classify_fields(spec, events, types)), artifacts / "fields.json")
+    outputs["fields"] = str(artifacts / "fields.json")
     return StageResult("analyze", outputs=outputs,
                        metrics={"operations": len(operations), "edges": len(edges), "flows": len(flows),
                                 "resource_types": len(resources["types"]), "unmapped": len(resources["unmapped"]),
