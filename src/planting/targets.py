@@ -141,9 +141,10 @@ def owner_field(obj: Mapping[str, Any], identifiers: Iterable[Any]) -> str | Non
 
 def tenant_field(obj: Mapping[str, Any], creator_tenant: str | None) -> tuple[str | None, str | None]:
     """(key, value) of the object's tenant: a tenant-named key, else a key equal to the creator's tenant."""
-    for key in sorted(obj, key=str):
-        if TENANT_FIELD.match(str(key)) and isinstance(obj[key], (str, int)) and not isinstance(obj[key], bool):
-            return str(key), str(obj[key])
+    named = [(str(key), str(obj[key])) for key in sorted(obj, key=str)
+             if TENANT_FIELD.match(str(key)) and isinstance(obj[key], (str, int)) and not isinstance(obj[key], bool)]
+    if named:
+        return next((pair for pair in named if pair[1] == creator_tenant), named[0])
     if creator_tenant:
         for key in sorted(obj, key=str):
             if isinstance(obj[key], str) and obj[key] == creator_tenant:

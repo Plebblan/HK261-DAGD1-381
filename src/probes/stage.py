@@ -79,7 +79,7 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
                 counts["owner_unavailable"] += 1
                 continue
             steps.append((owner, owner_sid, "baseline", path_values, True))
-        steps.append((actor, sid, "attack", path_values, case.family == "F2"))
+        steps.append((actor, sid, "attack", path_values, True))
         outcome = "sent"
         for step_idx, (step_actor, step_sid, role, values, valid) in enumerate(steps):
             result = await session.send(stage="probe", operation_id=case.operation_id, actor=step_actor,

@@ -74,6 +74,41 @@ def test_declared_tenant_binding_wins_over_runtime_inference():
     assert any(c["field"] == "user" and c["used"] == "declared" for c in conflicts)
 
 
+def test_declared_user_binding_leaves_the_tenant_flag_inferred():
+    rules = BusinessRules(object_bindings=(ObjectBinding("ticket", "user", owner_field="owner_id"),))
+
+    bindings, _, conflicts = build_bindings(_observations(), [], rules, _actors())
+    assert bindings["ticket"]["user"]["source"] == "inventory"
+    assert bindings["ticket"]["tenant"]["value"] is True
+    assert bindings["ticket"]["tenant"]["source"] == "inferred_runtime"
+    assert conflicts == []
+
+    unobserved, _, _ = build_bindings([], [], rules, _actors())
+    assert unobserved["ticket"]["tenant"]["value"] == "unknown"
+
+
+def test_declared_public_binding_is_still_not_tenant_bound():
+    rules = BusinessRules(object_bindings=(ObjectBinding("ticket", "public"),))
+
+    bindings, _, _ = build_bindings(_observations(), [], rules, _actors())
+
+    assert bindings["ticket"]["tenant"]["value"] is False
+    assert bindings["ticket"]["tenant"]["source"] == "inventory"
+
+
+def test_value_constant_per_creator_is_only_weak_ownership():
+    observations = []
+    for index, base in enumerate(_observations() * 2):
+        observations.append({**base, "object_id": f"t-{index}", "owner_field": None,
+                             "leaf_hashes": {"tenant_id": base["creator_tenant"], "id": str(index)}})
+
+    bindings, ownership, _ = build_bindings(observations, [], None, _actors())
+
+    assert bindings["ticket"]["user"]["rule"] == "constant_per_creator"
+    assert bindings["ticket"]["user"]["tier"] == "weak"
+    assert ownership["ticket"]["tier"] == "weak"
+
+
 def test_permissions_distinguish_allow_deny_and_unknown_without_inventing_denies():
     actors = _actors()
     operations = {

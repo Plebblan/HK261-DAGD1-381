@@ -124,7 +124,7 @@ async def _get_first(ctx: RunContext, session: SessionManager, resources: Mappin
                 continue
             a, b = _leaf_map(first.json()), _leaf_map(second.json())
             differing = sorted(path for path in set(a) | set(b) if a.get(path) != b.get(path))
-            unstable_fields = sorted(p for p in differing if p.split(".")[0].split("[")[0] in protected)
+            unstable_fields = sorted(p for p in differing if any(part.replace("[]", "") in protected for part in p.split(".")))
             unstable = _shape(first.json()) != _shape(second.json()) or bool(unstable_fields)
             learned.masks[op] = {"masked_paths": [p for p in differing if p not in unstable_fields],
                                  "baseline_unstable": unstable, "unstable_paths": unstable_fields,
@@ -170,7 +170,7 @@ async def _snapshot(session: SessionManager, resources: Mapping[str, Any], plant
         for obs in planted:
             if obs["resource"] != resource:
                 continue
-            entry = find_entry(entries, obs["object_id"], None)
+            entry = find_entry(entries, obs["object_id"], obs.get("id_param"))
             if entry is not None:
                 ids.append(obs["object_id"])
                 content[obs["object_id"]] = canonical_fingerprint({k: v for k, v in entry.items() if k not in masked})
@@ -185,7 +185,7 @@ def _effect(before: Mapping[str, Any], after: Mapping[str, Any]) -> str | None:
         b, a = before.get(resource), after.get(resource)
         if b is None or a is None:
             continue
-        if set(b["planted_ids"]) - set(a["planted_ids"]):
+        if set(b["planted_ids"]) - set(a["planted_ids"]) or a["count"] < b["count"]:
             return "terminal"
         if a["count"] > b["count"]:
             tag = tag or "create"
@@ -249,10 +249,10 @@ async def _visibility(session: SessionManager, resources: Mapping[str, Any], pla
                     continue
                 result = await session.send(stage=STAGE, operation_id=list_op, actor=actor, session_id=session_id, path_values=params)
                 entries = list_entries(result.json()) if result.ok else []
-                own_visible = any(find_entry(entries, o["object_id"], None) is not None
+                own_visible = any(find_entry(entries, o["object_id"], o.get("id_param")) is not None
                                   for o in objects if o["creator_actor"] == actor)
                 for obs in objects:
-                    entry = find_entry(entries, obs["object_id"], None) if result.ok else None
+                    entry = find_entry(entries, obs["object_id"], obs.get("id_param")) if result.ok else None
                     learned.projections.append({
                         "resource": resource, "list_op": list_op, "object_id": obs["object_id"],
                         "creator_actor": obs["creator_actor"], "creator_tenant": obs.get("creator_tenant"),

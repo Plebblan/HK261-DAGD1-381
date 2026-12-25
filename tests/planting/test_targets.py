@@ -77,3 +77,9 @@ def test_detects_owner_and_tenant_fields_from_readback():
     assert tenant_field(entry, "acme") == ("tenant_id", "acme")
     assert tenant_field({"workspace": "globex"}, "globex") == ("workspace", "globex")
 
+
+
+def test_tenant_named_key_equal_to_the_creators_tenant_wins_over_earlier_names():
+    assert tenant_field({"account_id": 7, "tenant_id": "acme"}, "acme") == ("tenant_id", "acme")
+    # No key equals the creator's tenant: the mismatch is reported, not hidden.
+    assert tenant_field({"tenant_id": "globex", "title": "acme"}, "acme") == ("tenant_id", "globex")

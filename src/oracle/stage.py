@@ -163,7 +163,7 @@ def stage_oracle(ctx: RunContext) -> StageResult:
                         baseline_unstable=bool(mask.get("baseline_unstable")), safe_overrides=overrides.get(operation_id) or ())
         expectation_missing = bool((plan.get("lint") or {}).get("expectation_missing"))
         missing += expectation_missing
-        origin = (registry.get(decision.object_id or "") or {}).get("origin_event_id") or (by_role.get("prefix") or [{}])[-1].get("event_id")
+        origin = (registry.get(decision.object_id or "") or {}).get("producing_event_id") or (by_role.get("prefix") or [{}])[-1].get("event_id")
         findings = build_findings(facts=facts, decision=decision, expectation=expectation, verdict=verdict, e1=e1,
                                   events=StepEvents(attack, baseline, nonexistent, origin), model=model,
                                   expectation_missing=expectation_missing)

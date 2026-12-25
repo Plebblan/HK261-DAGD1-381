@@ -32,6 +32,7 @@ class BindingObservation:
 
     resource: str
     object_id: str
+    id_param: str | None                       # item-read parameter naming the object's id
     create_op: str
     producing_event_id: str
     creator_actor: str
@@ -135,7 +136,7 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
     if tenant_value is None and tenant_param:
         tenant_value = actor_cfg.tenant
     state.planted.append(BindingObservation(
-        resource=target.resource, object_id=new_id, create_op=target.create_op, producing_event_id=created.event_id,
+        resource=target.resource, object_id=new_id, id_param=target.id_param, create_op=target.create_op, producing_event_id=created.event_id,
         creator_actor=attempt.actor, creator_session=attempt.session_id, creator_role=actor_cfg.role,
         creator_tenant=actor_cfg.tenant, run_tag=tag, owner_field=owner,
         owner_value_hash=keyed_hash(obj[owner], ctx.run_key) if owner else None,
