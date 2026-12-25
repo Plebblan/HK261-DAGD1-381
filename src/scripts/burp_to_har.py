@@ -5,7 +5,7 @@ import base64
 import json
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from http.client import HTTPException, parse_headers
+from email.parser import Parser
 from http.cookies import CookieError, SimpleCookie
 from io import BytesIO
 from pathlib import Path
@@ -28,6 +28,14 @@ def cookies(headers, field):
     return result
 
 
+def read_headers(stream):
+    """Read the header block, leaving the stream at the first body byte."""
+    lines = []
+    while (line := stream.readline()).strip(b"\r\n"):
+        lines.append(line)
+    return Parser().parsestr(b"".join(lines).decode("latin-1"), headersonly=True)
+
+
 def message(item, kind):
     node = item.find(kind)
     raw = (node.text or "").encode() if node is not None else b""
@@ -36,7 +44,7 @@ def message(item, kind):
 
     stream = BytesIO(raw)
     line = stream.readline().decode("latin-1").rstrip("\r\n")
-    headers = parse_headers(stream)
+    headers = read_headers(stream)
     size = stream.tell()
     body = stream.read()
     record = {
@@ -89,7 +97,7 @@ def convert(source: Path, output: Path) -> int:
                 "time": 0,
                 "timings": {"send": 0, "wait": 0, "receive": 0},
             })
-        except (HTTPException, ValueError, OverflowError) as exc:
+        except (ValueError, OverflowError) as exc:
             raise ValueError(f"item {index}: {exc}") from exc
 
     log = {
