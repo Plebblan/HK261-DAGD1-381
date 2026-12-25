@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Sequence, Mapping
 
 from src.spec.loader import NormalizedSpec
 
@@ -22,7 +22,7 @@ _MAX_DEPTH = 32   # deepest schema or body nesting walked
 class FieldClassification:
     """Classification of a single resource field with supporting signals."""
 
-    resource: str                            # first segment of the field path
+    resource: str                            # resource type of the operation that carries the field, or "unmapped" if unknown
     field_name: str                          # dotted field path
     classification: str                      # user_writable | server_controlled | ownership_bearing | sensitive_candidate
     signals: tuple[str, ...] = ()            # names of the signals that fired, sorted
@@ -75,17 +75,6 @@ def _is_write(op: Any) -> bool:
     return op.method.upper() in {"POST", "PUT", "PATCH"}
 
 
-def _path_values(value: Any, prefix: str = "", depth: int = 0) -> list[tuple[str, Any]]:
-    """(dotted path, leaf value) of every scalar in a JSON body, list items flattened."""
-    if depth > _MAX_DEPTH:
-        return []
-    if isinstance(value, dict):
-        return [item for k in sorted(value) for item in _path_values(value[k], f"{prefix}.{k}" if prefix else str(k), depth + 1)]
-    if isinstance(value, list):
-        return [item for child in value for item in _path_values(child, prefix, depth + 1)]
-    return [(prefix, value)] if prefix else []
-
-
 def _events(events: Sequence[Any]) -> list[dict[str, Any]]:
     """The imported events, as plain dicts."""
     result = []
@@ -128,7 +117,7 @@ def _field_paths(value: Any, prefix: str = "", depth: int = 0) -> set[str]:
 
 
 def _actor_dependent_fields(events: Sequence[dict[str, Any]]) -> set[str]:
-    """Names of fields that one operation returned to some actors and left out for others.
+    """Dotted path of fields that one operation returned to some actors and left out for others.
     An actor counts only if it is known, the call succeeded, and it saw the object the field belongs to.
     """
     seen: dict[str, dict[str, set[str]]] = {}   # operation id -> actor -> field paths it got back
@@ -140,15 +129,16 @@ def _actor_dependent_fields(events: Sequence[dict[str, Any]]) -> set[str]:
     names = set()
     for by_actor in seen.values():
         for path in set().union(*by_actor.values()):
-            parent, dot, leaf = path.rpartition(".")
+            parent, dot, _ = path.rpartition(".")
             if any(path not in paths and any(p.startswith(parent + dot) for p in paths) for paths in by_actor.values()):
-                names.add(leaf)
+                names.add(path)
     return names
 
 
-def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[str, Any]:
-    """Classify resource fields; confidence = min(1, independent signals / 3)."""
-    ops = list(spec.operations)
+def _classify_resource(
+    resource: str, ops: Sequence[Any], event_rows: Sequence[dict[str, Any]],
+) -> tuple[list[FieldClassification], list[dict[str, str]]]:
+    """Field records and mass-assignment candidates of one resource type, from its own operations and events."""
     declared: dict[str, dict[str, Any]] = {}
     response_names: set[str] = set()
     writable_names: set[str] = set()
@@ -165,16 +155,9 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
                 response_names.add(name)
                 response_map.setdefault(name, set()).add(op.operation_id)
                 declared.setdefault(name, {}).setdefault("response", []).append(node)
-    event_rows = _events(events)
-    observed_values: dict[str, list[tuple[str, Any]]] = {}
     actor_dependent = _actor_dependent_fields(event_rows)
-    for event in event_rows:
-        body = _decoded(event.get("response_redacted"))
-        actor = str(event.get("actor") or "unknown")
-        for name, value in _path_values(body):
-            leaf = name.rsplit(".", 1)[-1]
-            observed_values.setdefault(leaf, []).append((actor, value))
-    all_names = set(declared) | set(observed_values)
+    observed = {path for event in event_rows for path in _field_paths(_decoded(event.get("response_redacted")))}
+    all_names = set(declared) | observed
     records: list[FieldClassification] = []
     mass_assignment: list[dict[str, str]] = []
     for field_name in sorted(all_names):
@@ -192,15 +175,14 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
             signals["user_writable"].add("write_only_asymmetry")
         if req_nodes:
             signals["user_writable"].add("accepted_by_request_schema")
-        leaf = field_name.rsplit(".", 1)[-1]
-        candidate = _snake(leaf)
+        candidate = _snake(field_name.rsplit(".", 1)[-1])
         if any(candidate == pattern or ("*" in pattern and re.fullmatch(pattern.replace("*", ".*"), candidate)) for pattern in FROZEN_PATTERNS["ownership"]):
             signals["ownership_bearing"].add("name_pattern")
         if any(candidate == pattern or ("*" in pattern and re.fullmatch(pattern.replace("*", ".*"), candidate)) for pattern in FROZEN_PATTERNS["sensitive"]):
             signals["sensitive_candidate"].add("name_pattern")
-        if observed_values.get(leaf) and not any(name.rsplit(".", 1)[-1] == leaf for name in declared):
+        if field_name in observed and field_name not in declared:
             signals["server_controlled"].add("har_undeclared")
-        if leaf in actor_dependent:
+        if field_name in actor_dependent:
             signals["sensitive_candidate"].add("per_actor_presence_difference")
         for op in ops:
             for schema in _request_schemas(op):
@@ -210,7 +192,7 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
             if not fired:
                 continue
             ordered = tuple(sorted(fired))
-            records.append(FieldClassification(field_name.split(".", 1)[0], field_name, category, ordered, min(1.0, len(ordered) / 3.0)))
+            records.append(FieldClassification(resource, field_name, category, ordered, min(1.0, len(ordered) / 3.0)))
         controlled = bool(signals["server_controlled"] or signals["ownership_bearing"])
         if controlled:
             for op in ops:
@@ -219,6 +201,27 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
                 )
                 if _is_write(op) and accepted:
                     mass_assignment.append({"operation_id": op.operation_id, "field_name": field_name})
+    return records, mass_assignment
+
+
+def classify_fields(
+    spec: NormalizedSpec, events: Sequence[Any] = (), types: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Classify the fields of each resource type; confidence = min(1, independent signals / 3).
+
+    ``types`` maps operation ids to resource types; operations without one are grouped as ``unmapped``.
+    """
+    groups: dict[str, tuple[list[Any], list[dict[str, Any]]]] = {}   # resource type -> its operations and events
+    for op in spec.operations:
+        groups.setdefault((types or {}).get(op.operation_id, "unmapped"), ([], []))[0].append(op)
+    for event in _events(events):
+        groups.setdefault((types or {}).get(event.get("operation_id"), "unmapped"), ([], []))[1].append(event)
+    records: list[FieldClassification] = []
+    mass_assignment: list[dict[str, str]] = []
+    for resource, (ops, event_rows) in groups.items():
+        found, candidates = _classify_resource(resource, ops, event_rows)
+        records.extend(found)
+        mass_assignment.extend(candidates)
     records.sort(key=lambda r: (r.resource, r.field_name, r.classification, r.signals))
     mass_assignment.sort(key=lambda x: (x["operation_id"], x["field_name"]))
     return {"fields": [record.__dict__ for record in records], "mass_assignment_candidates": mass_assignment}

@@ -2,7 +2,7 @@
 
 [Architecture index](../../architecture_indepth.md)
 
-**In:** `config/<target>/inventory.yaml`.
+**In:** `inventory/<target>/inventory.yaml`.
 
 ```yaml
 hosts: [{base_url: ...}]      # HAR attribution and the login base URL; NOT scope (scope is config only, INVENTORY.md §5)

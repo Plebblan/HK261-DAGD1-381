@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -8,6 +9,7 @@ from src.spec.analyzer.artifacts import dump_artifact
 from src.spec.analyzer.classify import classify_operations, to_artifact as operations_artifact
 from src.spec.analyzer.deps import build_dependency_graph, to_artifact as deps_artifact
 from src.spec.analyzer.fields import classify_fields
+from src.spec.analyzer.stage import stage_analyze
 from src.spec.loader import NormalizedOperation, NormalizedSpec, load_spec
 
 
@@ -230,7 +232,7 @@ _FULL, _PARTIAL = {"id": 1, "limit": 5}, {"id": 2}
 
 @pytest.mark.parametrize("events, expected", [
     pytest.param([_response("a", _FULL), _response("b", _PARTIAL)], {"limit"}, id="hidden from one actor"),
-    pytest.param([_response("a", {"items": [_FULL]}), _response("b", {"items": [_PARTIAL]})], {"limit"}, id="hidden inside a list"),
+    pytest.param([_response("a", {"items": [_FULL]}), _response("b", {"items": [_PARTIAL]})], {"items.limit"}, id="hidden inside a list"),
     pytest.param([_response("a", _FULL), _response("b", _PARTIAL, operation_id="get_other")], set(), id="different operations"),
     pytest.param([_response("a", _FULL), _response("b", {"detail": "no"}, status=403)], set(), id="failed call"),
     pytest.param([_response("a", _FULL), _response("unknown", _PARTIAL)], set(), id="unknown actor"),
@@ -242,3 +244,70 @@ _FULL, _PARTIAL = {"id": 1, "limit": 5}, {"id": 2}
 def test_field_hidden_from_some_actors_is_a_sensitive_candidate(events, expected):
     rows = classify_fields(_spec(), events)["fields"]
     assert {row["field_name"] for row in rows if "per_actor_presence_difference" in row["signals"]} == expected
+
+
+def _orders_and_tickets(order_state):
+    """Orders only return ``state``, tickets accept it; with the resource type of each operation."""
+    text = {"type": "string"}
+    order, ticket = _object(item=text, state=order_state), _object(state=text)
+    spec = _spec(
+        _operation("create_order", "POST", "/orders", request=_object(item=text), response=order),
+        _operation("get_order", "GET", "/orders/{id}", response=order),
+        _operation("patch_ticket", "PATCH", "/tickets/{id}", request=ticket, response=ticket),
+    )
+    return spec, {"create_order": "orders", "get_order": "orders", "patch_ticket": "tickets"}
+
+
+def test_same_field_name_is_classified_per_resource_type():
+    spec, types = _orders_and_tickets({"type": "string"})
+    rows = classify_fields(spec, types=types)["fields"]
+    assert {(row["resource"], row["field_name"], row["classification"], row["signals"]) for row in rows if row["field_name"] != "item"} == {
+        ("orders", "state", "server_controlled", ("response_only",)),
+        ("tickets", "state", "user_writable", ("accepted_by_request_schema",)),
+    }
+
+
+def test_read_only_field_of_one_resource_does_not_flag_another():
+    spec, types = _orders_and_tickets({"type": "string", "readOnly": True})
+    assert classify_fields(spec, types=types)["mass_assignment_candidates"] == []
+
+
+def test_observed_fields_belong_to_the_resource_of_their_operation():
+    spec, types = _orders_and_tickets({"type": "string"})
+    events = [_response("a", {"state": "open", "item": "x"}, operation_id="patch_ticket"), _response("a", {"debug": 1}, operation_id=None)]
+    rows = classify_fields(spec, events, types)["fields"]
+    assert {(row["resource"], row["field_name"]) for row in rows if "har_undeclared" in row["signals"]} == {("tickets", "item"), ("unmapped", "debug")}
+
+
+def test_analyze_stage_groups_fields_by_resource_type(tmp_path):
+    schema = {"application/json": {"schema": _object(state={"type": "string"})}}
+    ok = {"200": {"description": "ok", "content": schema}}
+    openapi = tmp_path / "openapi.json"
+    openapi.write_text(json.dumps({"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": {
+        "/orders": {"get": {"operationId": "list_orders", "responses": ok}},
+        "/tickets": {"post": {"operationId": "create_ticket", "requestBody": {"content": schema}, "responses": ok}},
+    }}), encoding="utf-8")
+    ctx = SimpleNamespace(inputs={"openapi": openapi}, store=SimpleNamespace(get_events=lambda run_id: []), run_id="r-1", run_dir=tmp_path)
+    stage_analyze(ctx)
+    fields = json.loads((tmp_path / "artifacts" / "fields.json").read_text(encoding="utf-8"))["fields"]
+    types = json.loads((tmp_path / "artifacts" / "resources.json").read_text(encoding="utf-8"))["operations"]
+    assert {(row["resource"], row["classification"]) for row in fields} == {
+        (types["list_orders"]["type"], "server_controlled"), (types["create_ticket"]["type"], "user_writable"),
+    }
+
+
+_TEXT = {"type": "string"}
+
+
+@pytest.mark.parametrize("schema, body, observed, undeclared", [
+    pytest.param(_object(items={"type": "array", "items": _object(price=_TEXT)}), {"items": [{"price": "1"}]},
+                 {"items", "items.price"}, set(), id="declared nested field"),
+    pytest.param(_object(customer=_object(role=_TEXT)), {"customer": {"role": "x"}, "role": "y"},
+                 {"customer", "customer.role", "role"}, {"role"}, id="same name declared elsewhere"),
+    pytest.param(_object(id=_TEXT), {"id": "1", "meta": {"debug": 1}},
+                 {"id", "meta", "meta.debug"}, {"meta", "meta.debug"}, id="undeclared nested field"),
+])
+def test_observed_fields_are_compared_with_the_spec_by_full_path(schema, body, observed, undeclared):
+    rows = classify_fields(_spec(_operation("get_item", "GET", "/items/{id}", response=schema)), [_response("a", body)])["fields"]
+    assert {row["field_name"] for row in rows} == observed
+    assert {row["field_name"] for row in rows if "har_undeclared" in row["signals"]} == undeclared
