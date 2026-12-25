@@ -66,7 +66,7 @@ How each key enters the frozen model (`model_vN`, S6): every element becomes `so
 `{name, id_params, schemas?, operations?}`. `id_params` are the path or query parameters that identify one instance (e.g. `book_title`, `ticket_id`). `schemas` and `operations` are optional hints for the analyzer. All resource names used in `business_rules` and `seed_objects` must be declared here.
 
 ### 4.2 `object_bindings` → `access_policy` (F1, F4)
-`{resource, bound_to: user | tenant | public, owner_field | tenant_field}`. `user` needs `owner_field`; `tenant` needs `tenant_field`. A resource with no binding is unknown, and its ownership is inferred (`workflow.md` §5.1).
+`{resource, bound_to: user | tenant | public, owner_field | tenant_field}`. `user` needs `owner_field`; `tenant` needs `tenant_field`. `bound_to: user` declares only the user binding: whether the type is also tenant-bound is still inferred (Q-104). A resource with no binding is unknown, and its ownership is inferred (`workflow.md` §5.1).
 
 ### 4.3 `role_operations` → `access_policy` (F2)
 A list of entries `{role, tenants?, exhaustive?, operations?, paths?}`; at least one of `operations` and `paths`.
