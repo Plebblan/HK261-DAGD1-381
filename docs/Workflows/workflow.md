@@ -122,7 +122,7 @@ Why the benign-intent argument supports seeding but not trust:
    - `readOnly: true` in OpenAPI;
    - seen in HAR but undeclared in any schema;
    - request schema allows `additionalProperties`;
-   - name or value heuristics (`role`, `is_admin`, `owner_id`, `user_id`, `tenant_id`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`);
+   - name or value heuristics, matched on the name in snake_case (`*admin*`, `*role*`, `*tenant*`, `*owner*`, `*user_id*`, `*userid*`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`; `*` is any run of characters; Q-103);
    - present for one actor's responses and absent for another's.
 
    [P] Corradini et al. ICSE 2023 (mass-assignment candidates are read-only fields revealed by clustering operations on the same resource, i.e. response-only fields; `related_works.md` C3.1, abstract-level). The undocumented-field and heuristic rows are not from that paper: [A] based on the assumption that undocumented and privilege-named fields are the likeliest restricted properties (they rank, never decide); [T] D8. Heuristic lists are tuned on development apps only and frozen before held-out runs. [T] Q-10.

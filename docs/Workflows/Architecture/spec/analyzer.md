@@ -15,7 +15,7 @@ All stages read the `NormalizedSpec` and imported events only. They read no poli
 
 **F3 candidates** (`f3_candidates.json`): ranked candidate list for F3-W and F3-R probes (workflow §4 S2). HAR fields, undeclared fields, write-only asymmetry and cross-actor differences only rank candidates; they never define the allowed field set (D8).
 
-**Field-classification signals** (workflow S2): response-only fields; `readOnly`/`writeOnly`; undeclared fields seen in HAR; `additionalProperties` open; name patterns (`role`, `is_admin`, `owner_id`, `tenant_id`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`); per-actor presence differences; write-only asymmetry.
+**Field-classification signals** (workflow S2): response-only fields; `readOnly`/`writeOnly`; undeclared fields seen in HAR; `additionalProperties` open; name patterns (on the name in snake_case: `*admin*`, `*role*`, `*tenant*`, `*owner*`, `*user_id*`, `*userid*`, `price`, `balance`, `status`, `verified`, `discount*`, `*_internal`; Q-103); per-actor presence differences; write-only asymmetry.
 
 **Dependency edges are planning hints (DR19).** They decide which sequences the system tries, not what counts as a violation, so they may be pruned or re-ranked automatically. Normative rules (ownership, policy, state transitions) still need probe evidence or a human.
 
