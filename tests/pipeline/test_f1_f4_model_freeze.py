@@ -35,7 +35,8 @@ def test_pipeline_freezes_f1_ownership_and_f4_tenant_expectations(tmp_path):
     artifacts = run_dir / "artifacts"
     plant = artifacts / "plant"
     plant.mkdir(parents=True)
-    inventory = tmp_path / "inventory.yaml"
+    inventory = tmp_path / "slice" / "inventory.yaml"   # the folder must be named after target_id
+    inventory.parent.mkdir()
     inventory.write_text(INVENTORY, encoding="utf-8")
     (artifacts / "resources.json").write_text(json.dumps({
         "types": {"ticket": {"creates": ["create_ticket"], "item_reads": ["get_ticket"],

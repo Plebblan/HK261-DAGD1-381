@@ -7,7 +7,7 @@ import pytest
 from src.client import egress_guard
 from src.common.control import Signal
 from src.pipeline import PipelineError, PipelineRunner, RunContext, StageResult
-from src.pipeline.stages import STAGE_REGISTRY
+from src.pipeline.stages import STAGE_REGISTRY, _lazy
 from src.store import Store, StoreWriter, contracts
 
 HASHES = {"config": "c", "allowlist": "a", "families_yaml": "f"}
@@ -27,7 +27,9 @@ def _manifest(outcome):
 
 
 def test_unbuilt_stage_aborts_with_reason_and_complete_export(ctx):
-    outcome = PipelineRunner(ctx).run(from_stage="allowlist", to_stage="probe")   # ingest and analyze are wired; allowlist is a stub
+    # Every stage that runs by default is built, so point one at a module that does not exist.
+    registry = dict(STAGE_REGISTRY, allowlist=_lazy("allowlist", "src.no_such_module.stage:stage_x", ""))
+    outcome = PipelineRunner(ctx, registry=registry).run(from_stage="allowlist", to_stage="probe")
     assert outcome.status == "aborted" and outcome.export_error is None
     assert outcome.abort["reason"] == "stage_not_implemented" and outcome.abort["stage"] == "allowlist"
     manifest = _manifest(outcome)

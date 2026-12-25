@@ -5,7 +5,7 @@ import json
 import pytest
 
 from src.cli import main
-from src.pipeline.stages import _lazy
+from src.pipeline.stages import STAGE_REGISTRY, _lazy
 from src.store import contracts
 
 SPEC = """\
@@ -23,6 +23,15 @@ target: {base_url: "http://127.0.0.1:8000"}
 scope: {in_scope_hosts: ["127.0.0.1:8000"]}
 undocumented_policy: block
 """
+INVENTORY = """\
+schema_version: "1.0.0"
+target_id: demo
+roles: [{name: member}]
+actors:
+  - label: alice
+    role: member
+    sessions: [{session_id: alice-1, credential: env:ALICE_PW}]
+"""
 HAR_ENTRY = {
     "startedDateTime": "2026-01-02T03:04:05Z",
     "request": {"method": "GET", "url": "http://127.0.0.1:8000/items", "headers": []},
@@ -34,10 +43,11 @@ HAR_ENTRY = {
 @pytest.fixture
 def files(tmp_path):
     paths = {"config": tmp_path / "config.yaml", "openapi": tmp_path / "openapi.yaml",
-             "inventory": tmp_path / "inventory.yaml", "har": tmp_path / "a.har"}
+             "inventory": tmp_path / "demo" / "inventory.yaml", "har": tmp_path / "a.har"}
     paths["config"].write_text(CONFIG, encoding="utf-8")
     paths["openapi"].write_text(SPEC, encoding="utf-8")
-    paths["inventory"].write_text("actors: []\n", encoding="utf-8")
+    paths["inventory"].parent.mkdir()   # the folder must be named after target_id
+    paths["inventory"].write_text(INVENTORY, encoding="utf-8")
     paths["har"].write_text(json.dumps({"log": {"version": "1.2", "entries": [HAR_ENTRY]}}), encoding="utf-8")
     return paths
 
@@ -48,30 +58,33 @@ def _argv(files, tmp_path, *extra):
             "--runs-root", str(tmp_path / "runs"), *extra]
 
 
-def test_run_ingests_then_stops_at_first_unbuilt_stage_and_keeps_run_folder(files, tmp_path, capsys):
+def test_run_ingests_then_stops_at_first_unbuilt_stage_and_keeps_run_folder(files, tmp_path, capsys, monkeypatch):
+    # Every stage that runs by default is built, so point one at a module that does not exist.
+    monkeypatch.setitem(STAGE_REGISTRY, "allowlist", _lazy("allowlist", "src.no_such_module.stage:stage_x", ""))
     assert main(_argv(files, tmp_path, "--dry-run")) == 4
     (run_dir,) = [p for p in (tmp_path / "runs" / "demo").iterdir() if p.is_dir()]
     manifest = json.loads((run_dir / "exports" / "run.json").read_text(encoding="utf-8"))
     contracts.validate("run", manifest)
     assert manifest["status"] == "aborted"
-    # ingest is built, crawl is skipped (crawler disabled); analyze writes steps a-c, then step d (flows) is a stub.
-    assert manifest["abort"]["reason"] == "stage_not_implemented" and manifest["abort"]["stage"] == "analyze"
+    # ingest and analyze finish, crawl is skipped (crawler disabled), nothing after allowlist runs.
+    assert manifest["abort"]["reason"] == "stage_not_implemented" and manifest["abort"]["stage"] == "allowlist"
     for name in ("config.snapshot.yaml", "allowlist.generated.json", "inputs.json", "artifacts/ingest_report.json",
-                 "artifacts/operations.json", "artifacts/fields.json", "artifacts/deps.json"):
+                 "artifacts/operations.json", "artifacts/fields.json", "artifacts/deps.json",
+                 "artifacts/flows.json"):
         assert (run_dir / name).is_file()
     report = json.loads((run_dir / "artifacts" / "ingest_report.json").read_text(encoding="utf-8"))
     assert report["totals"]["imported_count"] == 1
     operations = json.loads((run_dir / "artifacts" / "operations.json").read_text(encoding="utf-8"))["operations"]
     assert [(o["operation_id"], o["observed_in_har"]) for o in operations] == [("listItems", True)]
-    assert not (run_dir / "artifacts" / "flows.json").exists()
+    assert not (run_dir / "artifacts" / "plant").exists()
     events = [json.loads(line) for line in (run_dir / "exports" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [(e["origin"], e["gateway_verdict"], e["operation_id"]) for e in events] == [("import", "imported", "listItems")]
-    assert "stage_not_implemented at stage analyze" in capsys.readouterr().out
+    assert "stage_not_implemented at stage allowlist" in capsys.readouterr().out
 
 
 def test_run_without_har_is_valid(files, tmp_path):
-    argv = [a for a in _argv(files, tmp_path) if a not in ("--har", str(files["har"]))]
-    assert main(argv) == 4
+    argv = [a for a in _argv(files, tmp_path, "--dry-run") if a not in ("--har", str(files["har"]))]
+    assert main(argv) == 0
 
 
 @pytest.mark.parametrize("broken", ["config", "openapi"])
@@ -106,7 +119,6 @@ def test_ctrl_c_stops_the_run_cleanly_and_restores_the_handler(files, tmp_path, 
     import signal
 
     from src.pipeline.context import StageResult
-    from src.pipeline.stages import STAGE_REGISTRY
 
     def interrupted_ingest(ctx):
         os.kill(os.getpid(), signal.SIGINT)
