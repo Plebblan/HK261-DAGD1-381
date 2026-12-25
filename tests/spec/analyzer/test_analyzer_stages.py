@@ -173,9 +173,13 @@ def test_query_input_of_a_writing_get_is_a_mass_assignment_candidate():
     assert {"operation_id": "create_report", "field_name": "owner_id"} in classify_fields(_spec(create))["mass_assignment_candidates"]
 
 
+def _response(actor, body, *, operation_id="get_item", status=200):
+    return {"origin": "import", "actor": actor, "operation_id": operation_id, "status": status, "response_redacted": body}
+
+
 def _field_signals(spec, *responses):
-    """(field name, classification) -> signals, after each (actor, response body) pair was observed."""
-    events = [{"origin": "import", "actor": actor, "response_redacted": body} for actor, body in responses]
+    """(field name, classification) -> signals, after each actor called one operation and got its response body."""
+    events = [_response(actor, body) for actor, body in responses]
     return {(row["field_name"], row["classification"]): row["signals"] for row in classify_fields(spec, events)["fields"]}
 
 
@@ -187,8 +191,9 @@ def test_fields_of_a_top_level_list_response_are_signaled():
 
 
 def test_camel_case_response_fields_keep_their_observations():
-    signals = _field_signals(_spec(), ("a", {"secretFlag": 1}), ("b", {"data": {"secretFlag": 1}}))
+    signals = _field_signals(_spec(), ("a", {"id": 1, "secretFlag": 1}), ("b", {"id": 2}))
     assert signals == {
+        ("id", "server_controlled"): ("har_undeclared",),
         ("secretFlag", "server_controlled"): ("har_undeclared",),
         ("secretFlag", "sensitive_candidate"): ("per_actor_presence_difference",),
     }
@@ -218,3 +223,22 @@ def test_camel_case_owner_field_of_a_write_is_a_mass_assignment_candidate():
     owner = _object(ownerId={"type": "string"})
     create = _operation("create_order", "POST", "/orders", request=owner, response=owner)
     assert classify_fields(_spec(create))["mass_assignment_candidates"] == [{"operation_id": "create_order", "field_name": "ownerId"}]
+
+
+_FULL, _PARTIAL = {"id": 1, "limit": 5}, {"id": 2}
+
+
+@pytest.mark.parametrize("events, expected", [
+    pytest.param([_response("a", _FULL), _response("b", _PARTIAL)], {"limit"}, id="hidden from one actor"),
+    pytest.param([_response("a", {"items": [_FULL]}), _response("b", {"items": [_PARTIAL]})], {"limit"}, id="hidden inside a list"),
+    pytest.param([_response("a", _FULL), _response("b", _PARTIAL, operation_id="get_other")], set(), id="different operations"),
+    pytest.param([_response("a", _FULL), _response("b", {"detail": "no"}, status=403)], set(), id="failed call"),
+    pytest.param([_response("a", _FULL), _response("unknown", _PARTIAL)], set(), id="unknown actor"),
+    pytest.param([_response("a", _FULL), _response("a", _PARTIAL)], set(), id="same actor twice"),
+    pytest.param([_response("a", [_FULL]), _response("b", [])], set(), id="empty list response"),
+    pytest.param([_response("a", {"items": [_FULL]}), _response("b", {"items": []})], set(), id="empty nested list"),
+    pytest.param([_response("a", {"id": 1, "tags": ["x"]}), _response("b", {"id": 2, "tags": []})], set(), id="present but empty"),
+])
+def test_field_hidden_from_some_actors_is_a_sensitive_candidate(events, expected):
+    rows = classify_fields(_spec(), events)["fields"]
+    assert {row["field_name"] for row in rows if "per_actor_presence_difference" in row["signals"]} == expected

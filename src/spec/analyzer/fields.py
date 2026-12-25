@@ -112,6 +112,40 @@ def _snake(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", parted.lower()).strip("_")
 
 
+def _field_paths(value: Any, prefix: str = "", depth: int = 0) -> set[str]:
+    """Dotted path of every key in a JSON body, empty values included, list items flattened."""
+    if depth > _MAX_DEPTH:
+        return set()
+    if isinstance(value, list):
+        return {path for child in value for path in _field_paths(child, prefix, depth + 1)}
+    if not isinstance(value, dict):
+        return set()
+    paths = set()
+    for key, child in value.items():
+        path = f"{prefix}.{key}" if prefix else str(key)
+        paths |= {path} | _field_paths(child, path, depth + 1)
+    return paths
+
+
+def _actor_dependent_fields(events: Sequence[dict[str, Any]]) -> set[str]:
+    """Names of fields that one operation returned to some actors and left out for others.
+    An actor counts only if it is known, the call succeeded, and it saw the object the field belongs to.
+    """
+    seen: dict[str, dict[str, set[str]]] = {}   # operation id -> actor -> field paths it got back
+    for event in events:
+        operation, actor = event.get("operation_id"), event.get("actor")
+        paths = _field_paths(_decoded(event.get("response_redacted")))
+        if operation and actor not in (None, "unknown") and paths and 200 <= int(event.get("status") or 0) < 300:
+            seen.setdefault(operation, {}).setdefault(actor, set()).update(paths)
+    names = set()
+    for by_actor in seen.values():
+        for path in set().union(*by_actor.values()):
+            parent, dot, leaf = path.rpartition(".")
+            if any(path not in paths and any(p.startswith(parent + dot) for p in paths) for paths in by_actor.values()):
+                names.add(leaf)
+    return names
+
+
 def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[str, Any]:
     """Classify resource fields; confidence = min(1, independent signals / 3)."""
     ops = list(spec.operations)
@@ -133,14 +167,13 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
                 declared.setdefault(name, {}).setdefault("response", []).append(node)
     event_rows = _events(events)
     observed_values: dict[str, list[tuple[str, Any]]] = {}
-    by_actor: dict[str, dict[str, set[str]]] = {}
+    actor_dependent = _actor_dependent_fields(event_rows)
     for event in event_rows:
         body = _decoded(event.get("response_redacted"))
         actor = str(event.get("actor") or "unknown")
         for name, value in _path_values(body):
             leaf = name.rsplit(".", 1)[-1]
             observed_values.setdefault(leaf, []).append((actor, value))
-            by_actor.setdefault(leaf, {}).setdefault(actor, set()).add(name)
     all_names = set(declared) | set(observed_values)
     records: list[FieldClassification] = []
     mass_assignment: list[dict[str, str]] = []
@@ -167,8 +200,7 @@ def classify_fields(spec: NormalizedSpec, events: Sequence[Any] = ()) -> dict[st
             signals["sensitive_candidate"].add("name_pattern")
         if observed_values.get(leaf) and not any(name.rsplit(".", 1)[-1] == leaf for name in declared):
             signals["server_controlled"].add("har_undeclared")
-        actors = by_actor.get(leaf, {})
-        if len(actors) > 1 and len({tuple(sorted(names)) for names in actors.values()}) > 1:
+        if leaf in actor_dependent:
             signals["sensitive_candidate"].add("per_actor_presence_difference")
         for op in ops:
             for schema in _request_schemas(op):
