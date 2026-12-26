@@ -6,7 +6,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 APPS={
- "custom":{"base":ROOT/"lab-apps/custom/app/cyber-range","policy":"access_policy.yaml","graph":"business_state_graph.yaml","catalog":"flaw_catalog.yaml","model":"model/rso.yaml","objects":"seed/objects.json","workflows":"workflows/workflows.yaml"},
+ "custom":{"base":ROOT/"lab-apps/custom/app/cyber-range","policy":"access_policy.yaml","graph":"business_state_graph.yaml","catalog":"flaw_catalog.yaml","truth":"ground_truth/ground_truth.yaml","model":"model/rso.yaml","objects":"seed/objects.json","workflows":"workflows/workflows.yaml"},
  "crapi":{"base":ROOT/"lab-apps/crAPI/docs","policy":"access_policy.yaml","graph":"business_state_graph.yaml","catalog":"flaw_catalog.yaml","model":None,"objects":ROOT/"lab-apps/crAPI/cyber-range/seeds/crapi_seed.json","workflows":None}
 }
 def load(p):
@@ -45,7 +45,7 @@ def get_flags(args,run_dir,app):
     merged=set()
     for v in vals:merged.update([] if v=="NONE" else re.split(r"[,;\s]+",v) if isinstance(v,str) else v)
     return sorted(merged),str(p)
- raise SystemExit("Runtime flaw flags missing; provide --enabled-flags or --run-metadata.")
+ return ["ALL"],"default_all"
 def policy_rule(policy,method,path):
  op=f"{method} {path}"
  for r in policy.get("rules",[]):
@@ -110,7 +110,7 @@ def main():
  p.add_argument("--app",choices=sorted(APPS),required=True);p.add_argument("--run-id",required=True)
  p.add_argument("--run-dir",type=Path);p.add_argument("--run-metadata",type=Path);p.add_argument("--enabled-flags")
  a=p.parse_args();cfg=APPS[a.app];base=cfg["base"]
- paths={k:(base/v if isinstance(v,str) else v) for k,v in cfg.items() if k in ("policy","graph","catalog","model","objects","workflows") and v}
+ paths={k:(base/v if isinstance(v,str) else v) for k,v in cfg.items() if k in ("policy","graph","catalog","truth","model","objects","workflows") and v}
  missing=[str(v) for v in paths.values() if not v.is_file()]
  if missing:raise SystemExit("Missing white-box sources: "+", ".join(missing))
  run_dir=(a.run_dir if a.run_dir and a.run_dir.is_absolute() else ROOT/a.run_dir) if a.run_dir else None
@@ -122,11 +122,13 @@ def main():
   model=docs["model"];objdoc=docs["objects"];objects=objdoc.get("objects",[])
   rso=custom_rso(model,policy,objects)
  flows=graph_flows(a.app,graph)
+ truth_by_case={x.get("case_id"):x for x in docs.get("truth",{}).get("cases",[])}
  flaws=[]
  for flaw in catalog.get("flaws",[]):
+  truth_case=truth_by_case.get(flaw.get("case_id"),{})
   flag=flaw.get("enabled_by") or flaw.get("id")
   active=True if a.app=="crapi" else ("ALL" in enabled or flag in enabled or flaw.get("id") in enabled)
-  flaws.append({"app":a.app,"case_id":flaw.get("case_id") or flaw.get("id"),"catalog_id":flaw.get("id"),"family":flaw.get("family"),"subtype":flaw.get("subtype"),"flag":None if a.app=="crapi" else flag,"flag_state":"STATIC" if a.app=="crapi" else "ENABLED" if active else "DISABLED","expected_for_run":"VULNERABLE" if active else "SAFE","expected_safe_response":flaw.get("expected_safe_response"),"observed_vulnerable":flaw.get("observed_in_survey") or flaw.get("observed_when_enabled"),"method":flaw.get("method"),"path":flaw.get("endpoint"),"actors":flaw.get("actors") or flaw.get("actor"),"oracle":flaw.get("oracle"),"verified":flaw.get("verified",False),"verification_status":"static_catalog_ground_truth" if a.app=="crapi" else "flag_conditioned_catalog_expectation","source":"flaw_catalog"})
+  flaws.append({"app":a.app,"case_id":flaw.get("case_id") or flaw.get("id"),"catalog_id":flaw.get("id"),"family":flaw.get("family"),"subtype":flaw.get("subtype"),"flag":None if a.app=="crapi" else flag,"flag_state":"STATIC" if a.app=="crapi" else "ENABLED" if active else "DISABLED","expected_for_run":"VULNERABLE" if active else "SAFE","expected_safe_response":flaw.get("expected_safe_response"),"observed_vulnerable":flaw.get("observed_in_survey") or flaw.get("observed_when_enabled"),"method":flaw.get("method"),"path":truth_case.get("path") or flaw.get("endpoint"),"actors":flaw.get("actors") or flaw.get("actor"),"oracle":flaw.get("oracle"),"verified":flaw.get("verified",False),"verification_status":"static_catalog_ground_truth" if a.app=="crapi" else "flag_conditioned_catalog_expectation","source":"flaw_catalog"})
  hashes={k:sha(v) for k,v in paths.items()}
  out=ROOT/"evaluate"/"truth"/a.run_id/a.app
  dump(out/"rso_truth.jsonl",rso);dump(out/"flow_truth.jsonl",flows);dump(out/"flaw_truth.jsonl",flaws)

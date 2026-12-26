@@ -83,41 +83,61 @@ def main():
         findings=[x for x in findings if str(x.get("app")) in selected]
         events=[x for x in events if app_of(x) in selected]
     if split!="all":gtrows=[x for x in gtrows if x.get("split")==split]
-    for row in gtrows:
-        if label_of(row) is None:p.error(f"ground truth case {row.get('app')}::{row.get('case_id')} has no supported label")
-        row["label"]=label_of(row)
+    all_gtrows=gtrows
+    unknown_gtrows=[]
     gt={}
-    for x in gtrows:
+    for x in all_gtrows:
+        x["label"]=label_of(x)
+        if x["label"] is None:
+            unknown_gtrows.append(x)
+            continue
         k=(x["app"],x["case_id"])
         if k in gt:raise SystemExit(f"duplicate GT key {k}")
         gt[k]=x
+    unknown_keys={(str(x.get("app")),str(x.get("case_id"))) for x in unknown_gtrows}
     probed=set()
     for e in events:
         app,cid=app_of(e),case_of(e)
         if app and cid and forwarded(e) and (app,cid) in gt:probed.add((app,cid))
-    found=defaultdict(list); orphan=[]
+    found=defaultdict(list); orphan=[]; unknown_findings=[]; unknown_found=defaultdict(list)
     for x in findings:
         app,cid=x.get("app"),x.get("case_id") or x.get("matched_case_id")
         key=(str(app),str(cid)) if app and cid else None
-        if not key or key not in gt:
+        if key and key in unknown_keys:
+            if x.get("is_finding",True):
+                unknown_findings.append(x)
+                unknown_found[key].append(x)
+        elif not key or key not in gt:
             if x.get("is_finding",True):orphan.append(x)
         elif x.get("is_finding",True):found[key].append(x)
     tp=fp=fn=tn=unprobed_benign=benign_fp=0; fam=defaultdict(lambda:{"tp":0,"fp":0,"fn":0,"tn":0}); apps=defaultdict(lambda:{"tp":0,"fp":0,"fn":0,"tn":0})
-    family_ok=detected_pos=ev_need=ev_have=0
+    family_ok=detected_pos=ev_need=ev_have=0; case_results=[]
     for key,c in gt.items():
         reports=found.get(key,[]);detected=bool(reports);positive=c["label"]=="positive"; app,family=key[0],c["family"]
+        required=c.get("oracle",{}).get("evidence_required") or []
+        case_evidence_need=0;case_evidence_have=0
         if positive and detected:
             tp+=1;fam[family]["tp"]+=1;apps[app]["tp"]+=1;detected_pos+=1
             if any(x.get("family")==family for x in reports):family_ok+=1
-            required=c.get("oracle",{}).get("evidence_required") or []
             for report in reports:
                 evidence=report.get("evidence") or {}
                 if isinstance(evidence,list):evidence={k:True for k in evidence}
-                ev_need+=len(required);ev_have+=sum(bool(evidence.get(k)) for k in required)
-        elif positive:fn+=1;fam[family]["fn"]+=1;apps[app]["fn"]+=1
-        elif detected:fp+=1;benign_fp+=1;fam[family]["fp"]+=1;apps[app]["fp"]+=1
-        elif key in probed:tn+=1;fam[family]["tn"]+=1;apps[app]["tn"]+=1
-        else:unprobed_benign+=1
+                case_evidence_need+=len(required);case_evidence_have+=sum(bool(evidence.get(k)) for k in required)
+            ev_need+=case_evidence_need;ev_have+=case_evidence_have
+            outcome="TP"
+        elif positive:
+            fn+=1;fam[family]["fn"]+=1;apps[app]["fn"]+=1;outcome="FN"
+        elif detected:
+            fp+=1;benign_fp+=1;fam[family]["fp"]+=1;apps[app]["fp"]+=1;outcome="FP"
+        elif key in probed:
+            tn+=1;fam[family]["tn"]+=1;apps[app]["tn"]+=1;outcome="TN"
+        else:
+            unprobed_benign+=1;outcome="UNPROBED_NEGATIVE"
+        case_results.append({"app":app,"case_id":c["case_id"],"canonical_case_id":c.get("canonical_case_id"),"flaw_id":c.get("flaw_id") or c.get("flag") or c["case_id"],"family":family,"label":c["label"],"flag":c.get("flag"),"ground_truth_source":c.get("ground_truth_source"),"requires_human_review":c.get("requires_human_review",False),"detected":detected,"outcome":outcome,"evidence_required":required,"evidence_present":case_evidence_have,"evidence_total":case_evidence_need})
+    for c in unknown_gtrows:
+        key=(str(c.get("app")),str(c.get("case_id")))
+        reports=unknown_found.get(key,[])
+        case_results.append({"app":key[0],"case_id":c.get("case_id"),"canonical_case_id":c.get("canonical_case_id"),"flaw_id":c.get("flaw_id") or c.get("flag") or c.get("case_id"),"family":c.get("family"),"label":"unknown","flag":c.get("flag"),"ground_truth_source":c.get("ground_truth_source"),"requires_human_review":True,"detected":bool(reports),"outcome":"UNSCORED","evidence_required":[],"evidence_present":0,"evidence_total":0})
     fp+=len(orphan);precision,recall=ratio(tp,tp+fp),ratio(tp,tp+fn)
     out={"metrics_version":"2.1","case_detection":{"tp":tp,"fp":fp,"fn":fn,"tn":tn,
       "precision":precision,"recall_end_to_end":recall,"f1":f1(precision,recall),
@@ -129,7 +149,8 @@ def main():
       "probe_coverage":{"planted":ratio(sum(1 for k,c in gt.items() if c["label"]=="positive" and k in probed),sum(1 for c in gt.values() if c["label"]=="positive")),
         "benign":ratio(sum(1 for k,c in gt.items() if c["label"]=="negative" and k in probed),sum(1 for c in gt.values() if c["label"]=="negative")),
         "valid_forwarded_requests":sum(1 for e in events if forwarded(e)),"requests_per_true_positive":ratio(sum(1 for e in events if forwarded(e)),tp)},
-      "by_family":{},"by_app":{},"scope":{"split":split,"ground_truth_cases":len(gt),"findings":len(findings),"secondary_findings_excluded":len(secondaries),"events":len(events)}}
+      "by_family":{},"by_app":{},"case_results":case_results,
+      "scope":{"split":split,"ground_truth_cases":len(gt),"input_ground_truth_cases":len(all_gtrows),"unknown_ground_truth_cases":len(unknown_gtrows),"unknown_findings_excluded":len(unknown_findings),"findings":len(findings),"secondary_findings_excluded":len(secondaries),"events":len(events)}}
     for name,v in fam.items():
         pp,rr=ratio(v["tp"],v["tp"]+v["fp"]),ratio(v["tp"],v["tp"]+v["fn"])
         out["by_family"][name]={**v,"precision":pp,"recall":rr,"f1":f1(pp,rr)}

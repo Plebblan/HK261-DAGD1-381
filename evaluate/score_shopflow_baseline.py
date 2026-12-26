@@ -42,8 +42,8 @@ def main():
     p.add_argument("--baseline", choices=("B2", "B3", "B4", "B5"), required=True)
     p.add_argument("--gateway-events", required=True, type=Path)
     p.add_argument("--out-dir", required=True, type=Path)
-    p.add_argument("--enabled-flags", required=True,
-                    help="Runtime flags confirmed from ShopFlow /_lab/health: ALL or comma-separated IDs")
+    p.add_argument("--enabled-flags", default="ALL",
+                    help="Runtime flags: ALL by default, or comma-separated IDs confirmed from ShopFlow /_lab/health")
     a = p.parse_args()
     events_path = a.gateway_events if a.gateway_events.is_absolute() else ROOT / a.gateway_events
     out = a.out_dir if a.out_dir.is_absolute() else ROOT / a.out_dir

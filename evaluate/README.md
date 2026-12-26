@@ -11,7 +11,7 @@ PYTHON=.venv/bin/python3
 RUN_ID=custom-audit-001
 mkdir -p "runs/$RUN_ID"
 $PYTHON evaluate/run_pipeline.py --app custom --run-id "$RUN_ID" \
-  --run-dir "runs/$RUN_ID" --enabled-flags NONE
+  --run-dir "runs/$RUN_ID"
 ```
 
 crAPI has static catalog truth and does not use runtime flaw flags:
@@ -35,11 +35,44 @@ cat > "runs/$RUN_ID/sessions.jsonl" <<'JSONL'
 {"app":"shopflow","actor_id":"actor-cathy","session_id":"opaque-sf-session","active":true}
 JSONL
 $PYTHON evaluate/run_pipeline.py --app custom_1 --run-id "$RUN_ID" \
-  --run-dir "runs/$RUN_ID" --sessions "runs/$RUN_ID/sessions.jsonl" \
-  --enabled-flags NONE
+  --run-dir "runs/$RUN_ID" --sessions "runs/$RUN_ID/sessions.jsonl"
 ```
 
-Use the actual runtime flag set. `NONE` means patched/default behavior; `ALL` or a comma-separated list means those flaws are enabled. The pipeline writes generated hypothetical cases to `runs/<run_id>/generated_suite/` and white-box truth to `evaluate/truth/<run_id>/`. Generated suites are input for execution, not execution evidence.
+If neither `--enabled-flags` nor run metadata is supplied, all planted flags default to `ALL`. Explicit CLI flags take precedence over run metadata; metadata takes precedence over the default. Pass `--enabled-flags NONE` for a patched/control run, or a comma-separated list to evaluate a subset. The pipeline writes generated hypothetical cases to `runs/<run_id>/generated_suite/` and white-box truth to `evaluate/truth/<run_id>/`. Generated suites are input for execution, not execution evidence.
+
+## Evaluate a supplied test suite
+
+`build_suite_ground_truth.py` accepts a universal test-suite JSON and emits
+ground truth only for its cases. Known IDs are resolved against the app's
+catalog and canonical ground truth; flag values default to `ALL`. Unmatched
+cases use the suite's `expected.ground_truth` as provisional labels and are
+marked for review. A suite label that conflicts with a canonical label does
+not override the canonical source.
+
+```bash
+PYTHON=.venv/bin/python3
+$PYTHON evaluate/build_suite_ground_truth.py \
+  --suite runs/<run_id>/suite.json \
+  --out runs/<run_id>/ground_truth.jsonl
+```
+
+To score a completed suite, include boolean `result.finding` values in its
+cases or pass detector findings separately. Optional forwarded events supply
+probe-coverage evidence. This command writes a per-run metric, appends one
+history record per flaw evaluation, and refreshes the cross-app summary:
+
+```bash
+$PYTHON evaluate/evaluate_suite.py \
+  --suite runs/<run_id>/suite.json --run-id <unique-run-id> \
+  --events runs/<run_id>/events.jsonl
+```
+
+Use a new run ID for each reassessment. `evaluate/reevaluation_history.jsonl`
+retains each app/case/run result; `evaluate/metrics_summary.json` counts each
+catalog flaw once and reports the latest recorded outcome per flaw, so repeated
+evaluations do not inflate the denominator. Current planted-flaw inventory is
+Custom 30, crAPI 9, TenantDesk 17, and Shopflow 14 (70 total); the combined
+`custom_1` catalog is a shared index and is not counted a second time.
 
 ## 2. Score observed runs
 
@@ -145,7 +178,6 @@ After stopping the gateway, map each automated baseline's captured requests to h
 PYTHON=.venv/bin/python3
 RUN_DIR="runs/shopflow/<run_id>"
 $PYTHON evaluate/score_shopflow_baseline.py --baseline B2 \
-  --enabled-flags ALL \
   --gateway-events "$RUN_DIR/trace.jsonl" \
   --out-dir "$RUN_DIR/baselines/B2/scored"
 # Repeat for B3 and B4. For B5, use that campaign's own gateway trace and B5 output directory.
@@ -159,4 +191,4 @@ $PYTHON lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py \
   --app shopflow --split held-out --out "$RUN_DIR/baselines/B2/scored/metrics.json"
 ```
 
-The scorer keeps all captured requests for request-cost metrics and attaches a ground-truth case ID only for a unique actor/method/path join. It requires the runtime `--enabled-flags` value, which must be taken from ShopFlow's `/_lab/health` response. The resulting `findings.jsonl` is labeled by the shared offline ground-truth oracle, not by the baseline's native alert logic. For B5, retain EvoMaster's native `generated_tests/report.json` metrics separately and review each fault category against the run's enabled flags; schema/HTTP conformance faults are not automatically planted-flaw detections. Treat these pilot outputs as execution evidence; the registered experiment in Evaluation.tex still requires fresh reset instances, paired patched controls for false-positive measurement, and at least 10 seeds per configuration before aggregate precision/recall/FPR claims.
+The scorer keeps all captured requests for request-cost metrics and attaches a ground-truth case ID only for a unique actor/method/path join. Its default flag set is `ALL`; pass the actual runtime flag set from ShopFlow's `/_lab/health` response when it differs. The resulting `findings.jsonl` is labeled by the shared offline ground-truth oracle, not by the baseline's native alert logic. For B5, retain EvoMaster's native `generated_tests/report.json` metrics separately and review each fault category against the run's enabled flags; schema/HTTP conformance faults are not automatically planted-flaw detections. Treat these pilot outputs as execution evidence; the registered experiment in Evaluation.tex still requires fresh reset instances, paired patched controls for false-positive measurement, and at least 10 seeds per configuration before aggregate precision/recall/FPR claims.

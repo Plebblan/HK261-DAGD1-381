@@ -10,7 +10,7 @@ def main():
     p.add_argument("--run-dir",type=Path,required=True)
     p.add_argument("--app",choices=["custom","crapi","custom_1"],required=True)
     p.add_argument("--sessions",type=Path,help="Optional runtime session JSONL; custom_1 legacy inference requires it.")
-    p.add_argument("--enabled-flags",help="Actual runtime set: NONE, ALL, or comma-separated IDs. If omitted, read run metadata/trace JSON.")
+    p.add_argument("--enabled-flags",help="Runtime set: ALL by default, NONE, or comma-separated IDs. Run metadata overrides the default when present.")
     p.add_argument("--run-metadata",type=Path,help="Optional run.json/health snapshot containing enabled_flaws.")
     a=p.parse_args()
     run_dir=a.run_dir if a.run_dir.is_absolute() else ROOT/a.run_dir

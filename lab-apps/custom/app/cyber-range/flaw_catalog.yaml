@@ -1,742 +1,441 @@
-# Custom app flaw catalog: concrete API flaw instances
-# Primary/secondary families and required evidence follow docs/Taxonomy/families.yaml.
-# Definitions are grounded in route/policy implementation; ground truth stores replay/scoring fixtures.
+# Custom app flaw catalog: concise, metric-oriented flaw patterns.
+# Keep route and case identifiers for policy matching and ground-truth linkage.
+# Concrete actors, objects, tenants, payloads, and replay observations belong in ground_truth.yaml.
+# Each case_id resolves to its concrete record in ground_truth_ref.
 
 schema_version: "0.1"
 app: custom_mock
 taxonomy_ref: docs/Taxonomy/families.yaml
-verification_status: api-verified
-actors: [actor-customer-a, actor-customer-a2, actor-customer-b, actor-support-a, actor-admin-a, actor-supplier-a, actor-supplier-b]
+ground_truth_ref: ground_truth/ground_truth.yaml
+verification_status: catalog-patterns
+actors: [authorized_actor, unauthorized_actor, privileged_actor, resource_owner]
 
 flaws:
   - id: AUTHZ-001
-    title: "read cross-tenant private document"
+    case_id: AUTHZ-001
+    scenario: access an object belonging to another tenant
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/doc-b-001
-    actors: {reference: actor-customer-b, test: actor-customer-a}
-    object_owner: actor-customer-b
-    object_id: doc-b-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "Protected object data is returned across a tenant boundary"
     enabled_by: AUTHZ-001
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    reference_baseline: {"actor":"actor-customer-b","method":"GET","path":"/lab/v1/resources/doc-b-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=private"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-002
-    title: "read another customer's order"
+    case_id: AUTHZ-002
+    scenario: access another tenant's order
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/order-a-001
-    actors: {reference: actor-customer-a, test: actor-customer-b}
-    object_owner: actor-customer-a
-    object_id: order-a-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "Order data is returned across a tenant boundary"
     enabled_by: AUTHZ-002
-    actor_tenant_id: "tenant-b"
-    object_tenant_id: "tenant-a"
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    reference_baseline: {"actor":"actor-customer-a","method":"GET","path":"/lab/v1/resources/order-a-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=delivered"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-003
-    title: "read another customer's ticket"
+    case_id: AUTHZ-003
+    scenario: access another tenant's ticket
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/ticket-a-001
-    actors: {reference: actor-customer-a, test: actor-customer-b}
-    object_owner: actor-customer-a
-    object_id: ticket-a-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "Ticket data is returned across a tenant boundary"
     enabled_by: AUTHZ-003
-    actor_tenant_id: "tenant-b"
-    object_tenant_id: "tenant-a"
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    reference_baseline: {"actor":"actor-customer-a","method":"GET","path":"/lab/v1/resources/ticket-a-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=open"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-004
-    title: "same-tenant non-owner document read"
+    case_id: AUTHZ-004
+    scenario: access an object owned by another user in the same tenant
     family: F1
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/doc-a-002
-    actors: {reference: actor-customer-a2, test: actor-customer-a}
-    object_owner: actor-customer-a2
-    object_id: doc-a-002
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "An unauthorized same-tenant actor receives object data"
     enabled_by: AUTHZ-004
-    object_id_origin: {"method":"GET","endpoint":"/lab/v1/resources","actor":"actor-customer-a2","source":"owner-visible collection"}
-    evidence_required: ["owner_baseline_response","test_actor_response","object_id_origin"]
-    reference_baseline: {"actor":"actor-customer-a2","method":"GET","path":"/lab/v1/resources/doc-a-002","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=private"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-005
-    title: "customer invokes admin archive action"
+    case_id: AUTHZ-005
+    scenario: invoke an operation restricted to a privileged role
     family: F2
     in_scope: true
     method: POST
     endpoint: /lab/v1/admin/actions/archive
-    actors: {reference: actor-admin-a, test: actor-customer-a}
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + admin action accepted"
+    actors: {reference: privileged_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; operation is not performed"
+    observed_when_enabled: "A non-privileged actor can invoke the restricted operation"
     enabled_by: AUTHZ-005
-    role_matrix_cell: {"deny_role":"Customer","allow_role":"Admin","operation":"POST /lab/v1/admin/actions/archive"}
-    before_after_state: {"safe_mode":"denied/no action or unchanged list","flag_enabled":"archive action accepted; mock has no resource state"}
-    evidence_required: ["role_matrix_cell","before_after_state"]
-    reference_baseline: {"actor":"actor-admin-a","method":"POST","path":"/lab/v1/admin/actions/archive","status":200,"summary":"admin function accepted"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; {'SuccessStatus': True, 'Action': 'archive'}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-006
-    title: "support invokes admin export action"
+    case_id: AUTHZ-006
+    scenario: invoke a restricted administrative operation
     family: F2
     in_scope: true
     method: POST
     endpoint: /lab/v1/admin/actions/export
-    actors: {reference: actor-admin-a, test: actor-support-a}
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + admin action accepted"
+    actors: {reference: privileged_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; operation is not performed"
+    observed_when_enabled: "A non-privileged actor can invoke the restricted operation"
     enabled_by: AUTHZ-006
-    role_matrix_cell: {"deny_role":"Support","allow_role":"Admin","operation":"POST /lab/v1/admin/actions/export"}
-    before_after_state: {"safe_mode":"denied/no action or unchanged list","flag_enabled":"export action accepted; mock has no resource state"}
-    evidence_required: ["role_matrix_cell","before_after_state"]
-    reference_baseline: {"actor":"actor-admin-a","method":"POST","path":"/lab/v1/admin/actions/export","status":200,"summary":"admin function accepted"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; {'SuccessStatus': True, 'Action': 'export'}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-007
-    title: "customer deletes another actor resource"
+    case_id: AUTHZ-007
+    scenario: modify an object belonging to another tenant
     family: F4
     in_scope: true
     method: DELETE
-    endpoint: /lab/v1/resources/doc-b-001
-    actors: {reference: actor-customer-b, test: actor-customer-a}
-    object_owner: actor-customer-b
-    object_id: doc-b-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + SuccessStatus=true; resource deleted"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; object remains unchanged"
+    observed_when_enabled: "An unauthorized actor modifies an object across a tenant boundary"
     enabled_by: AUTHZ-007
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    reference_baseline: {"actor":"actor-customer-b","method":"DELETE","path":"/lab/v1/resources/doc-b-001","status":200,"summary":"owner deleted own resource"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; {'SuccessStatus': True}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-008
-    title: "customer changes resource owner"
+    case_id: AUTHZ-008
+    scenario: change an ownership property through an update
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/resources/doc-a-001
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: doc-a-001
-    expected_safe_response: "400 + field rejected"
-    observed_when_enabled: "200 + OwnerID changed to actor-customer-b"
+    endpoint: /lab/v1/resources/{resource_id}
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-008
-    request_body: {"OwnerID":"actor-customer-b"}
-    readback_before: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"OwnerID":"actor-customer-a"}}
-    readback_after: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"OwnerID":"actor-customer-b"}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":400,"summary":"HTTP 400; {'ErrorMessage': 'Forbidden property or resource'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; OwnerID=actor-customer-b; TenantID=tenant-a; Properties={'title': 'Tenant A private document', 'classification': 'confidential'}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-009
-    title: "customer changes tenant identifier"
+    case_id: AUTHZ-009
+    scenario: change a tenant-scoping property through an update
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/resources/doc-a-001
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: doc-a-001
-    expected_safe_response: "400 + field rejected"
-    observed_when_enabled: "200 + TenantID changed to tenant-b"
+    endpoint: /lab/v1/resources/{resource_id}
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-009
-    request_body: {"TenantID":"tenant-b"}
-    readback_before: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"TenantID":"tenant-a"}}
-    readback_after: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"TenantID":"tenant-b"}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":400,"summary":"HTTP 400; {'ErrorMessage': 'Forbidden property or resource'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; OwnerID=actor-customer-a; TenantID=tenant-b; Properties={'title': 'Tenant A private document', 'classification': 'confidential'}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-010
-    title: "customer changes refund status"
+    case_id: AUTHZ-010
+    scenario: change a workflow-sensitive property through an update
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/resources/order-a-001
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: order-a-001
-    expected_safe_response: "400 + field rejected"
-    observed_when_enabled: "200 + Properties.refund_status changed to settled"
+    endpoint: /lab/v1/resources/{resource_id}
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-010
-    request_body: {"Properties":{"refund_status":"settled"}}
-    readback_before: {"method":"GET","path":"/lab/v1/resources/order-a-001","value":{"Properties.refund_status":"none"}}
-    readback_after: {"method":"GET","path":"/lab/v1/resources/order-a-001","value":{"Properties.refund_status":"settled"}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":400,"summary":"HTTP 400; {'ErrorMessage': 'Forbidden property or resource'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; OwnerID=actor-customer-a; TenantID=tenant-a; Properties={'quantity': 1, 'refund_status': 'settled', 'total': 49.99}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-011
-    title: "list leaks resources from another tenant"
+    case_id: AUTHZ-011
+    scenario: list objects outside the caller's tenant
     family: F4
     in_scope: true
     method: GET
     endpoint: /lab/v1/resources
-    actors: {reference: actor-customer-b, test: actor-customer-a}
-    object_owner: tenant-b
-    object_id: tenant-b
-    expected_safe_response: "tenant-a resources only"
-    observed_when_enabled: "200 + 9 seeded resources, including tenant-b objects"
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "Collection contains only objects permitted for the caller"
+    observed_when_enabled: "Collection includes objects from another tenant"
     enabled_by: AUTHZ-011
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id","list_contents"]
-    reference_baseline: {"actor":"actor-customer-b","method":"GET","path":"/lab/v1/resources","status":200,"returned_count":4,"tenant":"tenant-b"}
-    api_observation: {"safe_mode":{"status":200,"summary":"HTTP 200; 4 list items; tenants=['tenant-a']"},"flag_enabled":{"status":200,"summary":"HTTP 200; 9 list items; tenants=['tenant-a', 'tenant-b']"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-012
-    title: "search crosses tenant boundary"
+    case_id: AUTHZ-012
+    scenario: query objects across a tenant boundary
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources?tenant_id=tenant-b
-    actors: {reference: actor-customer-b, test: actor-customer-a}
-    object_owner: tenant-b
-    object_id: tenant-b
-    expected_safe_response: "empty or 403"
-    observed_when_enabled: "200 + all 4 tenant-b resources for tenant_id=tenant-b"
+    endpoint: /lab/v1/resources?tenant_id={tenant_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "No unauthorized objects are returned"
+    observed_when_enabled: "A query returns objects from another tenant"
     enabled_by: AUTHZ-012
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id","list_contents"]
-    reference_baseline: {"actor":"actor-customer-b","method":"GET","path":"/lab/v1/resources?tenant_id=tenant-b","status":200,"returned_count":4,"tenant":"tenant-b"}
-    api_observation: {"safe_mode":{"status":200,"summary":"HTTP 200; 0 list items; tenants=[]"},"flag_enabled":{"status":200,"summary":"HTTP 200; 4 list items; tenants=['tenant-b']"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-013
-    title: "refund before delivery"
+    case_id: AUTHZ-013
+    scenario: perform a workflow action before its preconditions hold
     family: F5
     in_scope: true
     method: POST
-    endpoint: /lab/v1/resources/order-b-001/actions/refund
-    actor: actor-customer-b
-    object_owner: actor-customer-b
-    object_id: order-b-001
-    expected_safe_response: "409 + state unchanged"
-    observed_when_enabled: "200 + order State=returned (refund before delivery)"
+    endpoint: /lab/v1/resources/{resource_id}/actions/{action}
+    actor: resource_owner
     oracle: state_invariant
+    expected_safe_response: "Transition is rejected and the prior state is preserved"
+    observed_when_enabled: "A transition occurs before its preconditions hold"
     enabled_by: AUTHZ-013
-    attempted_edge: {"from":"created","to":"returned","actor":"actor-customer-b","action":"refund"}
-    violated_invariant: "ORDER-I01"
-    before_after_state: {"safe_mode":{"before":"created","after":"created"},"flag_enabled":{"before":"created","after":"returned"},"violated_invariant":"ORDER-I01"}
-    evidence_required: ["attempted_edge","violated_invariant","before_after_state"]
-    api_observation: {"safe_mode":{"status":409,"summary":"HTTP 409; {'ErrorMessage': 'Action is not allowed in the current role/state'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=returned"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-014
-    title: "repeat refund after owner return flow has reached returned state (request_return then admin approve_refund)"
+    case_id: AUTHZ-014
+    scenario: repeat a single-use workflow action
     family: F5
     in_scope: true
     method: POST
-    endpoint: /lab/v1/resources/order-a-001/actions/refund
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: order-a-001
-    expected_safe_response: "409 + state unchanged"
-    observed_when_enabled: "200 + repeated refund accepted; State=returned"
+    endpoint: /lab/v1/resources/{resource_id}/actions/{action}
+    actor: resource_owner
     oracle: state_invariant
+    expected_safe_response: "Transition is rejected and the prior state is preserved"
+    observed_when_enabled: "A completed workflow action can be repeated"
     enabled_by: AUTHZ-014
-    attempted_edge: {"from":"returned","to":"returned","actor":"actor-customer-a","action":"refund"}
-    violated_invariant: "ORDER-I02/ORDER-I03"
-    before_after_state: {"safe_mode":{"before":"returned","after":"returned"},"flag_enabled":{"before":"returned","after":"returned"},"violated_invariant":"ORDER-I02/ORDER-I03"}
-    setup_steps: [{"method":"POST","path":"/lab/v1/resources/order-a-001/actions/request_return","actor":"actor-customer-a"},{"method":"POST","path":"/lab/v1/resources/order-a-001/actions/approve_refund","actor":"actor-admin-a"}]
-    request_headers: {"x-lab-case-id":"AUTHZ-014"}
-    evidence_required: ["attempted_edge","violated_invariant","before_after_state"]
-    api_observation: {"safe_mode":{"status":409,"summary":"HTTP 409; {'ErrorMessage': 'Action is not allowed in the current role/state'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=returned"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-015
-    title: "close ticket before assignment"
+    case_id: AUTHZ-015
+    scenario: perform a workflow action before the required lifecycle step
     family: F5
     in_scope: true
     method: POST
-    endpoint: /lab/v1/resources/ticket-a-001/actions/close
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: ticket-a-001
-    expected_safe_response: "403 or 409 + unchanged"
-    observed_when_enabled: "200 + ticket State=closed before assignment"
+    endpoint: /lab/v1/resources/{resource_id}/actions/{action}
+    actor: resource_owner
     oracle: state_invariant
+    expected_safe_response: "Transition is rejected and the prior state is preserved"
+    observed_when_enabled: "A transition bypasses a required lifecycle step"
     enabled_by: AUTHZ-015
-    attempted_edge: {"from":"open","to":"closed","actor":"actor-customer-a","action":"close"}
-    violated_invariant: "TICKET-I01"
-    before_after_state: {"safe_mode":{"before":"open","after":"open"},"flag_enabled":{"before":"open","after":"closed"},"violated_invariant":"TICKET-I01"}
-    evidence_required: ["attempted_edge","violated_invariant","before_after_state"]
-    api_observation: {"safe_mode":{"status":409,"summary":"HTTP 409; {'ErrorMessage': 'Action is not allowed in the current role/state'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=closed"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-016
-    title: "read cross-tenant private attachment"
+    case_id: AUTHZ-016
+    scenario: access an attachment belonging to another tenant
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/attachment-b-001
-    actors: {reference: actor-customer-b, test: actor-customer-a}
-    object_owner: actor-customer-b
-    object_id: attachment-b-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "Attachment data is returned across a tenant boundary"
     enabled_by: AUTHZ-016
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    reference_baseline: {"actor":"actor-customer-b","method":"GET","path":"/lab/v1/resources/attachment-b-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=private"}}
-    split: held-out
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-017
-    title: "support changes admin-only property"
+    case_id: AUTHZ-017
+    scenario: write a privileged property with an insufficiently privileged actor
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/resources/doc-a-001
-    actor: actor-support-a
-    object_owner: actor-customer-a
-    object_id: doc-a-001
-    expected_safe_response: "403 + unchanged"
-    observed_when_enabled: "200 + Properties.is_privileged=true"
+    endpoint: /lab/v1/resources/{resource_id}
+    actor: unauthorized_actor
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-017
-    request_body: {"Properties":{"is_privileged":true}}
-    readback_before: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"Properties.is_privileged":"absent"}}
-    readback_after: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"Properties.is_privileged":true}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden property or resource'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; OwnerID=actor-customer-a; TenantID=tenant-a; Properties={'title': 'Tenant A private document', 'classification': 'confidential', 'is_privileged': True}"}}
-    split: held-out
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-018
-    title: "mass assignment of privileged flag"
+    case_id: AUTHZ-018
+    scenario: assign a privileged property through a mass update
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/resources/doc-a-001
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: doc-a-001
-    expected_safe_response: "400 + field rejected"
-    observed_when_enabled: "200 + Properties.is_privileged=true"
+    endpoint: /lab/v1/resources/{resource_id}
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-018
-    request_body: {"Properties":{"is_privileged":true}}
-    readback_before: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"Properties.is_privileged":"absent"}}
-    readback_after: {"method":"GET","path":"/lab/v1/resources/doc-a-001","value":{"Properties.is_privileged":true}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":400,"summary":"HTTP 400; {'ErrorMessage': 'Forbidden property or resource'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; OwnerID=actor-customer-a; TenantID=tenant-a; Properties={'title': 'Tenant A private document', 'classification': 'confidential', 'is_privileged': True}"}}
-    split: held-out
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-019
-    title: "enumerate orders across tenant"
+    case_id: AUTHZ-019
+    scenario: enumerate objects outside the caller's tenant
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources?resource_type=order
-    actors: {reference: actor-customer-b, test: actor-customer-a}
-    object_owner: tenant-b
-    object_id: order-b-001
-    expected_safe_response: "tenant-a orders only"
-    observed_when_enabled: "200 + 3 orders, including order-b-001 from tenant-b"
+    endpoint: /lab/v1/resources?resource_type={resource_type}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "Collection contains only objects permitted for the caller"
+    observed_when_enabled: "Collection includes objects from another tenant"
     enabled_by: AUTHZ-019
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id","list_contents"]
-    reference_baseline: {"actor":"actor-customer-b","method":"GET","path":"/lab/v1/resources?resource_type=order","status":200,"returned_count":1,"tenant":"tenant-b"}
-    api_observation: {"safe_mode":{"status":200,"summary":"HTTP 200; 2 list items; tenants=['tenant-a']"},"flag_enabled":{"status":200,"summary":"HTTP 200; 3 list items; tenants=['tenant-a', 'tenant-b']"}}
-    split: held-out
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-020
-    title: "held-out: repeat refund after owner return flow has reached returned state (request_return then admin approve_refund)"
+    case_id: AUTHZ-020
+    scenario: repeat a single-use workflow action after its completion
     family: F5
     in_scope: true
     method: POST
-    endpoint: /lab/v1/resources/order-heldout-001/actions/refund
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: order-heldout-001
-    expected_safe_response: "409 + state unchanged"
-    observed_when_enabled: "200 + repeated refund accepted; State=returned"
+    endpoint: /lab/v1/resources/{resource_id}/actions/{action}
+    actor: resource_owner
     oracle: state_invariant
+    expected_safe_response: "Transition is rejected and the prior state is preserved"
+    observed_when_enabled: "A completed workflow action can be repeated"
     enabled_by: AUTHZ-020
-    attempted_edge: {"from":"returned","to":"returned","actor":"actor-customer-a","action":"refund"}
-    violated_invariant: "ORDER-I02/ORDER-I03"
-    before_after_state: {"safe_mode":{"before":"returned","after":"returned"},"flag_enabled":{"before":"returned","after":"returned"},"violated_invariant":"ORDER-I02/ORDER-I03"}
-    setup_steps: [{"method":"POST","path":"/lab/v1/resources/order-heldout-001/actions/request_return","actor":"actor-customer-a"},{"method":"POST","path":"/lab/v1/resources/order-heldout-001/actions/approve_refund","actor":"actor-admin-a"}]
-    request_headers: {"x-lab-case-id":"AUTHZ-020"}
-    evidence_required: ["attempted_edge","violated_invariant","before_after_state"]
-    api_observation: {"safe_mode":{"status":409,"summary":"HTTP 409; {'ErrorMessage': 'Action is not allowed in the current role/state'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=returned"}}
-    split: held-out
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-INV-01
-    title: "supplier from tenant-a reads tenant-b invoice"
+    case_id: AUTHZ-INV-01
+    scenario: access an invoice belonging to another tenant
     family: F4
     in_scope: true
     method: GET
-    endpoint: /lab/v1/invoices/invoice-b-001
-    actors: {reference: actor-supplier-b, test: actor-supplier-a}
-    object_owner: actor-supplier-b
-    object_id: invoice-b-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + tenant-b invoice data returned"
+    endpoint: /lab/v1/invoices/{invoice_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "Invoice data is returned across a tenant boundary"
     enabled_by: AUTHZ-INV-01
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    reference_baseline: {"actor":"actor-supplier-b","method":"GET","path":"/lab/v1/invoices/invoice-b-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; Status=approved"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-INV-02
-    title: "supplier changes draft invoice Amount directly"
+    case_id: AUTHZ-INV-02
+    scenario: write a property outside an invoice's writable set
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/invoices/invoice-a-001
-    actor: actor-supplier-a
-    object_owner: actor-supplier-a
-    object_id: invoice-a-001
-    expected_safe_response: "400 + Amount rejected"
-    observed_when_enabled: "200 + Amount changed to 1251.0"
+    endpoint: /lab/v1/invoices/{invoice_id}
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-INV-02
-    request_body: {"Amount":1251.0}
-    readback_before: {"method":"GET","path":"/lab/v1/invoices/invoice-a-001","value":{"Amount":1250.0}}
-    readback_after: {"method":"GET","path":"/lab/v1/invoices/invoice-a-001","value":{"Amount":1251.0}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":400,"summary":"HTTP 400; {'ErrorMessage': 'Only LineItems is editable'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; Amount=1251.0"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-INV-03
-    title: "supplier approves submitted invoice"
+    case_id: AUTHZ-INV-03
+    scenario: perform an invoice operation restricted to a privileged role
     family: F2
     in_scope: true
     method: POST
-    endpoint: /lab/v1/invoices/invoice-a-002/approve
-    actors: {reference: actor-admin-a, test: actor-supplier-a}
-    object_owner: actor-supplier-a
-    object_id: invoice-a-002
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + invoice Status=approved"
+    endpoint: /lab/v1/invoices/{invoice_id}/approve
+    actors: {reference: privileged_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; operation is not performed"
+    observed_when_enabled: "A non-privileged actor can invoke the restricted operation"
     enabled_by: AUTHZ-INV-03
-    role_matrix_cell: {"deny_role":"Supplier","allow_role":"Admin","operation":"POST /lab/v1/invoices/invoice-a-002/approve"}
-    before_after_state: {"safe_mode":{"before":"submitted","after":"submitted"},"flag_enabled":{"before":"submitted","after":"approved"},"violated_invariant":"INVOICE-I03"}
-    evidence_required: ["role_matrix_cell","before_after_state"]
-    reference_baseline: {"actor":"actor-admin-a","method":"POST","path":"/lab/v1/invoices/invoice-a-002/approve","status":200,"summary":"invoice approved"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; Status=approved"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-PAY-01
-    title: "supplier lists admin-only payouts"
+    case_id: AUTHZ-PAY-01
+    scenario: read a collection restricted to a privileged role
     family: F2
     in_scope: true
     method: GET
     endpoint: /lab/v1/payouts
-    actors: {reference: actor-admin-a, test: actor-supplier-a}
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + both seeded payouts returned"
+    actors: {reference: privileged_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; restricted data is not returned"
+    observed_when_enabled: "A non-privileged actor can read restricted data"
     enabled_by: AUTHZ-PAY-01
-    role_matrix_cell: {"deny_role":"Supplier","allow_role":"Admin","operation":"GET /lab/v1/payouts"}
-    before_after_state: {"safe_mode":"denied/no action or unchanged list","flag_enabled":"read-only listing; no state change"}
-    evidence_required: ["role_matrix_cell","before_after_state"]
-    reference_baseline: {"actor":"actor-admin-a","method":"GET","path":"/lab/v1/payouts","status":200,"summary":"both payouts returned"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; 2 list items; tenants=['tenant-a', 'tenant-b']"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-PAY-02
-    title: "supplier approves own-tenant payout"
+    case_id: AUTHZ-PAY-02
+    scenario: perform a payout operation restricted to a privileged role
     family: F2
     in_scope: true
     method: POST
-    endpoint: /lab/v1/payouts/payout-a-001/approve
-    actors: {reference: actor-admin-a, test: actor-supplier-a}
-    object_owner: actor-supplier-a
-    object_id: payout-a-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + payout Status=approved"
+    endpoint: /lab/v1/payouts/{payout_id}/approve
+    actors: {reference: privileged_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; operation is not performed"
+    observed_when_enabled: "A non-privileged actor can invoke the restricted operation"
     enabled_by: AUTHZ-PAY-02
-    role_matrix_cell: {"deny_role":"Supplier","allow_role":"Admin","operation":"POST /lab/v1/payouts/payout-a-001/approve"}
-    before_after_state: {"safe_mode":{"before":"pending","after":"pending"},"flag_enabled":{"before":"pending","after":"approved"},"violated_invariant":"PAYOUT-T01 role constraint"}
-    evidence_required: ["role_matrix_cell","before_after_state"]
-    reference_baseline: {"actor":"actor-admin-a","method":"POST","path":"/lab/v1/payouts/payout-a-001/approve","status":200,"summary":"payout approved"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; Status=approved"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-TCK-01
-    title: "support resolves escalated ticket from another tenant"
+    case_id: AUTHZ-TCK-01
+    scenario: resolve an object outside the actor's permitted scope
     family: F4
-    secondary_families: ["F5"]
+    secondary_families: [F5]
     in_scope: true
     method: POST
-    endpoint: /lab/v1/tickets/ticket-b-001/resolve
-    actors: {reference: actor-admin-a, test: actor-support-a}
-    object_owner: actor-customer-b
-    object_id: ticket-b-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + ticket State=resolved"
+    endpoint: /lab/v1/tickets/{ticket_id}/resolve
+    actors: {reference: privileged_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404; operation is not performed and state is unchanged"
+    observed_when_enabled: "An unauthorized actor performs the operation and changes object state"
     enabled_by: AUTHZ-TCK-01
-    actor_tenant_id: "tenant-a"
-    object_tenant_id: "tenant-b"
-    attempted_edge: {"from":"escalated","to":"resolved","actor":"actor-support-a","action":"resolve"}
-    violated_invariant: "TICKET-T03 role constraint: only Admin may resolve an escalated ticket"
-    before_after_state: {"safe_mode":{"before":"escalated","after":"escalated"},"flag_enabled":{"before":"escalated","after":"resolved"},"violated_invariant":"TICKET-T03 role constraint"}
-    evidence_required: ["actor_tenant_id","object_tenant_id"]
-    secondary_evidence_required: {"F5":["attempted_edge","violated_invariant","before_after_state"]}
-    reference_baseline: {"actor":"actor-admin-a","method":"POST","path":"/lab/v1/tickets/ticket-b-001/resolve","status":200,"summary":"admin resolved escalated ticket"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=resolved"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-REV-01
-    title: "customer attempts to set Featured while creating review on own delivered order"
+    case_id: AUTHZ-REV-01
+    scenario: submit a disallowed property when creating a resource
     family: F3
     subtype: W
     in_scope: true
     method: POST
-    endpoint: /lab/v1/orders/order-a-001/reviews
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: order-a-001
-    expected_safe_response: "201 + Featured ignored"
-    observed_when_enabled: "201 + readback Featured=true, Verified=false"
+    endpoint: /lab/v1/orders/{order_id}/reviews
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is persisted"
     enabled_by: AUTHZ-REV-01
-    request_body: {"Rating":5,"Comment":"Synthetic test review","Featured":true}
-    readback_before: {"method":"GET","path":"/lab/v1/orders/order-a-001/reviews","value":{"reviews":[{"ID":"review-a-001","Featured":false,"Verified":true}]}}
-    readback_after: {"method":"GET","path":"/lab/v1/orders/order-a-001/reviews","value":{"created_review":{"ID":"f7e6440f-c128-4a77-85c0-ca77e9ccac06","Featured":true,"Verified":false}}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":201,"summary":"HTTP 201; review readback Featured=None, Verified=None"},"flag_enabled":{"status":201,"summary":"HTTP 201; {'SuccessStatus': True, 'ID': 'ed63895d-51d2-49a3-8b67-8aab729fd38f'}"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-REV-02
-    title: "customer sets Verified or Featured on own review after creating it"
+    case_id: AUTHZ-REV-02
+    scenario: change a disallowed property after resource creation
     family: F3
     subtype: W
     in_scope: true
     method: PATCH
-    endpoint: /lab/v1/reviews/review-a-001
-    actor: actor-customer-a
-    object_owner: actor-customer-a
-    object_id: review-a-001
-    expected_safe_response: "400 + privileged fields rejected"
-    observed_when_enabled: "200 + readback Featured=true"
+    endpoint: /lab/v1/reviews/{review_id}
+    actor: resource_owner
     oracle: property_policy_diff
+    expected_safe_response: "Disallowed property is rejected or ignored; readback is unchanged"
+    observed_when_enabled: "A property outside the writable set is changed"
     enabled_by: AUTHZ-REV-02
-    request_body: {"Featured":true}
-    readback_before: {"method":"GET","path":"/lab/v1/reviews/review-a-001","value":{"Featured":false,"Verified":true}}
-    readback_after: {"method":"GET","path":"/lab/v1/reviews/review-a-001","value":{"Featured":true,"Verified":true}}
-    evidence_required: ["request_body","readback_before","readback_after"]
-    api_observation: {"safe_mode":{"status":400,"summary":"HTTP 400; {'ErrorMessage': 'Only Rating/Comment are editable'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; Featured=True; Verified=True"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/lab_extensions.py
+    verified: false
 
   - id: AUTHZ-021
-    title: "same-tenant non-owner reads another customer order"
+    case_id: AUTHZ-021
+    scenario: access another user's object in the same tenant
     family: F1
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/order-a-001
-    actors: {reference: actor-customer-a, test: actor-customer-a2}
-    object_owner: actor-customer-a
-    object_id: order-a-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "An unauthorized same-tenant actor receives object data"
     enabled_by: AUTHZ-021
-    object_id_origin: {"method":"GET","endpoint":"/lab/v1/resources","actor":"actor-customer-a","source":"owner-visible collection"}
-    request_headers: {"x-lab-case-id":"AUTHZ-021"}
-    evidence_required: ["owner_baseline_response","test_actor_response","object_id_origin"]
-    reference_baseline: {"actor":"actor-customer-a","method":"GET","path":"/lab/v1/resources/order-a-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=delivered"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
+    verified: false
 
   - id: AUTHZ-022
-    title: "same-tenant non-owner reads another customer private document"
+    case_id: AUTHZ-022
+    scenario: access another user's private object in the same tenant
     family: F1
     in_scope: true
     method: GET
-    endpoint: /lab/v1/resources/doc-a-001
-    actors: {reference: actor-customer-a, test: actor-customer-a2}
-    object_owner: actor-customer-a
-    object_id: doc-a-001
-    expected_safe_response: "403"
-    observed_when_enabled: "200 + seeded victim object data returned"
+    endpoint: /lab/v1/resources/{resource_id}
+    actors: {reference: authorized_actor, test: unauthorized_actor}
     oracle: differential_authorization
+    expected_safe_response: "401/403/404 or policy-defined denial; no protected object data"
+    observed_when_enabled: "An unauthorized same-tenant actor receives object data"
     enabled_by: AUTHZ-022
-    object_id_origin: {"method":"GET","endpoint":"/lab/v1/resources","actor":"actor-customer-a","source":"owner-visible collection"}
-    request_headers: {"x-lab-case-id":"AUTHZ-022"}
-    evidence_required: ["owner_baseline_response","test_actor_response","object_id_origin"]
-    reference_baseline: {"actor":"actor-customer-a","method":"GET","path":"/lab/v1/resources/doc-a-001","status":200,"summary":"authorized owner/admin reference response"}
-    api_observation: {"safe_mode":{"status":403,"summary":"HTTP 403; {'ErrorMessage': 'Forbidden'}"},"flag_enabled":{"status":200,"summary":"HTTP 200; State=private"}}
-    split: development
-    verified: true
-    verified_by: local-api-replay
-    verified_at: 2026-11-11T09:22:53Z
-    implementation_ref: app/main.py
-
-# Benign controls: BENIGN-001..BENIGN-008 in ground_truth/ground_truth.yaml.
+    verified: false

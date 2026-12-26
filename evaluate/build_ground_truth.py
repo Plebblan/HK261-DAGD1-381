@@ -77,7 +77,7 @@ def discover_flags(args, run_dir: Path | None):
                     if sets:
                         union=sorted({f for group in sets for f in group})
                         return (["ALL"] if "ALL" in union else union), str(path)
-    raise SystemExit("Cannot establish this run's enabled flaw set. Pass --enabled-flags NONE (for default/patched apps), --enabled-flags TD-01,SF-02, or --run-metadata pointing to run/health output.")
+    return ["ALL"], "default_all"
 
 def policy_rule(policy, app, policy_ref, method, path):
     app_doc=(policy.get("apps") or {}).get(app,{})

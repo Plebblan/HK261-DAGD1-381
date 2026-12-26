@@ -54,17 +54,22 @@ def main():
   truthpath=ROOT/cfg["truth"] if cfg["truth"] else None
   truth=load(truthpath) if truthpath and truthpath.exists() else {}
   graph=load(ROOT/cfg["graph"])
-  gt_by_id={x.get("case_id"):x for x in truth.get("cases",[]) if x.get("app",app)==app}
+  gt_by_id={}
+  for row in truth.get("cases",[]):
+   if row.get("app",app)!=app:continue
+   for key in (row.get("case_id"),row.get("flag")):
+    if key:gt_by_id[str(key)]=row
   cases=[]
   for flaw in catalog.get("flaws",[]):
    if flaw.get("in_scope",True) is False:continue
-   cid=flaw.get("case_id");gt=gt_by_id.get(cid,{})
+   cid=flaw.get("case_id");gt=gt_by_id.get(str(cid)) if cid else None
+   if gt is None:gt=gt_by_id.get(str(flaw.get("enabled_by") or flaw.get("id")),{})
    static=(app=="crapi")
    actors=flaw.get("actors") or {}
    actor_test=actors.get("test") or flaw.get("actor")
    actor_ref=actors.get("reference")
    method=flaw.get("method") or gt.get("method") or "GET"
-   path=flaw.get("endpoint") or flaw.get("path") or gt.get("path") or ""
+   path=gt.get("path") or flaw.get("endpoint") or flaw.get("path") or ""
    oracle=flaw.get("oracle") or gt.get("oracle_type")
    evidence=gt.get("evidence_required",[])
    if not evidence:evidence=truth.get("family_profiles",{}).get(flaw.get("family"),{}).get("evidence_required",[])

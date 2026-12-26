@@ -477,7 +477,7 @@ Do đó KPI trong mục 4 vẫn là mục tiêu thiết kế, chưa phải kết
 
 ### 9.5 Tệp taxonomy và trace cho custom mock
 
-`cyber-range/access_policy.yaml` và `business_state_graph.yaml` chứa policy/transition riêng của app. `flaw_catalog.yaml` mô tả cụ thể từng flaw, actor, oracle và evidence theo taxonomy; `ground_truth/ground_truth.yaml` giữ fixture replay/scoring (30 planted, 8 benign) và trạng thái kiểm chứng API. Catalog không tham chiếu ground truth làm nguồn định nghĩa flaw. Ground truth dùng JSON-compatible YAML để app loader có thể nạp bằng standard library; CSV planted cases và JSON Schema cũ đã được gỡ bỏ.
+`cyber-range/access_policy.yaml` và `business_state_graph.yaml` chứa policy/transition riêng của app. `flaw_catalog.yaml` là registry các flaw đã plant (ID, family, oracle và endpoint template), đồng thời tham chiếu `ground_truth/ground_truth.yaml`; `case_id` nối từng pattern với fixture replay/scoring cụ thể (30 planted, 8 benign). Ground truth giữ actor/object/state, request/setup, nhãn theo flag và evidence kiểm chứng. Suite generator lấy phần test được chọn từ catalog rồi bind fixture theo case ID/flag; suite label không được phép ghi đè nhãn canonical. Ground truth dùng JSON-compatible YAML để app loader có thể nạp bằng standard library; CSV planted cases và JSON Schema cũ đã được gỡ bỏ.
 
 Hai flaw F1 mới được cài theo flag `AUTHZ-021` và `AUTHZ-022`: customer-a2 (cùng tenant-a) có thể đọc order/document của customer-a nếu flag tương ứng được bật. Cả hai flag tắt mặc định; seed version tăng lên 8 để môi trường MongoDB hiện có nạp lại ground truth mới. Kế hoạch tổng thể về capture, crawl, graph, oracle và evaluation nằm trong `docs/stateful_api_testing_plan.md`.
 
