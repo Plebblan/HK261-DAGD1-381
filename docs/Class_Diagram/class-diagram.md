@@ -495,9 +495,11 @@ namespace S4_Plant {
     +stage_plant(ctx) StageResult
   }
   class PlantTarget {
-    <<not started>>
+    <<done>>
     +resource
     +create_op
+    +parent
+    +parent_param
     +chain
     +source: har_template | prefix_chain
   }
@@ -516,6 +518,8 @@ namespace S4_Plant {
     +run_tag
     +created_hashes
     +reply_hashes
+    +parent
+    +parent_ids
   }
   class CreateRecipe {
     <<not started>>
@@ -557,6 +561,8 @@ namespace S5_InferClassify {
     +tenant_field
     +instance_tenant
     +readback_event_ids
+    +parent
+    +parent_ids
   }
   class HeldBack {
     <<done>>
@@ -933,7 +939,7 @@ Names ending in `_` (`SessionManager_`, `ModelVN_`, `ModelElement_`, `ProbeSeque
 | shared | `Synth` (`fill_body`, `fill_params`, `nonexistent_id`) | not started | `src/synth/` | in-depth §10.0, Q-75 |
 | S4 | `PlantingStage` | stub | `src/pipeline/stages.py` | workflow §S4 |
 | S4 | `SeedPlanter` | stub | `src/planting/planter.py` | in-depth §10.1 |
-| S4 | `PlantTarget`, `CreatedObject`, create recipes and `unplanted` | done, without prefix chains (`CreateRecipe` and `Unplanted` are plain records) | `src/planting/targets.py`, `src/planting/stage.py` | in-depth §10.1 |
+| S4 | `PlantTarget`, `CreatedObject`, create recipes and `unplanted` | done; the only chain is parent then child, Q-107 (`CreateRecipe` and `Unplanted` are plain records) | `src/planting/targets.py`, `src/planting/stage.py` | in-depth §10.1 |
 | S5 | `BindingObservation`, `Volatility`, `HeldBack` | done | `src/inference/confirm.py`, `volatility.py`, `held_back.py` | in-depth §10.2, Q-105 |
 | S4 | `PlantingResult`, `PlantedObject` | done (records); `PlantedObject` is replaced by `BindingObservation` in the docs | `src/planting/planter.py` | workflow §S4 |
 | S5 | `InferStage` | stub | `src/pipeline/stages.py` | workflow §S5 |

@@ -138,7 +138,8 @@ Spec operations plus `config.yaml` → `allowlist.generated.json` (immutable per
 2. Runtime feedback: 400/409 → unmet precondition, queue after another operation; 401/403/404 → possible access boundary, record only.
 3. Record per created object: id, creator actor and session, tenant path parameters, run tag, a keyed hash of each value sent, and a keyed hash of each value in the create reply (the reply can show the owner). S4 does not read the object back; S5 does, and adds the owner and tenant fields. The result is the **binding observations** for S6 (§5.1), not model instances (Q-105).
 4. **Tenant-requirement check:** where the inventory has a tenant-less actor (anonymous, or an actor with no tenant), try the create operation as that actor once. A deny (401/403/404) is positive evidence that creation requires a tenant; a success with an instance that carries no tenant decides "not tenant-bound". [T] Joichiro 2026-12-13 (tenant rule); [T] D2.
-5. Operations that cannot be planted are reported `unplanted`; nothing is guessed. A create counts as planted only when the creator's readback in S5 finds the new object; a 2xx whose object cannot be found, or a type with no GET to read it, is `unplanted` (`not_observable`, Q-85, Q-105).
+5. An object that lives under another one (`/tickets/{ticket_id}/comments`) is created under an object of the same actor (Q-107).
+6. Operations that cannot be planted are reported `unplanted`; nothing is guessed. A create counts as planted only when the creator's readback in S5 finds the new object; a 2xx whose object cannot be found, or a type with no GET to read it, is `unplanted` (`not_observable`, Q-85, Q-105).
 
 Known limits: data- and time-dependent rules, cross-actor handoffs without a suitable actor, admin-provisioned data, values delivered out of band.
 

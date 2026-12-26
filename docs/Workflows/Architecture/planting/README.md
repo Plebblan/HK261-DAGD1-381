@@ -17,7 +17,9 @@
 class PlantTarget:            # one creatable type
     resource: str
     create_op: str            # operation_id of the producer that creates it
-    chain: tuple[str, ...]    # prefix(op) from analyzer flows.json, producers first
+    parent: str | None        # type of the object the new one is created under (Q-107)
+    parent_param: str | None  # create-path parameter holding that object's id
+    chain: tuple[str, ...]    # creates of the objects above it, outermost first
     source: str               # har_template | prefix_chain
 
 def select_targets(operations, resources, deps, flows, fields, inventory) -> list[PlantTarget]: ...
@@ -47,8 +49,8 @@ def stage_plant(ctx) -> StageResult: ...
 | `Inventory` (actors, sessions, identifiers, `business_rules.object_bindings` if any) | `inventory` | who plants; identifiers to recognise an owner field |
 
 **Procedure.**
-1. `select_targets` (sorted by resource). A HAR GET or a system-level operation (`createdb`-like, [§10.2](../inference/README.md) "No creatable target") is never a plant target.
-2. For each target, for each actor with a non-anonymous session, for up to two sessions per actor: run the chain's producers (each a `prefix` request in the build sequence), then the create. Goal per type: ≥ 2 objects from ≥ 2 sessions per actor (`workflow.md` S4 outputs table), so that S6's support threshold can be met. [T] workflow S4; [A] two sessions per actor are enough, based on the assumption that the threshold (≥ 2 objects, ≥ 2 sessions) is the binding constraint.
+1. `select_targets` (sorted by resource, a nested type after its parent). A HAR GET or a system-level operation (`createdb`-like, [§10.2](../inference/README.md) "No creatable target") is never a plant target.
+2. For each target, for each actor with a non-anonymous session, for up to two sessions per actor: run the create. A nested type (Q-107) is created under an object of its parent type that the same actor created before, in the same session when there is one, and each child gets another parent; when the parent was not created the child is `parent_not_created`. Other producers (`flows.json` chains) are not built. Goal per type: ≥ 2 objects from ≥ 2 sessions per actor (`workflow.md` S4 outputs table), so that S6's support threshold can be met. [T] workflow S4; [A] two sessions per actor are enough, based on the assumption that the threshold (≥ 2 objects, ≥ 2 sessions) is the binding constraint.
 3. **Runtime feedback** (per request): 2xx → success; 400/409 → unmet precondition: requeue once after the other targets (another type may create the missing precondition), refill the body once (e.g. unique-title retry, VAmPI); 401/403/404 → access-boundary note for S6 (`create_denied`), no retry; 5xx other than 502/503 → counted as a failed attempt (500 is no run-control signal, [§11.2](../pipeline/run-control.md)); 429 → handled by `client` (re-send once). Two failed attempts with satisfied preconditions → `unplanted`. [T] workflow S4 step 2; the two-attempt limit mirrors the dependency-refutation rule [T] DR19 ("two independent attempts").
 4. **Record the created object** after each 2xx (Q-105): append a `CreatedObject` (below) to `created.jsonl`. S4 sends no read of the object: a GET with an object target is `unknown` until S5 has tested it (Q-77). Whether the object is **planted** is decided by S5's readback. A create of a type with neither an item GET nor a collection GET is not sent and is `unplanted` with reason `not_observable`: nothing can be judged on an object whose existence and state cannot be read (Q-85).
 5. **Tenant-requirement check** once per type (workflow S4 step 4), as an **authenticated** actor without a tenant. An anonymous deny on a secured operation is explained by authentication and is not recorded as tenant evidence (Q-62, accepted 2026-12-16).
@@ -62,6 +64,7 @@ class CreatedObject:         # one 2xx create; S5 turns it into a BindingObserva
     resource: str; object_id: str; id_param: str | None; create_op: str; producing_event_id: str
     creator_actor: str; creator_session: str; creator_tenant: str | None
     tenant_path_param: str | None; run_tag: str
+    parent: str | None; parent_ids: dict[str, str]    # objects above it: path parameter → id (Q-107)
     created_hashes: dict[str, str]    # fields sent at creation only: leaf path → keyed hash (Q-51); the create reply's value when it has one, else the value sent
     reply_hashes: dict[str, str]      # scalars of the create reply → keyed hash; owner or tenant evidence when no read shows it
 
@@ -75,7 +78,8 @@ class CreateRecipe:          # "working create chain and body template per type"
 class Unplanted:
     operation_id: str; resource: str | None
     reason: str   # no_create_operation | needs_actor | precondition_unmet | out_of_band_value |
-                  # create_denied | not_observable | refused_by_send_policy | server_error | budget_exhausted | actor_unavailable
+                  # create_denied | not_observable | refused_by_send_policy | server_error | budget_exhausted | actor_unavailable |
+                  # needs_producer (the parent cannot be created) | parent_not_created
     evidence: tuple[str, ...]
 ```
 
