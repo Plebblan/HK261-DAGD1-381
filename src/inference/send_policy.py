@@ -8,7 +8,7 @@ event; the planner counts and reports it (``refused_by_send_policy``).
 
 Pure functions, no I/O, no configuration:
 - the effective tag is learned (``tags.json``), else ``create`` for an operation
-  the analyzer identifies as a resource producer, else ``unknown``; when the two
+  whose path shows that it creates an object, else ``unknown``; when the two
   sources disagree the more restrictive tag wins and the conflict is reported;
 - a safe method (GET, HEAD, OPTIONS) is sent only when its effective tag is
   ``read`` (a GET is not assumed safe: some APIs change state on GET);

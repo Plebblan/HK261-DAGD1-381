@@ -1,7 +1,8 @@
 """Effective destructiveness tag of every operation, as the traffic stages plan with it.
 
 Sources, in order: the learned overlay ``tags.json`` (written by the classify
-stage), the producer role from ``deps.json``, and the rule for GETs without an
+stage), the create operations the paths show (a POST on a collection whose
+objects can be read back on the same path), and the rule for GETs without an
 object target in any location (sent as ``read`` unless excluded or named like
 a destructive operation and not listed in ``classification.safe_gets``). Everything else is
 ``unknown``. Reads files; the send decision itself stays in ``send_policy``.
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from src.common.hashing import canonical_fingerprint
-from src.inference.send_policy import SAFE_METHODS, EffectiveTag, effective_destructiveness
+from src.inference.send_policy import EffectiveTag, effective_destructiveness
 
 # Name tokens of operations that may be destructive; used when the config lists none.
 DEFAULT_DESTRUCTIVE_TOKENS = (
@@ -37,12 +38,31 @@ def _tokens_in(text: str, tokens: tuple[str, ...]) -> bool:
     return any(token in words for token in tokens)
 
 
+def create_operations(operations: Mapping[str, Mapping[str, Any]], auth: frozenset[str] = frozenset()) -> frozenset[str]:
+    """Operations that create an object of their collection.
+
+    A POST on a collection path counts when the same path has a list read or
+    an item read. Without either, the POST may be any action. Operations in
+    ``auth`` never count.
+    """
+    readable = set()
+    for record in operations.values():
+        if record.get("method") == "GET":
+            route = record["route_template"]
+            readable.add(route)
+            head, _, last = route.rpartition("/")
+            if last.startswith("{"):
+                readable.add(head)
+    return frozenset(op for op, record in operations.items()
+                     if record.get("kind") == "create" and op not in auth and record["route_template"] in readable)
+
+
 @dataclass
 class TagBook:
-    """Effective tags for one run: learned overlay, producers and the no-target GET rule."""
+    """Effective tags for one run: learned overlay, create operations and the no-target GET rule."""
 
     operations: Mapping[str, Mapping[str, Any]]              # resources.json operations
-    producers: frozenset[str]                                 # operations deps.json names as producers
+    creates: frozenset[str]                                   # operations that create an object, from ``create_operations``
     learned: dict[str, dict[str, Any]] = field(default_factory=dict)   # operation_id -> tags.json entry
     excluded: frozenset[str] = frozenset()                    # excluded_operations keys
     destructive_tokens: tuple[str, ...] = DEFAULT_DESTRUCTIVE_TOKENS
@@ -53,12 +73,13 @@ class TagBook:
         """Read the run's analyzer artifacts and learned overlay."""
         artifacts = Path(run_dir) / "artifacts"
         resources = _load(artifacts / "resources.json") or {}
-        deps = _load(artifacts / "deps.json") or {}
+        listed = (_load(artifacts / "operations.json") or {}).get("operations") or []
+        auth = frozenset(o["operation_id"] for o in listed if o.get("op_class") == "auth")
         overlay = _load(artifacts / "infer" / "tags.json") or {}
         classification = config.get("classification") or {}
         return cls(
             operations=resources.get("operations") or {},
-            producers=frozenset(e["producer_op"] for e in deps.get("edges", []) if e.get("tier") != "refuted"),
+            creates=create_operations(resources.get("operations") or {}, auth),
             learned=dict(overlay.get("tags") or {}),
             excluded=frozenset(config.get("excluded_operations") or ()),
             destructive_tokens=tuple(classification.get("suspected_destructive_tokens") or DEFAULT_DESTRUCTIVE_TOKENS),
@@ -94,10 +115,7 @@ class TagBook:
         learned = (self.learned.get(operation_id) or {}).get("tag")
         if learned is None and self.no_target_get(operation_id):
             learned = "read"
-        record = self.operations.get(operation_id) or {}
-        # A read that yields ids is not a producer: only a write creates an object.
-        producer = operation_id in self.producers and str(record.get("method", "")).upper() not in SAFE_METHODS
-        return effective_destructiveness(learned, producer=producer)
+        return effective_destructiveness(learned, producer=operation_id in self.creates and not self._keys(operation_id) & self.excluded)
 
 
 def write_overlay(path: Path, entries: Mapping[str, Mapping[str, Any]], conflicts: list[Any] | None = None) -> dict[str, Any]:
