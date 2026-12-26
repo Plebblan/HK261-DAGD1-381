@@ -1,162 +1,63 @@
-# Evaluation workflow
+# Offline evaluation
 
-The evaluator keeps white-box truth under `evaluate/truth/`, raw execution evidence under `runs/`, and reports under `evaluate/results/`.
+`trace_run.py` evaluates saved run exports only. It reads `exports/run.json`,
+`exports/findings.jsonl`, and `exports/events.jsonl`, then checks findings
+against the app flaw catalog and access policy. It does not send requests or
+replay a test against the target.
 
-## 1. Build truth and a generated suite
+## Run
 
-Run commands from the repository root using the project environment (the YAML sources require PyYAML). Use a unique run ID and create the run directory first.
-
-```bash
-PYTHON=.venv/bin/python3
-RUN_ID=custom-audit-001
-mkdir -p "runs/$RUN_ID"
-$PYTHON evaluate/run_pipeline.py --app custom --run-id "$RUN_ID" \
-  --run-dir "runs/$RUN_ID" --enabled-flags NONE
-```
-
-crAPI has static catalog truth and does not use runtime flaw flags:
+Run from the repository root:
 
 ```bash
-PYTHON=.venv/bin/python3
-RUN_ID=crapi-audit-001
-mkdir -p "runs/$RUN_ID"
-$PYTHON evaluate/run_pipeline.py --app crapi --run-id "$RUN_ID" \
-  --run-dir "runs/$RUN_ID"
+.venv/bin/python3 evaluate/trace_run.py \
+  --run-dir pipeline-test/crAPI/run-2/crapi/<run-id>
 ```
 
-TenantDesk and Shopflow share the `custom_1` adapter. Provide session metadata as JSONL; include actor and opaque session references only, never credentials or bearer tokens.
+The default flag set is `ALL`. For a control comparison, pass
+`--enabled-flags NONE`; for a subset, pass comma-separated flag IDs. crAPI uses
+static catalog truth and has no runtime feature-flag set. YAML catalogs and
+policies require the project dependency PyYAML.
 
-```bash
-PYTHON=.venv/bin/python3
-RUN_ID=custom1-audit-001
-mkdir -p "runs/$RUN_ID"
-cat > "runs/$RUN_ID/sessions.jsonl" <<'JSONL'
-{"app":"tenantdesk","actor_id":"actor-amy","session_id":"opaque-td-session","active":true}
-{"app":"shopflow","actor_id":"actor-cathy","session_id":"opaque-sf-session","active":true}
-JSONL
-$PYTHON evaluate/run_pipeline.py --app custom_1 --run-id "$RUN_ID" \
-  --run-dir "runs/$RUN_ID" --sessions "runs/$RUN_ID/sessions.jsonl" \
-  --enabled-flags NONE
+## Outputs
+
+The per-run report is written to `<run-dir>/exports/evaluation.json`. If a
+finding is supported by its saved attack/baseline evidence and policy rule, the
+first correct case is also written to
+`<run-dir>/exports/reconstructed_test.json`. This is a credential-free test
+description reconstructed from existing events; the evaluator does not execute
+it.
+
+Metrics are isolated by app and metric:
+
+```text
+evaluate/results/<app>/precision/{history.jsonl,latest.json}
+evaluate/results/<app>/recall/{history.jsonl,latest.json}
+evaluate/results/<app>/f1/{history.jsonl,latest.json}
 ```
 
-Use the actual runtime flag set. `NONE` means patched/default behavior; `ALL` or a comma-separated list means those flaws are enabled. The pipeline writes generated hypothetical cases to `runs/<run_id>/generated_suite/` and white-box truth to `evaluate/truth/<run_id>/`. Generated suites are input for execution, not execution evidence.
+Supported app directories are `crapi`, `custom`, `tenantdesk`, and `shopflow`.
+Each history is append-only and retains repeated findings and repeated
+evaluation runs. `latest.json` is the most recent metric record for that app.
 
-## 2. Score observed runs
+## Metric definitions
 
-After executing the suite, save detector findings and gateway events as JSONL. Findings need `app`, `case_id` (or `matched_case_id`), and `is_finding`; events should carry `app`, `case_id` (or `x-lab-case-id`), and a forwarded/valid verdict for probe coverage.
+- **Precision** = correct finding occurrences / (correct + incorrect finding
+  occurrences). Repeated findings count repeatedly. Inconclusive findings are
+  excluded from the denominator.
+- **Recall** = distinct enabled flaw IDs with at least one correct finding /
+  all enabled in-scope flaw IDs. Repeated findings of one flaw do not increase
+  recall.
+- **F1** = harmonic mean of precision and recall. It is unavailable when either
+  input is unavailable or both are zero.
 
-For the shared TenantDesk/Shopflow truth file, run scoring once per app. The `--app` filter prevents findings from another app from becoming orphan false positives.
+## Current limits
 
-```bash
-PYTHON=.venv/bin/python3
-RUN_ID=custom1-audit-001
-APP=tenantdesk
-GT="evaluate/truth/$RUN_ID/ground_truth.jsonl"
-FINDINGS="runs/$RUN_ID/findings.jsonl"
-EVENTS="runs/$RUN_ID/events.jsonl"
-OUT="evaluate/results/$RUN_ID/$APP"
-mkdir -p "$OUT"
-$PYTHON lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py \
-  --ground-truth "$GT" --findings "$FINDINGS" --events "$EVENTS" \
-  --split all --app "$APP" --out "$OUT/metrics.json"
-$PYTHON lab-apps/custom_1/cyber-range/scripts/render_evaluation_report.py \
-  --metrics "$OUT/metrics.json" --findings "$FINDINGS" --ground-truth "$GT" \
-  --rso-truth "evaluate/truth/$RUN_ID/rso_truth.jsonl" \
-  --flow-truth "evaluate/truth/$RUN_ID/flow_truth.jsonl" \
-  --app "$APP" --run-id "$RUN_ID" \
-  --html "$OUT/report.html" --review-queue "$OUT/negative_review.jsonl"
-```
-
-Repeat with `APP=shopflow` for its own report and review queue. For Custom and crAPI, use their adapter outputs as ground truth:
-
-```bash
-PYTHON=.venv/bin/python3
-RUN_ID=custom-audit-001
-APP=custom
-GT="evaluate/truth/$RUN_ID/$APP/flaw_truth.jsonl"
-OUT="evaluate/results/$RUN_ID/$APP"
-mkdir -p "$OUT"
-$PYTHON lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py \
-  --ground-truth "$GT" --findings "runs/$RUN_ID/findings.jsonl" \
-  --events "runs/$RUN_ID/events.jsonl" --split all --app "$APP" \
-  --out "$OUT/metrics.json"
-$PYTHON lab-apps/custom_1/cyber-range/scripts/render_evaluation_report.py \
-  --metrics "$OUT/metrics.json" --findings "runs/$RUN_ID/findings.jsonl" \
-  --ground-truth "$GT" --app "$APP" --run-id "$RUN_ID" \
-  --html "$OUT/report.html" --review-queue "$OUT/negative_review.jsonl"
-```
-
-Use the same commands with `APP=crapi` and its run ID. Omit `--events` when no event file exists; probe coverage and true-negative counts then remain unavailable.
-
-## 3. Review negative cases
-
-Each app report is saved to `evaluate/results/<run_id>/<app>/report.html`. Its `negative_review.jsonl` retains benign cases, unmatched or negative findings, missed positive cases, and expected RSO denials. The renderer merges by `review_id` and preserves existing review decisions; update `status`, `decision`, `reviewer`, and `note` when adjudicating.
-
-The editable suite template documents the per-case result and review fields in [templates/README.md](templates/README.md). Do not place secrets in suite inputs or evidence artifacts.
-
-## ShopFlow baseline campaign
-
-Run the API only through the loopback gateway on port 8102. The target must be the disposable ShopFlow lab; the gateway run ID used below must match the one passed to `recorder.run`. Keep one gateway run per campaign so its SQLite/JSONL evidence is isolated.
-
-### B2 role matrix and B3 random stateless
-
-These built-in runners use only the public ShopFlow OpenAPI and synthetic seeded actors. They issue GET requests only, so they do not need target resets. B2 checks the seeded roles against known order IDs and role-gated read operations. B3 randomly chooses OpenAPI GET operations and path IDs with a reproducible seed.
-
-```bash
-PYTHON=.venv/bin/python3
-RUN_ID=shopflow-baseline-001
-SPEC="runs/shopflow/$RUN_ID/openapi.json"
-$PYTHON scripts/shopflow_baseline.py --baseline B2 --run-id "$RUN_ID" \
-  --openapi "$SPEC" --out-dir "runs/shopflow/$RUN_ID/baselines/B2" --budget 100
-$PYTHON scripts/shopflow_baseline.py --baseline B3 --run-id "$RUN_ID" \
-  --openapi "$SPEC" --out-dir "runs/shopflow/$RUN_ID/baselines/B3" \
-  --seed 1 --budget 100
-```
-
-The raw request/response evidence and summary are written under each baseline directory. The gateway exports `trace.jsonl` and `trace.har` when stopped cleanly with Ctrl-C. Login credentials are synthetic lab credentials; they are not written to the per-request evidence.
-
-### B1, B4 and B5
-
-B1 is the WSTG manual checklist and requires reviewer decisions; it cannot produce an automated fuzz run. Build its checklist from the public gateway policy:
-
-```bash
-PYTHON=.venv/bin/python3
-$PYTHON scripts/build_shopflow_b1_checklist.py --out \
-  runs/shopflow/<run_id>/baselines/B1/manual_checklist.jsonl
-```
-
-For B4 and B5 use the repository wrappers below. They target only the gateway at `http://127.0.0.1:8102`, use the captured OpenAPI file, and save native tool reports alongside gateway evidence. Do not point them directly at port 8002. B4 runs Schemathesis in negative mode against GET operations; B5 runs EvoMaster black-box mode with dynamic synthetic-role login and resets the disposable target before and after the campaign.
-
-```bash
-PYTHON=.venv/bin/python3
-RUN_DIR="runs/shopflow/<run_id>"
-$PYTHON scripts/run_schemathesis_shopflow.py --run-id <run_id> \
-  --openapi "$RUN_DIR/openapi.json" \
-  --out-dir "$RUN_DIR/baselines/B4" --seed 42 --max-examples 3
-$PYTHON scripts/run_evomaster_shopflow.py --run-id <run_id> \
-  --openapi "$RUN_DIR/openapi.json" \
-  --out-dir "$RUN_DIR/baselines/B5" --jar <path-to-evomaster.jar> \
-  --duration 10s --rate-per-minute 300
-```
-
-After stopping the gateway, map each automated baseline's captured requests to held-out cases. This step reads ground truth and must remain offline:
-
-```bash
-PYTHON=.venv/bin/python3
-RUN_DIR="runs/shopflow/<run_id>"
-$PYTHON evaluate/score_shopflow_baseline.py --baseline B2 \
-  --enabled-flags ALL \
-  --gateway-events "$RUN_DIR/trace.jsonl" \
-  --out-dir "$RUN_DIR/baselines/B2/scored"
-# Repeat for B3 and B4. For B5, use that campaign's own gateway trace and B5 output directory.
-$PYTHON lab-apps/custom_1/cyber-range/scripts/normalize_ground_truth.py \
-  --input lab-apps/custom_1/cyber-range/ground_truth/ground_truth.yaml \
-  --output "$RUN_DIR/ground_truth_heldout.jsonl" --split held-out --app shopflow
-$PYTHON lab-apps/custom_1/cyber-range/scripts/evaluate_metrics.py \
-  --ground-truth "$RUN_DIR/ground_truth_heldout.jsonl" \
-  --findings "$RUN_DIR/baselines/B2/scored/findings.jsonl" \
-  --events "$RUN_DIR/baselines/B2/scored/events_mapped.jsonl" \
-  --app shopflow --split held-out --out "$RUN_DIR/baselines/B2/scored/metrics.json"
-```
-
-The scorer keeps all captured requests for request-cost metrics and attaches a ground-truth case ID only for a unique actor/method/path join. It requires the runtime `--enabled-flags` value, which must be taken from ShopFlow's `/_lab/health` response. The resulting `findings.jsonl` is labeled by the shared offline ground-truth oracle, not by the baseline's native alert logic. For B5, retain EvoMaster's native `generated_tests/report.json` metrics separately and review each fault category against the run's enabled flags; schema/HTTP conformance faults are not automatically planted-flaw detections. Treat these pilot outputs as execution evidence; the registered experiment in Evaluation.tex still requires fresh reset instances, paired patched controls for false-positive measurement, and at least 10 seeds per configuration before aggregate precision/recall/FPR claims.
+The checker matches findings to catalog flaws using family, method, and route
+template, and verifies the saved attack event against its owner-baseline event
+and policy rule. It derives `same_tenant_non_owner` or `cross_tenant` only when
+the saved actor and object tenant values are present. Missing tenant context is
+reported as inconclusive; the evaluator does not infer tenant membership.
+Missing or ambiguous catalog/policy evidence is reported as incorrect or
+inconclusive rather than guessed. Runnable offline fixtures, including a
+tenant-aware ShopFlow case, are in [`mock_suite/`](mock_suite/README.md).

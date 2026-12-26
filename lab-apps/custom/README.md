@@ -67,5 +67,4 @@ share a `run_id`, `workflow_id`, `sequence_id`, and ordered `step_idx` values.
 Proxy events include the screen/action/object labels to make user workflows
 easier to reconstruct from observed traffic.
 
-For the taxonomy and coverage contract, see
-[`../../docs/GroundTruth_Metrics_Coverage.md`](../../docs/GroundTruth_Metrics_Coverage.md).
+The taxonomy and coverage definitions are maintained alongside the app's range fixtures and coverage script.

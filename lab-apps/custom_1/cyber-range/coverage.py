@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""coverage.py - Phase-1 coverage metrics for the custom_1 range (TenantDesk + ShopFlow), computed from the shared proxy Store trace JSONL. Definitions follow docs/GroundTruth_Metrics_Coverage.md (section 4 and 9.3) and are
+"""coverage.py - Phase-1 coverage metrics for the custom_1 range (TenantDesk + ShopFlow), computed from the shared proxy Store trace JSONL. Definitions are
 fixed BEFORE any result is looked at (acceptance principle): do not change them after viewing a report; bump
 `METRICS_VERSION` and write the reason down instead.
 

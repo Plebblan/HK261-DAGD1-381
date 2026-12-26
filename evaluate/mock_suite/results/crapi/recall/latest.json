@@ -1,0 +1,18 @@
+{
+  "record_type": "offline_metric",
+  "metric": "recall",
+  "value": 0.5,
+  "numerator": 1,
+  "denominator": 2,
+  "run_id": "mock-offline-run-001",
+  "recorded_at": "2026-12-26T15:36:07.638618+00:00",
+  "app": "crapi",
+  "enabled_flags": "ALL",
+  "correct_flaw_ids": [
+    "MOCK-F1-ORDER"
+  ],
+  "enabled_flaw_ids": [
+    "MOCK-F1-ORDER",
+    "MOCK-F2-ADMIN-VIDEO"
+  ]
+}

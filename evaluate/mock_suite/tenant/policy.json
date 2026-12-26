@@ -1,0 +1,25 @@
+{
+  "schema_version": "mock-access-policy/1.0",
+  "apps": {
+    "shopflow": {
+      "roles": ["Customer", "Staff", "MerchantAdmin"],
+      "tenants": ["tenant-acme-shop", "tenant-globex-shop"],
+      "rules": [
+        {
+          "op": "GET /orders/{order_id}",
+          "allow": [
+            {"role": "Customer", "relation": "owner"},
+            {"role": "Staff", "relation": "same_tenant_non_owner"},
+            {"role": "MerchantAdmin", "relation": "same_tenant_non_owner"}
+          ],
+          "deny": [
+            {"role": "Customer", "relation": "same_tenant_non_owner"},
+            {"role": "Customer", "relation": "cross_tenant"},
+            {"role": "Staff", "relation": "cross_tenant"},
+            {"role": "MerchantAdmin", "relation": "cross_tenant"}
+          ]
+        }
+      ]
+    }
+  }
+}

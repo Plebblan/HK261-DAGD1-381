@@ -1,0 +1,1 @@
+{"app": "crapi", "denominator": null, "enabled_flags": "ALL", "metric": "f1", "numerator": null, "precision": 0.6666666666666666, "recall": 0.5, "record_type": "offline_metric", "recorded_at": "2026-12-26T15:36:07.638618+00:00", "run_id": "mock-offline-run-001", "value": 0.5714285714285715}

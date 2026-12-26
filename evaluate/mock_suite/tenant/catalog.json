@@ -1,0 +1,16 @@
+{
+  "schema_version": "mock-flaw-catalog/1.0",
+  "app": "shopflow",
+  "flaws": [
+    {
+      "id": "MOCK-SF-02",
+      "family": "F4",
+      "in_scope": true,
+      "method": "GET",
+      "endpoint": "/orders/{order_id}",
+      "actors": {"reference": "actor-cathy", "test": "actor-steve"},
+      "object_owner": "actor-cathy",
+      "expected_safe_response": "403/404 with no cross-tenant order body"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "schema": "run",
+  "schema_version": "1.1.1",
+  "run_id": "mock-shopflow-tenant-run-001",
+  "target": "shopflow",
+  "status": "ok"
+}

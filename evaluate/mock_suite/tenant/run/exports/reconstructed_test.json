@@ -1,0 +1,47 @@
+{
+  "schema_version": "offline-reconstructed-test/1.0",
+  "test_id": "offline::cross-1::MOCK-SF-02",
+  "source_finding_id": "mock-cross-tenant-1",
+  "flaw_id": "MOCK-SF-02",
+  "family": "F4",
+  "rule": {
+    "method": "GET",
+    "route_template": "/orders/{order_id}",
+    "expected": "403/404 with no cross-tenant order body"
+  },
+  "steps": [
+    {
+      "role": "owner_baseline",
+      "actor": "actor-cathy",
+      "event_id": "cross-owner-1",
+      "method": "GET",
+      "path": "/orders/7001",
+      "status": 200,
+      "response": {
+        "order": {
+          "id": 7001,
+          "customer_id": "actor-cathy",
+          "tenant": "tenant-acme-shop",
+          "total": 250
+        }
+      }
+    },
+    {
+      "role": "non_owner_attack",
+      "actor": "actor-steve",
+      "event_id": "cross-attack-1",
+      "method": "GET",
+      "path": "/orders/7001",
+      "status": 200,
+      "response": {
+        "order": {
+          "id": 7001,
+          "customer_id": "actor-cathy",
+          "tenant": "tenant-acme-shop",
+          "total": 250
+        }
+      }
+    }
+  ],
+  "credentials_included": false
+}

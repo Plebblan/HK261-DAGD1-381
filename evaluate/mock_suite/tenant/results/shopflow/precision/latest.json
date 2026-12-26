@@ -1,0 +1,13 @@
+{
+  "record_type": "offline_metric",
+  "metric": "precision",
+  "value": 0.6666666666666666,
+  "numerator": 2,
+  "denominator": 3,
+  "run_id": "mock-shopflow-tenant-run-001",
+  "recorded_at": "2026-12-26T15:51:02.003318+00:00",
+  "app": "shopflow",
+  "enabled_flags": "ALL",
+  "finding_occurrences": 3,
+  "inconclusive_excluded": 0
+}

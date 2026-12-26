@@ -1,0 +1,19 @@
+{
+  "schema_version": "mock-access-policy/1.0",
+  "app": "crapi",
+  "default": "deny",
+  "actors": {
+    "owner_a": {"role": "user"},
+    "user_b": {"role": "user"}
+  },
+  "rules": [
+    {
+      "op": "GET /orders/{order_id}",
+      "allow": [{"role": "user", "relation": "owner"}]
+    },
+    {
+      "op": "DELETE /admin/videos/{video_id}",
+      "allow": [{"role": "admin"}]
+    }
+  ]
+}

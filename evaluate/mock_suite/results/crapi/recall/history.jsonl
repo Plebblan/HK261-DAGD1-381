@@ -1,0 +1,1 @@
+{"app": "crapi", "correct_flaw_ids": ["MOCK-F1-ORDER"], "denominator": 2, "enabled_flags": "ALL", "enabled_flaw_ids": ["MOCK-F1-ORDER", "MOCK-F2-ADMIN-VIDEO"], "metric": "recall", "numerator": 1, "record_type": "offline_metric", "recorded_at": "2026-12-26T15:36:07.638618+00:00", "run_id": "mock-offline-run-001", "value": 0.5}
