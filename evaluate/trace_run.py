@@ -152,10 +152,10 @@ def metric_record(metric: str, value: float | None, numerator: int | None,
             "run_id": run_id, "recorded_at": recorded_at, **(extra or {})}
 
 
-def persist_metric_folders(app: str, records: dict[str, dict[str, Any]]) -> None:
+def persist_metric_folders(app: str, records: dict[str, dict[str, Any]], metrics_root: Path) -> None:
     """Keep app-isolated, per-metric append-only history and latest snapshots."""
     for metric, record in records.items():
-        folder = ROOT / "evaluate/results" / app / metric
+        folder = metrics_root / app / metric
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / "history.jsonl").open("a", encoding="utf-8") as history:
             history.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
@@ -273,6 +273,10 @@ def main() -> int:
                         help="Existing run directory with exports/run.json, findings.jsonl and events.jsonl")
     parser.add_argument("--enabled-flags", default=ENABLED_FLAGS,
                         help="ALL (default), NONE, or comma-separated IDs; crAPI truth is static")
+    parser.add_argument("--catalog", type=Path, help="Override app catalog (JSON or YAML; useful for offline fixtures)")
+    parser.add_argument("--policy", type=Path, help="Override app policy (JSON or YAML; useful for offline fixtures)")
+    parser.add_argument("--metrics-root", type=Path, default=ROOT / "evaluate/results",
+                        help="Per-app precision/recall/f1 output root")
     parser.add_argument("--out", type=Path, help="Default: <run-dir>/exports/evaluation.json")
     parser.add_argument("--history", type=Path, default=ROOT / "evaluate/offline_findings_history.jsonl",
                         help="Append-only JSONL; repeated findings are deliberately retained")
@@ -291,7 +295,13 @@ def main() -> int:
     if app not in APP_FILES:
         parser.error(f"unsupported run target in run.json: {app!r}")
     flags = parse_flags(args.enabled_flags)
-    catalog_path, policy_path = APP_FILES[app]["catalog"], APP_FILES[app]["policy"]
+    catalog_path = args.catalog if args.catalog else APP_FILES[app]["catalog"]
+    policy_path = args.policy if args.policy else APP_FILES[app]["policy"]
+    if not catalog_path.is_absolute():
+        catalog_path = ROOT / catalog_path
+    if not policy_path.is_absolute():
+        policy_path = ROOT / policy_path
+    metrics_root = args.metrics_root if args.metrics_root.is_absolute() else ROOT / args.metrics_root
     catalog, policy = load_doc(catalog_path), load_doc(policy_path)
     flaws = [f for f in catalog.get("flaws", []) if isinstance(f, dict) and f.get("in_scope", True) is not False]
     findings, event_rows = read_jsonl(findings_path), read_jsonl(events_path)
@@ -365,7 +375,7 @@ def main() -> int:
                             {"app": app, "enabled_flags": "ALL" if flags is None else sorted(flags),
                              "precision": precision_value, "recall": recall_value}),
     }
-    persist_metric_folders(app, metric_rows)
+    persist_metric_folders(app, metric_rows, metrics_root)
     report = {
         "schema_version": "offline-flaw-evaluation/2.0",
         "evaluation_mode": "offline_saved_evidence_only",
@@ -379,6 +389,7 @@ def main() -> int:
         "reconstructed_test": reconstructed_tests[0] if reconstructed_tests else None,
         "reconstructed_correct_test_count": len(reconstructed_tests),
         "history": str(history_path),
+        "metrics_root": str(metrics_root / app),
         "source_files": {"run": str(run_path), "findings": str(findings_path),
                          "events": str(events_path), "catalog": str(catalog_path), "policy": str(policy_path)},
     }

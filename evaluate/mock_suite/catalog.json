@@ -1,0 +1,22 @@
+{
+  "schema_version": "mock-flaw-catalog/1.0",
+  "app": "crapi",
+  "flaws": [
+    {
+      "id": "MOCK-F1-ORDER",
+      "family": "F1",
+      "in_scope": true,
+      "method": "GET",
+      "endpoint": "/orders/{order_id}",
+      "expected_safe_response": "403/404 with no order body"
+    },
+    {
+      "id": "MOCK-F2-ADMIN-VIDEO",
+      "family": "F2",
+      "in_scope": true,
+      "method": "DELETE",
+      "endpoint": "/admin/videos/{video_id}",
+      "expected_safe_response": "403; video remains unchanged"
+    }
+  ]
+}

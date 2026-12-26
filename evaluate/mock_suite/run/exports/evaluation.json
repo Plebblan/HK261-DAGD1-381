@@ -1,0 +1,195 @@
+{
+  "schema_version": "offline-flaw-evaluation/2.0",
+  "evaluation_mode": "offline_saved_evidence_only",
+  "run_id": "mock-offline-run-001",
+  "app": "crapi",
+  "enabled_flags": "ALL",
+  "summary": {
+    "correct": 2,
+    "incorrect": 1,
+    "inconclusive": 0
+  },
+  "metrics": {
+    "precision": {
+      "record_type": "offline_metric",
+      "metric": "precision",
+      "value": 0.6666666666666666,
+      "numerator": 2,
+      "denominator": 3,
+      "run_id": "mock-offline-run-001",
+      "recorded_at": "2026-12-26T15:36:07.638618+00:00",
+      "app": "crapi",
+      "enabled_flags": "ALL",
+      "finding_occurrences": 3,
+      "inconclusive_excluded": 0
+    },
+    "recall": {
+      "record_type": "offline_metric",
+      "metric": "recall",
+      "value": 0.5,
+      "numerator": 1,
+      "denominator": 2,
+      "run_id": "mock-offline-run-001",
+      "recorded_at": "2026-12-26T15:36:07.638618+00:00",
+      "app": "crapi",
+      "enabled_flags": "ALL",
+      "correct_flaw_ids": [
+        "MOCK-F1-ORDER"
+      ],
+      "enabled_flaw_ids": [
+        "MOCK-F1-ORDER",
+        "MOCK-F2-ADMIN-VIDEO"
+      ]
+    },
+    "f1": {
+      "record_type": "offline_metric",
+      "metric": "f1",
+      "value": 0.5714285714285715,
+      "numerator": null,
+      "denominator": null,
+      "run_id": "mock-offline-run-001",
+      "recorded_at": "2026-12-26T15:36:07.638618+00:00",
+      "app": "crapi",
+      "enabled_flags": "ALL",
+      "precision": 0.6666666666666666,
+      "recall": 0.5
+    }
+  },
+  "findings": [
+    {
+      "finding_id": "mock-finding-order-1",
+      "sequence_id": "mock-seq-1",
+      "event_id": "attack-1",
+      "family": "F1",
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "catalog_candidates": [
+        "MOCK-F1-ORDER"
+      ],
+      "flaw_id": "MOCK-F1-ORDER",
+      "flag": null,
+      "flag_enabled": true,
+      "policy_op": "GET /orders/{order_id}",
+      "policy_expected_allow": false,
+      "attack_status": 200,
+      "same_object_path": true,
+      "object_id_present_in_response": true,
+      "owner_and_attack_responses_equal": true,
+      "check": "CORRECT",
+      "reason": "policy denied this actor, but the same object response was returned"
+    },
+    {
+      "finding_id": "mock-finding-order-2",
+      "sequence_id": "mock-seq-2",
+      "event_id": "attack-2",
+      "family": "F1",
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "catalog_candidates": [
+        "MOCK-F1-ORDER"
+      ],
+      "flaw_id": "MOCK-F1-ORDER",
+      "flag": null,
+      "flag_enabled": true,
+      "policy_op": "GET /orders/{order_id}",
+      "policy_expected_allow": false,
+      "attack_status": 200,
+      "same_object_path": true,
+      "object_id_present_in_response": true,
+      "owner_and_attack_responses_equal": true,
+      "check": "CORRECT",
+      "reason": "policy denied this actor, but the same object response was returned"
+    },
+    {
+      "finding_id": "mock-finding-unmatched-post",
+      "sequence_id": "mock-seq-3",
+      "event_id": "post-attack",
+      "family": "F1",
+      "method": "GET",
+      "route_template": "/posts/{post_id}",
+      "catalog_candidates": [],
+      "check": "INCORRECT",
+      "reason": "no matching in-scope catalog flaw"
+    }
+  ],
+  "flaws": [
+    {
+      "flaw_id": "MOCK-F1-ORDER",
+      "family": "F1",
+      "enabled": true,
+      "stated_count": 2,
+      "correct_count": 2,
+      "incorrect_count": 0,
+      "inconclusive_count": 0,
+      "finding_ids": [
+        "mock-finding-order-1",
+        "mock-finding-order-2"
+      ]
+    },
+    {
+      "flaw_id": "MOCK-F2-ADMIN-VIDEO",
+      "family": "F2",
+      "enabled": true,
+      "stated_count": 0,
+      "correct_count": 0,
+      "incorrect_count": 0,
+      "inconclusive_count": 0,
+      "finding_ids": []
+    }
+  ],
+  "reconstructed_test": {
+    "schema_version": "offline-reconstructed-test/1.0",
+    "test_id": "offline::mock-seq-1::MOCK-F1-ORDER",
+    "source_finding_id": "mock-finding-order-1",
+    "flaw_id": "MOCK-F1-ORDER",
+    "family": "F1",
+    "rule": {
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "expected": "403/404 with no order body"
+    },
+    "steps": [
+      {
+        "role": "owner_baseline",
+        "actor": "owner_a",
+        "event_id": "owner-1",
+        "method": "GET",
+        "path": "/orders/42",
+        "status": 200,
+        "response": {
+          "order": {
+            "id": 42,
+            "owner": "owner_a",
+            "total": 125
+          }
+        }
+      },
+      {
+        "role": "non_owner_attack",
+        "actor": "user_b",
+        "event_id": "attack-1",
+        "method": "GET",
+        "path": "/orders/42",
+        "status": 200,
+        "response": {
+          "order": {
+            "id": 42,
+            "owner": "owner_a",
+            "total": 125
+          }
+        }
+      }
+    ],
+    "credentials_included": false
+  },
+  "reconstructed_correct_test_count": 2,
+  "history": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/results/offline_findings_history.jsonl",
+  "metrics_root": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/results/crapi",
+  "source_files": {
+    "run": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/run/exports/run.json",
+    "findings": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/run/exports/findings.jsonl",
+    "events": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/run/exports/events.jsonl",
+    "catalog": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/catalog.json",
+    "policy": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/policy.json"
+  }
+}
