@@ -1,0 +1,157 @@
+{
+  "held_back": [
+    {
+      "method": "POST",
+      "operation_id": "add_comment",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}/comments"
+    },
+    {
+      "method": "POST",
+      "operation_id": "approve_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}/approve"
+    },
+    {
+      "method": "POST",
+      "operation_id": "assign_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}/assign"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_document",
+      "reason": "writes_not_classified",
+      "route": "/documents"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_user",
+      "reason": "writes_not_classified",
+      "route": "/users"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_user",
+      "reason": "writes_not_classified",
+      "route": "/users/{user_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "route": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "operation_id": "logout",
+      "reason": "writes_not_classified",
+      "route": "/auth/logout"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_me",
+      "reason": "writes_not_classified",
+      "route": "/users/me"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "share_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}/share"
+    },
+    {
+      "method": "POST",
+      "operation_id": "submit_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}/submit"
+    },
+    {
+      "method": "POST",
+      "operation_id": "transition_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}/transition"
+    },
+    {
+      "method": "PUT",
+      "operation_id": "update_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}"
+    }
+  ],
+  "held_back_by_reason": {
+    "auth_operation": 1,
+    "writes_not_classified": 16
+  },
+  "planted_objects": 50,
+  "planted_types": [
+    "comments",
+    "documents",
+    "tickets",
+    "users"
+  ],
+  "ready_check": {
+    "live": [
+      "actor-adam/actor-adam-1",
+      "actor-alice/actor-alice-1",
+      "actor-amy/actor-amy-1",
+      "actor-ann/actor-ann-1",
+      "actor-gina/actor-gina-1",
+      "actor-greg/actor-greg-1",
+      "actor-gus/actor-gus-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "sacrificial_objects": [
+    {
+      "event_id": "6667ca7d9a824e50857241f42a583d50",
+      "object_id": "2026",
+      "resource": "documents",
+      "status": 201
+    },
+    {
+      "event_id": "58bf1b8f0c494a85a85754d6af871587",
+      "object_id": "1025",
+      "resource": "tickets",
+      "status": 201
+    },
+    {
+      "event_id": "3817e2d4c8c441fab093430ac3858edb",
+      "object_id": "18",
+      "resource": "users",
+      "status": 201
+    }
+  ],
+  "surprise": null,
+  "tags": {
+    "read": 9
+  },
+  "tags_hash": "7ef4d53a878a04fad05522cbb6e42a448ee096f7a37e160afc9c25709876e975",
+  "unverified": [],
+  "writes_classified": false
+}

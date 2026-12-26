@@ -1,0 +1,173 @@
+{
+  "budget_exhausted": false,
+  "created_objects": 14,
+  "created_types": [
+    "orders",
+    "products"
+  ],
+  "failures": {
+    "coupons": [
+      {
+        "actor": "actor-carl",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-carl",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-cathy",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-cathy",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-chris",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-chris",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-greta",
+        "operation_id": "create_coupon",
+        "reason": "not_observable"
+      },
+      {
+        "actor": "actor-greta",
+        "operation_id": "create_coupon",
+        "reason": "not_observable"
+      },
+      {
+        "actor": "actor-olga",
+        "operation_id": "create_coupon",
+        "reason": "not_observable"
+      },
+      {
+        "actor": "actor-olga",
+        "operation_id": "create_coupon",
+        "reason": "not_observable"
+      },
+      {
+        "actor": "actor-sam",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-sam",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-steve",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-steve",
+        "operation_id": "create_coupon",
+        "reason": "create_denied"
+      }
+    ],
+    "orders": [
+      {
+        "actor": "actor-greta",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-greta",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-olga",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-olga",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-sam",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-sam",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-steve",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-steve",
+        "operation_id": "create_order",
+        "reason": "create_denied"
+      }
+    ],
+    "products": [
+      {
+        "actor": "actor-carl",
+        "operation_id": "create_product",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-carl",
+        "operation_id": "create_product",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-cathy",
+        "operation_id": "create_product",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-cathy",
+        "operation_id": "create_product",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-chris",
+        "operation_id": "create_product",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-chris",
+        "operation_id": "create_product",
+        "reason": "create_denied"
+      }
+    ]
+  },
+  "ready_check": {
+    "live": [
+      "actor-carl/actor-carl-1",
+      "actor-cathy/actor-cathy-1",
+      "actor-chris/actor-chris-1",
+      "actor-greta/actor-greta-1",
+      "actor-olga/actor-olga-1",
+      "actor-sam/actor-sam-1",
+      "actor-steve/actor-steve-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "stopped": false,
+  "targets": 3,
+  "unplanted": 3,
+  "unverified_liveness": []
+}

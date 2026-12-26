@@ -1,0 +1,7 @@
+### baseline as actor-carl (s-93:0, event f20157e4d2364f2fae671d0a46b69998)
+GET {{base_url}}/orders/7012
+authorization: Bearer {{actor-carl_token}}
+
+### attack as actor-olga (s-93:1, event 7864bed3b2b343d5976493248dc8d665)
+GET {{base_url}}/orders/7012
+authorization: Bearer {{actor-olga_token}}

@@ -74,15 +74,14 @@ python -m src run --config FILE --openapi FILE [--har FILE ...] --inventory FILE
 
 There is no stage selection: every run starts at the first stage.
 
-### Example (custom app)
-
+### Example 
+- crAPI:
 ```bash
-python -m src run \
-  --config config/custom/config.yaml \
-  --openapi lab-apps/custom/docs/openapi.json \
-  --inventory inventory/custom/inventory.yaml \
-  --har path/to/capture.har \
-  --dry-run
+python3 -m src run --config config/crAPI/config.yaml --openapi lab-apps/crAPI/docs/openapi-spec/crapi-openapi-spec.json --inventory pipeline-test/crAPI/inventory.yaml --runs-root pipeline-test/crAPI/run-2/ --tls pipeline-test/crAPI/cert.pem --har pipeline-test/crAPI/burp_http.har --verbose
+```
+- Custom app:
+```bash
+python3 -m src run --config config/custom/config.yaml --openapi lab-apps/custom/docs/openapi.json --inventory inventory/custom/inventory.yaml --runs-root pipeline-test/custom/run-2/ --har pipeline-test/custom/burp_http.har --verbose
 ```
 
 Output today:

@@ -1,0 +1,7 @@
+### baseline as actor-adam (s-158:0, event 7fd041ecc7bd423aa9df4d245e865f55)
+GET {{base_url}}/users/10
+authorization: Bearer {{actor-adam_token}}
+
+### attack as actor-amy (s-158:1, event 69517b037ae3470da9c103ea3390f952)
+GET {{base_url}}/users/10
+authorization: Bearer {{actor-amy_token}}

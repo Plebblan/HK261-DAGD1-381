@@ -1,0 +1,79 @@
+{
+  "schema": "run",
+  "schema_version": "1.1.1",
+  "run_id": "07ee8ece5791456085a96706046136bd",
+  "target": "shopflow",
+  "started_at": "2026-12-26T13:57:04.712Z",
+  "finished_at": "2026-12-26T13:57:23.069Z",
+  "status": "ok",
+  "seed_id": "unlabeled-2026-12-26T13:57:04Z",
+  "isolation_mode": "fresh_objects",
+  "policy_source": "inferred",
+  "crawler": {
+    "enabled": false,
+    "api_permission_discovery": false
+  },
+  "hashes": {
+    "allowlist": "f1106461b46018eb04bf7eaf0eaba08763713a06eae73ae59769649757ba93ed",
+    "config": "cd273e5ae8ab18f30a2250b5ab79eea9572fbc42c8bf29f8ec8462c3fcfd2502",
+    "families_yaml": "a258bea1a419f68e4b548973a4c012a2546b0117268592fd3e47191a23c5c34d",
+    "inventory": "383b94b176eaee2f61c6a386e2733658294ab34ed8e0c2de03fd817962c3636f"
+  },
+  "model_version": "model_v1",
+  "contracts": {
+    "bundle": "1.2.1",
+    "event": "1.0.2",
+    "families_schema": "0.1",
+    "finding": "1.0.1",
+    "model": "0.1.0",
+    "registry": "0.1.0",
+    "run": "1.1.1",
+    "vocab": "1.2.0"
+  },
+  "counts": {
+    "events_by_origin": {
+      "system": 164,
+      "crawler": 0,
+      "import": 76
+    },
+    "forwarded": 164,
+    "blocked": 0,
+    "dry_run": 0,
+    "no_verdict": {
+      "not_forwarded": 0,
+      "incomplete": 0,
+      "actor_unavailable": 0,
+      "invalid_request": 0
+    },
+    "judged": {
+      "violation": 6,
+      "safe": 2,
+      "needs_review": 8
+    },
+    "expectation_missing_by_oracle": {
+      "differential_authorization": 0,
+      "property_policy_diff": 0,
+      "state_invariant": 0
+    },
+    "skipped_by_config": 15,
+    "unplanted_operations": 3
+  },
+  "queue_stats": {
+    "dropped": 0,
+    "egress_violations": 0,
+    "high_water_bytes": 3507,
+    "high_water_events": 1,
+    "incomplete_events": 0,
+    "seconds_paused": 0.0,
+    "seconds_throttled": 0.0,
+    "write_failures": 0
+  },
+  "control_summary": {
+    "decreases": 0,
+    "final_level": "normal",
+    "holds": 0,
+    "min_rate": null,
+    "resent_steps": 0,
+    "seconds_throttled": 0.0
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "findings": {
+    "F1:needs_review": 8,
+    "F1:safe": 2,
+    "F1:violation": 6
+  },
+  "held_back": [
+    {
+      "method": "POST",
+      "operation_id": "apply_coupon",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/apply-coupon"
+    },
+    {
+      "method": "POST",
+      "operation_id": "approve_refund",
+      "reason": "writes_not_classified",
+      "route": "/refunds/{refund_id}/approve"
+    },
+    {
+      "method": "POST",
+      "operation_id": "cancel_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/cancel"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_coupon",
+      "reason": "writes_not_classified",
+      "route": "/coupons"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_order",
+      "reason": "writes_not_classified",
+      "route": "/orders"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_product",
+      "reason": "writes_not_classified",
+      "route": "/products"
+    },
+    {
+      "method": "POST",
+      "operation_id": "deliver_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/deliver"
+    },
+    {
+      "method": "GET",
+      "operation_id": "get_refund",
+      "reason": "no_own_object",
+      "route": "/refunds/{refund_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "route": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "operation_id": "logout",
+      "reason": "writes_not_classified",
+      "route": "/auth/logout"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_product",
+      "reason": "writes_not_classified",
+      "route": "/products/{product_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "pay_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/pay"
+    },
+    {
+      "method": "POST",
+      "operation_id": "request_refund",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/refund"
+    },
+    {
+      "method": "POST",
+      "operation_id": "ship_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/ship"
+    }
+  ],
+  "held_back_by_reason": {
+    "auth_operation": 1,
+    "no_own_object": 1,
+    "writes_not_classified": 13
+  },
+  "refusals": {
+    "plant:create_denied": 24,
+    "plant:not_observable": 4
+  },
+  "replay_files": 14,
+  "review_entries": 8,
+  "run_id": "07ee8ece5791456085a96706046136bd",
+  "secondary_findings": {},
+  "unavailable_sessions": {},
+  "unjudged": {
+    "baseline_failed": 2
+  },
+  "unplanted": [
+    [
+      "create_coupon",
+      "create_denied"
+    ],
+    [
+      "login",
+      "auth_operation"
+    ],
+    [
+      "logout",
+      "auth_operation"
+    ]
+  ],
+  "unverified_liveness": []
+}

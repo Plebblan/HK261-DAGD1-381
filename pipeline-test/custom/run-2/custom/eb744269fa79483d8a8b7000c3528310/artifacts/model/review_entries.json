@@ -1,0 +1,316 @@
+{
+  "entries": [
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-a",
+      "entry_id": "rq-model-1",
+      "evidence": [
+        "0b73d80a065f406e82c6827349e37191",
+        "3d94050e64de45ffa9c5011020f817a7",
+        "555d2ed2698f45d08ec9fdccf5cfcfa0",
+        "757bf664ef3a4e1295c2ff48e6d81c9e",
+        "92a12b12bb04445facbdaf33ba863a08",
+        "a1a9b52d3bb4433b843c79ecbf27a221",
+        "a1c588dfd4a341ac8bf13bddbc10fd7f",
+        "ac9584fe5e2249e5a5c95f9cd2f9ff61",
+        "b60948e33ee5410880f32547595feb36",
+        "ba609b82713748da99811d1787eae088",
+        "c5d77a154365446688c255c4368d5d39",
+        "df8264655b7b453dbc5f902b18712e21"
+      ],
+      "key": "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-a",
+      "entry_id": "rq-model-2",
+      "evidence": [
+        "12a8e07e6a40429b88271b05047cec14",
+        "3c6a8956ff5b4686a9a0f2874a3321a4",
+        "3e94421ae0924ce2accaa42914c70d58",
+        "57bd4b8952ac45dc9f48450108da3a9c",
+        "999e6269b9e04bd48a73ac905cb03a00",
+        "a38102a0d91340589a9d6e6a78a257c6",
+        "c528b533cf474446b527ea1b78077b2e",
+        "cb9e08ec387c4ff4be7a8c834fbe532f",
+        "d2fbbc5875fc480ea745918d8fb3c610",
+        "d597a844cb9f4d4fb08e04ce19a6d94a",
+        "ebf18fabdc3f48a0b9f0f5d7881a9ea2",
+        "f62808e5b530464e8f37fc326725c4c2"
+      ],
+      "key": "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-a",
+      "entry_id": "rq-model-3",
+      "evidence": [
+        "42ba983a673c40a4b6c4f4787c54d1a4",
+        "53de101c4d904b728868bab9062a02dd",
+        "63a71e1409d0450c9005b2793ce4bc40",
+        "809c4edc6ff147eb8f4db8d5f9c46458",
+        "9623b151fd204c7c88711381210b4e55",
+        "ab07b953876543998eccdbb07b2a66f5",
+        "b2b79002356741b69a9daeee610437fa",
+        "b903681be6a3443299de8cdc7cdca0f6",
+        "ddc7c568a1754977ad67b7499afb635b",
+        "df278c0b8b20403f8eb516ded1fa2e35",
+        "e218d26cca5a42dba101cf254a1808ff",
+        "ebc71f43d93447efbf3c8d0281f6b323"
+      ],
+      "key": "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-a",
+      "entry_id": "rq-model-4",
+      "evidence": [
+        "03be72a8daf541268dbb0d0122a16b03",
+        "1742db22d44f4e17a23981b17df03669",
+        "3702bc4233404604ab773361dd4d045e",
+        "3ea62a348df84096969bd474b342f8f8",
+        "4a7d1c5346a24d578607abe22f01ba3e",
+        "4f029aeca36c480784cd6ae3c7e84d79",
+        "640b95ecfe89460a8205a38c3385396e",
+        "67beea946adc4b79afdaf238e0fc6c2a",
+        "703d53c9295042b5818872cfb0ca73f7",
+        "9013cc0884c340ae9c655e041a354f0f",
+        "e89722716b55428faef668ae373c81e8",
+        "f4e81390f216496a80af5555389b5fcd"
+      ],
+      "key": "API_AttacksFeaturesRolesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-b",
+      "entry_id": "rq-model-5",
+      "evidence": [
+        "1714a5411b03478da5f39f52bfcfa5ac",
+        "59d81cafa73a41318c18edb11b659a1c",
+        "5ae26167ee234e5eaa8be3415ddfaa43",
+        "7404ff0b297d426486b680d716e3e3c9",
+        "954eedaaf794496b8f9f1d2f5bc260f9",
+        "ee359060375e476bbcca174a2d537c0c"
+      ],
+      "key": "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-b",
+      "entry_id": "rq-model-6",
+      "evidence": [
+        "0eeb78fbd78043c49f126fafe2cbbf15",
+        "1cf69d40429e4c2e8c07ff910f4c2298",
+        "54a481668cae464b9f63b2a46ef78383",
+        "660492336aa6496889afa872bcbe3dcc",
+        "ce48c9b6f08e4905bdff44c4959ea1a4",
+        "d20a109282a74a9d88a093d64f130c3a"
+      ],
+      "key": "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-b",
+      "entry_id": "rq-model-7",
+      "evidence": [
+        "02474af8e0b949f0b134b3d892cc2d11",
+        "1b540876e90d41f7b043855dfadeba5e",
+        "34e34d65c63c43f5af16bd7583dbd291",
+        "5978d1badb6c4ab186eaed3ef948ccb8",
+        "78b8b3a73d154487a3c0d463fbf82bd2",
+        "d3b0725b75464ed3907c93c711e16ba2"
+      ],
+      "key": "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.customer|tenant-b",
+      "entry_id": "rq-model-8",
+      "evidence": [
+        "22f253029ab0416a90ce7eb9cbd56bab",
+        "86010537cb7f48409ba2a1b6dc39bb84",
+        "93af19dc4eac48719d74dc4b7847f194",
+        "be194cedde7c41059f730feb8436a3d5",
+        "c8c4568d2faf48be9852a2ad5acbe7d9",
+        "dd1d91d8a1ee46a88161f76b919c9171"
+      ],
+      "key": "API_AttacksFeaturesRolesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-a",
+      "entry_id": "rq-model-9",
+      "evidence": [
+        "3210a16f54a34b32a13ab0e2aa6b464e",
+        "38bb71f782e14590869ecf06a094888e",
+        "6130789b794b4263954ee7ee3c33fffd",
+        "7c3541e1fb1d42b096a2447bac4c14ed",
+        "f9addce23c6a487080d57c5a0c3618e1",
+        "feb0d13e850c4938a50edd53e905fcd8"
+      ],
+      "key": "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-a",
+      "entry_id": "rq-model-10",
+      "evidence": [
+        "23f25d86cb3948eaa4ae2db7fdb10971",
+        "3a773d405cd3450e98f2f49ebdbbe354",
+        "50b8053a72134ddabc47d06580b6dbc6",
+        "58447ed73d3743f687d082a25d74d1de",
+        "62a4fc78fda94b8284351576cb4298d4",
+        "af224a4d5ccb4001bbaf218975b59d2f"
+      ],
+      "key": "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-a",
+      "entry_id": "rq-model-11",
+      "evidence": [
+        "211d475c7c1c4189a99c3fdf4f99418c",
+        "354e6fc22d3945d4a8228ac2dab276bd",
+        "565b2d4852054480aa2d9d659af0af04",
+        "903ea1703ce640feb2a18509716ba1ed",
+        "bef83107b92a4fb28e419e3d9aa135bd",
+        "ee5647ef476d492c9fa29778ef62dd29"
+      ],
+      "key": "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-a",
+      "entry_id": "rq-model-12",
+      "evidence": [
+        "22f33105da3d4486993f46c563053291",
+        "32a973c2be624e94a808b8a2ca788ee5",
+        "b3b5f8a607d54fa58fe5501132e4422c",
+        "b440ebf576d241fd8830b6a4fc910ab1",
+        "d574ea468d6f40029edb0b0ba3685a50",
+        "d9d0e9c09dda4bb191134dcd6ce192ca"
+      ],
+      "key": "API_AttacksFeaturesRolesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-b",
+      "entry_id": "rq-model-13",
+      "evidence": [
+        "0b70bff744cf4c09a003c355342c1ae1",
+        "2ef2c555a720493abad55a1d66a109cb",
+        "3649a7692ad248b5aa69b7b5574a0cc3",
+        "d3f574e906dd41da9dd8e51014f23271",
+        "d4051da1a7cf412593e42651a8b57cfe",
+        "fb487d7f8a42401bb7e06fa251113014"
+      ],
+      "key": "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-b",
+      "entry_id": "rq-model-14",
+      "evidence": [
+        "0c73eaa037c742208fc61dcebf58b783",
+        "7daf1b2753de44a0b3319f92e0ddcf3a",
+        "7df59dd97dd846e5ab10327785910148",
+        "ace3ad6bb14c42d2b933c59c76d64ef2",
+        "d79bc22ff81d4301a7e5ea6fddf76f37",
+        "f03f83eac2bf41d9850438fd2d5ae833"
+      ],
+      "key": "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-b",
+      "entry_id": "rq-model-15",
+      "evidence": [
+        "325e9725f9c14fcc9b2a9af5c7d4dea8",
+        "96b31c75e51c48b1b64bf3c93b4e9df1",
+        "9ad55546bcd34ca7a3b5a58133126d27",
+        "b70f650abfa34ba5a120a83805d65fea",
+        "cca3b4939da34531aa92b973b0731eaf",
+        "f8b4fb6eefa94eb999c28a1e255b2cb4"
+      ],
+      "key": "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.supplier|tenant-b",
+      "entry_id": "rq-model-16",
+      "evidence": [
+        "3326b5a40fc24db4b26e62b509b9f436",
+        "43bb43495f244fc9aaa8c239b14f3824",
+        "91b8dfbfffa44153951c49f9b9c13d65",
+        "ad92ef841fcc42af9d9c99ff84d2e3c9",
+        "d2b2c6657f6e4f53a3b209201b9ca0c8",
+        "ed8f30a22d1b41ff8e6e026d3e5f6ae1"
+      ],
+      "key": "API_AttacksFeaturesRolesGetByCurrentUserEndpoint",
+      "kind": "permission",
+      "proposed": "allow"
+    }
+  ]
+}

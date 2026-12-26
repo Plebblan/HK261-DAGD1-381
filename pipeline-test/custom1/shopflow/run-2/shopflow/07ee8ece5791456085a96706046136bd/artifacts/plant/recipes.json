@@ -1,0 +1,75 @@
+{
+  "recipes": {
+    "orders": {
+      "body_template": {
+        "address": "{run_tag}",
+        "items": [
+          {
+            "product_id": 501,
+            "qty": 2
+          }
+        ]
+      },
+      "chain": [],
+      "collection_get": "list_orders",
+      "create_op": "create_order",
+      "filled_from": {
+        "address": "run_tag",
+        "items": "har"
+      },
+      "id_param": "order_id",
+      "item_get": "get_order",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "09c6d4fb216146b3bb1d9fedc5e1e8a6",
+        "afa2056b495a42f8857a2c92c7d9b85d",
+        "2fe83896382649b99e9cf71980a11aa5",
+        "c81d0131a7ca41738200ae18afe4a186",
+        "7f2031ab071b47599c164cd946bea274",
+        "e8991675bbd14c439ebd784c901fde8b"
+      ],
+      "resource": "orders",
+      "source": "har_template",
+      "tag_path": "address",
+      "tenant_path_params": []
+    },
+    "products": {
+      "body_template": {
+        "cost_price": 500,
+        "name": "{run_tag}",
+        "price": 1200,
+        "stock": 40
+      },
+      "chain": [],
+      "collection_get": "list_products",
+      "create_op": "create_product",
+      "filled_from": {
+        "cost_price": "har",
+        "name": "run_tag",
+        "price": "har",
+        "stock": "har"
+      },
+      "id_param": null,
+      "item_get": null,
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "999a71206d034756966f7c04e1af86ec",
+        "18db66bd7fb2411aac8b80ca3ae75478",
+        "b05057d13ca0440ab748a510922cfc3e",
+        "cb99e52ffe1c4ad7abc9cc3763df1a73",
+        "1cbb5627f5fd4b6e94a9be7d5aec7513",
+        "d9b9a1ce647d4ea59b54b608a40db73f",
+        "cac5f23c40fd4dfa91bddfbc15db7320",
+        "6b958a3d579c46f29779fee9d8610ce2"
+      ],
+      "resource": "products",
+      "source": "har_template",
+      "tag_path": "name",
+      "tenant_path_params": []
+    }
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "schema_version": 2,
+  "target_id": "shopflow",
+  "target": {
+    "base_url": "http://127.0.0.1:8002"
+  },
+  "scope": {
+    "in_scope_hosts": [
+      "127.0.0.1:8002"
+    ],
+    "out_of_scope_default": "block"
+  },
+  "undocumented_policy": "block",
+  "extra_methods": [
+    {
+      "id": "auth_login",
+      "method": "POST",
+      "path": "/auth/login"
+    },
+    {
+      "id": "lab_health",
+      "method": "GET",
+      "path": "/_lab/health"
+    }
+  ],
+  "excluded_operations": [
+    "POST /_lab/reset"
+  ],
+  "entries": [
+    {
+      "id": "login",
+      "operation_id": "login",
+      "method": "POST",
+      "path": "/auth/login",
+      "source": "spec"
+    },
+    {
+      "id": "logout",
+      "operation_id": "logout",
+      "method": "POST",
+      "path": "/auth/logout",
+      "source": "spec"
+    },
+    {
+      "id": "list_coupons",
+      "operation_id": "list_coupons",
+      "method": "GET",
+      "path": "/coupons",
+      "source": "spec"
+    },
+    {
+      "id": "create_coupon",
+      "operation_id": "create_coupon",
+      "method": "POST",
+      "path": "/coupons",
+      "source": "spec"
+    },
+    {
+      "id": "get_me",
+      "operation_id": "get_me",
+      "method": "GET",
+      "path": "/me",
+      "source": "spec"
+    },
+    {
+      "id": "list_orders",
+      "operation_id": "list_orders",
+      "method": "GET",
+      "path": "/orders",
+      "source": "spec"
+    },
+    {
+      "id": "create_order",
+      "operation_id": "create_order",
+      "method": "POST",
+      "path": "/orders",
+      "source": "spec"
+    },
+    {
+      "id": "get_order",
+      "operation_id": "get_order",
+      "method": "GET",
+      "path": "/orders/{order_id}",
+      "source": "spec"
+    },
+    {
+      "id": "patch_order",
+      "operation_id": "patch_order",
+      "method": "PATCH",
+      "path": "/orders/{order_id}",
+      "source": "spec"
+    },
+    {
+      "id": "apply_coupon",
+      "operation_id": "apply_coupon",
+      "method": "POST",
+      "path": "/orders/{order_id}/apply-coupon",
+      "source": "spec"
+    },
+    {
+      "id": "cancel_order",
+      "operation_id": "cancel_order",
+      "method": "POST",
+      "path": "/orders/{order_id}/cancel",
+      "source": "spec"
+    },
+    {
+      "id": "deliver_order",
+      "operation_id": "deliver_order",
+      "method": "POST",
+      "path": "/orders/{order_id}/deliver",
+      "source": "spec"
+    },
+    {
+      "id": "get_invoice",
+      "operation_id": "get_invoice",
+      "method": "GET",
+      "path": "/orders/{order_id}/invoice",
+      "source": "spec"
+    },
+    {
+      "id": "pay_order",
+      "operation_id": "pay_order",
+      "method": "POST",
+      "path": "/orders/{order_id}/pay",
+      "source": "spec"
+    },
+    {
+      "id": "request_refund",
+      "operation_id": "request_refund",
+      "method": "POST",
+      "path": "/orders/{order_id}/refund",
+      "source": "spec"
+    },
+    {
+      "id": "ship_order",
+      "operation_id": "ship_order",
+      "method": "POST",
+      "path": "/orders/{order_id}/ship",
+      "source": "spec"
+    },
+    {
+      "id": "list_products",
+      "operation_id": "list_products",
+      "method": "GET",
+      "path": "/products",
+      "source": "spec"
+    },
+    {
+      "id": "create_product",
+      "operation_id": "create_product",
+      "method": "POST",
+      "path": "/products",
+      "source": "spec"
+    },
+    {
+      "id": "patch_product",
+      "operation_id": "patch_product",
+      "method": "PATCH",
+      "path": "/products/{product_id}",
+      "source": "spec"
+    },
+    {
+      "id": "get_refund",
+      "operation_id": "get_refund",
+      "method": "GET",
+      "path": "/refunds/{refund_id}",
+      "source": "spec"
+    },
+    {
+      "id": "approve_refund",
+      "operation_id": "approve_refund",
+      "method": "POST",
+      "path": "/refunds/{refund_id}/approve",
+      "source": "spec"
+    },
+    {
+      "id": "sales_report",
+      "operation_id": "sales_report",
+      "method": "GET",
+      "path": "/reports/sales",
+      "source": "spec"
+    }
+  ],
+  "allowlist_hash": "f1106461b46018eb04bf7eaf0eaba08763713a06eae73ae59769649757ba93ed"
+}

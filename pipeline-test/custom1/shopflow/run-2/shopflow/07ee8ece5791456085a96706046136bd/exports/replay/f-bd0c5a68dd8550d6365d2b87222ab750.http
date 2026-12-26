@@ -1,0 +1,7 @@
+### baseline as actor-cathy (s-97:0, event 0aa67c494903493ea670276ed2315a7a)
+GET {{base_url}}/orders/7014
+authorization: Bearer {{actor-cathy_token}}
+
+### attack as actor-sam (s-97:1, event a535196691df4e0a85d55dbf1239d360)
+GET {{base_url}}/orders/7014
+authorization: Bearer {{actor-sam_token}}

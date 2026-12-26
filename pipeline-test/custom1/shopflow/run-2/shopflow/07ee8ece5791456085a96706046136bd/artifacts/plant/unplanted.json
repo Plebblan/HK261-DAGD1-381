@@ -1,0 +1,23 @@
+{
+  "unplanted": [
+    {
+      "operation_id": "create_coupon",
+      "reason": "create_denied",
+      "reasons": [
+        "create_denied",
+        "not_observable"
+      ],
+      "resource": "coupons"
+    },
+    {
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "resource": "login"
+    },
+    {
+      "operation_id": "logout",
+      "reason": "auth_operation",
+      "resource": "logout"
+    }
+  ]
+}

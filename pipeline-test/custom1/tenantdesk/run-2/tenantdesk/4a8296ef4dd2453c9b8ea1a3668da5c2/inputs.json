@@ -1,0 +1,16 @@
+{
+  "openapi": {
+    "path": "lab-apps/custom_1/docs/tenantdesk/openapi_tenantdesk.json",
+    "sha256": "cadb5fa6783f96645cb5b21b91410f3880b5cd214f3d0b0e3a7730a384350af9"
+  },
+  "har": [
+    {
+      "path": "pipeline-test/custom1/tenantdesk/burp_http.har",
+      "sha256": "09284189647ac2a570468cbb40a0d2909af8893222f9efec762f132b06fc5c15"
+    }
+  ],
+  "inventory": {
+    "path": "inventory/tenantdesk/inventory.yaml",
+    "sha256": "6a131031aa1556183e76cde52c2f2a97b993c55edeb7dc2c6c645bdd4cf1b30d"
+  }
+}
