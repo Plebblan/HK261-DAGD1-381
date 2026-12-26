@@ -12,8 +12,8 @@
 | crawl (optional, S1b) | config, inventory, `crawl_seeds.json` | events (`origin=crawler`), `field_access.json`, HAR export | yes |
 | analyze | spec, events | operations, fields, deps, flows | no |
 | allowlist | spec, config | allowlist | no |
-| plant ([§10.1](../planting/README.md)) | analyzer artifacts, imported events, allowlist, inventory | `planted.jsonl` (binding observations), `recipes.json`, tenant checks, `unplanted.json`, `dep_feedback.jsonl` | yes |
-| infer ([§10.2](../inference/README.md)) | recipes, planted objects, analyzer artifacts, config | volatile masks, footprints, `tags.json`, state observations, list projections, `dep_feedback.jsonl` | yes |
+| plant ([§10.1](../planting/README.md)) | analyzer artifacts, imported events, allowlist, inventory | `created.jsonl`, `recipes.json`, tenant checks, `unplanted.json`, `dep_feedback.jsonl` | yes |
+| infer ([§10.2](../inference/README.md)) | recipes, created objects, analyzer artifacts, config | `planted.jsonl` (binding observations), volatile masks, footprints, `tags.json`, state observations, list projections, `dep_feedback.jsonl` | yes |
 | assemble + freeze (S6) | analyzer, plant and infer outputs, crawler trace, inventory | `model_vN` (oracle inputs), review queue entries | no |
 | probe ([§10.3](../probes/README.md)) | `model_vN`, recipes, `f3_candidates.json`, tags, volatile masks, inventory | evidence events with `step_role`, object registry, `sequences.jsonl` | yes |
 | oracle ([§10.4](../oracle/README.md)) | `model_vN`, evidence, object registry, sequences | findings, review queue entries | no |
