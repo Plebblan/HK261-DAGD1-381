@@ -144,6 +144,25 @@ def enabled(flaw: dict[str, Any], flags: set[str] | None, app: str) -> bool:
     return flags is None or flag in flags
 
 
+def metric_record(metric: str, value: float | None, numerator: int | None,
+                  denominator: int | None, run_id: str, recorded_at: str,
+                  extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {"record_type": "offline_metric", "metric": metric, "value": value,
+            "numerator": numerator, "denominator": denominator,
+            "run_id": run_id, "recorded_at": recorded_at, **(extra or {})}
+
+
+def persist_metric_folders(app: str, records: dict[str, dict[str, Any]]) -> None:
+    """Keep app-isolated, per-metric append-only history and latest snapshots."""
+    for metric, record in records.items():
+        folder = ROOT / "evaluate/results" / app / metric
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "history.jsonl").open("a", encoding="utf-8") as history:
+            history.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        (folder / "latest.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def check_one(finding: dict[str, Any], events: dict[str, dict[str, Any]], app: str,
               flaws_by_key: dict[tuple[str, str, str], list[dict[str, Any]]],
               policy: dict[str, Any], flags: set[str] | None) -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -317,6 +336,36 @@ def main() -> int:
             }, ensure_ascii=False, sort_keys=True) + "\n")
 
     counts = Counter(item["check"] for item in checked)
+    correct_occurrences = counts.get("CORRECT", 0)
+    incorrect_occurrences = counts.get("INCORRECT", 0)
+    precision_denominator = correct_occurrences + incorrect_occurrences
+    precision_value = (correct_occurrences / precision_denominator) if precision_denominator else None
+    active_flaw_ids = {str(row["flaw_id"]) for row in flaw_results if row["enabled"]}
+    correctly_detected_flaw_ids = {
+        str(row["flaw_id"]) for row in flaw_results
+        if row["enabled"] and row["correct_count"] > 0
+    }
+    recall_denominator = len(active_flaw_ids)
+    recall_value = (len(correctly_detected_flaw_ids) / recall_denominator) if recall_denominator else None
+    f1_value = (2 * precision_value * recall_value / (precision_value + recall_value)
+                if precision_value is not None and recall_value is not None
+                and precision_value + recall_value else None)
+    metric_rows = {
+        "precision": metric_record("precision", precision_value, correct_occurrences,
+                                    precision_denominator, str(run.get("run_id")), recorded_at,
+                                    {"app": app, "enabled_flags": "ALL" if flags is None else sorted(flags),
+                                     "finding_occurrences": len(checked),
+                                     "inconclusive_excluded": counts.get("INCONCLUSIVE", 0)}),
+        "recall": metric_record("recall", recall_value, len(correctly_detected_flaw_ids),
+                                recall_denominator, str(run.get("run_id")), recorded_at,
+                                {"app": app, "enabled_flags": "ALL" if flags is None else sorted(flags),
+                                 "correct_flaw_ids": sorted(correctly_detected_flaw_ids),
+                                 "enabled_flaw_ids": sorted(active_flaw_ids)}),
+        "f1": metric_record("f1", f1_value, None, None, str(run.get("run_id")), recorded_at,
+                            {"app": app, "enabled_flags": "ALL" if flags is None else sorted(flags),
+                             "precision": precision_value, "recall": recall_value}),
+    }
+    persist_metric_folders(app, metric_rows)
     report = {
         "schema_version": "offline-flaw-evaluation/2.0",
         "evaluation_mode": "offline_saved_evidence_only",
@@ -324,6 +373,7 @@ def main() -> int:
         "app": app,
         "enabled_flags": "ALL" if flags is None else sorted(flags),
         "summary": {name.lower(): counts.get(name, 0) for name in ("CORRECT", "INCORRECT", "INCONCLUSIVE")},
+        "metrics": {name: row for name, row in metric_rows.items()},
         "findings": checked,
         "flaws": flaw_results,
         "reconstructed_test": reconstructed_tests[0] if reconstructed_tests else None,
