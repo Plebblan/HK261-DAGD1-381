@@ -1,0 +1,23 @@
+{
+  "conflicts": 0,
+  "permission_cells": {
+    "allow:inventory": 98,
+    "allow:openapi": 1,
+    "deny:inventory": 34,
+    "deny:openapi": 21
+  },
+  "review_entries": 8,
+  "sha256": "475c1798cf2e6f46b1c661b8c210de6b2d6eb72d4bc1439bdb482a2ec387fa8a",
+  "tenant_bound": [
+    "orders",
+    "products"
+  ],
+  "tiers": {
+    "strong": 1,
+    "weak": 1
+  },
+  "types_bound": [
+    "orders",
+    "products"
+  ]
+}

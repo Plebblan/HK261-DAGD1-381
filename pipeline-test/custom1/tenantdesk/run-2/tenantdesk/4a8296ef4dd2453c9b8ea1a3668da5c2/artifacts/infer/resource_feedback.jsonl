@@ -1,0 +1,3 @@
+{"collection_get": "list_documents", "evidence": ["18c785d7ab6e4e0c9570e9ce5560a360", "c0bce9d975554169a76656549eecaf73", "3e4bf2a4d2a1482bb7bc6cf478b3e97b"], "fact": "snapshot_pair_confirmed", "item_get": "get_document", "resource": "documents"}
+{"collection_get": "list_tickets", "evidence": ["1e3f5f3f2aac401597b78c6160ddb110", "86aba7647a484cbab7544b25b6a118df", "acfb78ebe51a4c7ea57b301309d0aced"], "fact": "snapshot_pair_confirmed", "item_get": "get_ticket", "resource": "tickets"}
+{"collection_get": "list_users", "evidence": ["43e82c3de2ab4118badff3da61155d4d", "1516ab90746a4ecfa90438cfd342e3b4", "ae64ac2d0cfd46c7a515a029ea08762a"], "fact": "snapshot_pair_confirmed", "item_get": "get_user", "resource": "users"}

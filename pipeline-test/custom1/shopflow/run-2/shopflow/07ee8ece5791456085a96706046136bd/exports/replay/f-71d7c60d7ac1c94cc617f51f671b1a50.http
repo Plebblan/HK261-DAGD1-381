@@ -1,0 +1,7 @@
+### baseline as actor-chris (s-81:0, event 68e17629a37c4e649c4cc7550efa8502)
+GET {{base_url}}/orders/7016/invoice
+authorization: Bearer {{actor-chris_token}}
+
+### attack as actor-steve (s-81:1, event cfe32133d277462280692d3c2dc50897)
+GET {{base_url}}/orders/7016/invoice
+authorization: Bearer {{actor-steve_token}}

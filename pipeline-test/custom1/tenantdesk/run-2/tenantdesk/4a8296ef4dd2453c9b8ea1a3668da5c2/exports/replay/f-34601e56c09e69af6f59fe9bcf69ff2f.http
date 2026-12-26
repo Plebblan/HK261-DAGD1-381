@@ -1,0 +1,7 @@
+### baseline as actor-amy (s-145:0, event b07b828b98214960b93f62e0472e045d)
+GET {{base_url}}/tickets/1015
+authorization: Bearer {{actor-amy_token}}
+
+### attack as actor-ann (s-145:1, event bf2c025bc34e48618026e76a56c5ff8d)
+GET {{base_url}}/tickets/1015
+authorization: Bearer {{actor-ann_token}}

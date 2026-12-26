@@ -1,0 +1,590 @@
+{
+  "findings": {},
+  "held_back": [
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersResetPasswordEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/authentication/customers/passwords/resets"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersSendResetPasswordSMSOTPEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/authentication/customers/passwords/resets/sms-otps"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersSignInEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/authentication/customers/sign-in"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesAuthenticationSuppliersSignInEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/authentication/suppliers/sign-in"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesCreateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/customers/billing-addresses"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDAndCityEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/{CustomerID}/{City}/billing-addresses"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/{CustomerID}/billing-addresses"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersCreateByCurrentUserEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/customers/orders"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersCreateOrderItemsEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/customers/orders/items"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetByCustomerIDEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/{CustomerID}/orders"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/orders/{ID}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetOrderItemsEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/orders/{ID}/items"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersUploadCertificateOfIncorporationEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/supplier-companies/certificates-of-incorporation"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesCustomerPaymentOptionsCreateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/customers/payment-options"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomerPaymentOptionsGetEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/{CustomerID}/payment-options"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesCustomersCreateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/customers"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesCustomersGetCustomerEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/customers/{ID}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "API_AttacksFeaturesCustomersUpdateByCurrentUserEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/customers/current-user"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesProductDiscountsGetEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/products/{ProductID}/discounts"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesProductsCreateByCurrentUserEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/products/current-user"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesProductsCreateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/products"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesProductsGetEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/products/{ID}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesProductsGetPhotoEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/products/{ID}/photo"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "API_AttacksFeaturesProductsUpdateByCurrentUserEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/products/current-user"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "API_AttacksFeaturesProductsUpdateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/products"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesProductsUploadPhotoEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/products/photo"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesCreateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/supplier-companies"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetCertificateOfIncorporationBase64Endpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/supplier-companies/{ID}/certificates-of-incorporation"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/supplier-companies/{ID}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetYearlyReportByIDEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/supplier-companies/yearly-reports/{ID}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesUpdateEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/supplier-companies"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSuppliersGetEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/suppliers/{ID}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSuppliersGetProductsTotalCountByNameSubstringEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/products/{Name}/count"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSuppliersGetQuarterlyReportByIDEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/suppliers/quarterly-reports/{ID}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "API_AttacksFeaturesSuppliersGetTotalCountBySupplierNameSubstringEndpoint",
+      "reason": "actor_unavailable",
+      "route": "/api/v1/suppliers/{Name}/count"
+    },
+    {
+      "method": "POST",
+      "operation_id": "API_AttacksFeaturesUsersAuthenticationCustomersSendResetPasswordEmailOTPEndpoint",
+      "reason": "writes_not_classified",
+      "route": "/api/v1/authentication/customers/passwords/resets/email-otps"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_admin_action",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/admin/actions/{action}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_create_invoice",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_create_review",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/orders/{resource_id}/reviews"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "lab_delete_invoice",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices/{invoice_id}"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "lab_delete_resource",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/resources/{resource_id}"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "lab_delete_review",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/reviews/{review_id}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_get_invoice",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/invoices/{invoice_id}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_get_payout",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/payouts/{payout_id}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_get_resource",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/resources/{resource_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_invoice_approve",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices/{invoice_id}/approve"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_invoice_history",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/invoices/{invoice_id}/history"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_invoice_pay",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices/{invoice_id}/pay"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_invoice_submit",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices/{invoice_id}/submit"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_invoice_void",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices/{invoice_id}/void"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_issue_token",
+      "reason": "auth_operation",
+      "route": "/__lab/auth/token"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_list_reviews",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/orders/{resource_id}/reviews"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_payout_approve",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/payouts/{payout_id}/approve"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_payout_history",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/payouts/{payout_id}/history"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_payout_release",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/payouts/{payout_id}/release"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_reset",
+      "reason": "excluded",
+      "route": "/__lab/reset"
+    },
+    {
+      "method": "GET",
+      "operation_id": "lab_resource_history",
+      "reason": "actor_unavailable",
+      "route": "/lab/v1/resources/{resource_id}/history"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_ticket_escalate",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/tickets/{resource_id}/escalate"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_ticket_resolve",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/tickets/{resource_id}/resolve"
+    },
+    {
+      "method": "POST",
+      "operation_id": "lab_transition",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/resources/{resource_id}/actions/{action}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "lab_update_invoice",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/invoices/{invoice_id}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "lab_update_resource",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/resources/{resource_id}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "lab_update_review",
+      "reason": "writes_not_classified",
+      "route": "/lab/v1/reviews/{review_id}"
+    }
+  ],
+  "held_back_by_reason": {
+    "actor_unavailable": 24,
+    "auth_operation": 1,
+    "excluded": 1,
+    "writes_not_classified": 37
+  },
+  "refusals": {
+    "plant:actor_unavailable": 49
+  },
+  "replay_files": 0,
+  "review_entries": 0,
+  "run_id": "eb744269fa79483d8a8b7000c3528310",
+  "secondary_findings": {},
+  "unavailable_sessions": {
+    "infer:actor-admin-a/actor-admin-a-1": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "infer:actor-admin-a/actor-admin-a-2": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "infer:actor-customer-a/actor-customer-a-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-customer-a/actor-customer-a-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-customer-a2/actor-customer-a2-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-customer-a2/actor-customer-a2-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-customer-b/actor-customer-b-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-customer-b/actor-customer-b-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-supplier-a/actor-supplier-a-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-supplier-a/actor-supplier-a-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-supplier-b/actor-supplier-b-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-supplier-b/actor-supplier-b-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "infer:actor-support-a/actor-support-a-1": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "infer:actor-support-a/actor-support-a-2": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "plant:actor-admin-a/actor-admin-a-1": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "plant:actor-admin-a/actor-admin-a-2": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "plant:actor-customer-a/actor-customer-a-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-customer-a/actor-customer-a-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-customer-a2/actor-customer-a2-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-customer-a2/actor-customer-a2-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-customer-b/actor-customer-b-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-customer-b/actor-customer-b-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-supplier-a/actor-supplier-a-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-supplier-a/actor-supplier-a-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-supplier-b/actor-supplier-b-1": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-supplier-b/actor-supplier-b-2": {
+      "code": "identity_read_failed",
+      "detail": "404"
+    },
+    "plant:actor-support-a/actor-support-a-1": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    },
+    "plant:actor-support-a/actor-support-a-2": {
+      "code": "identity_read_failed",
+      "detail": "401"
+    }
+  },
+  "unjudged": {},
+  "unplanted": [
+    [
+      "API_AttacksFeaturesAuthenticationCustomersResetPasswordEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesAuthenticationCustomersSendResetPasswordSMSOTPEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesAuthenticationCustomersSignInEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesAuthenticationSuppliersSignInEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesCustomerBillingAddressesCreateEndpoint",
+      "actor_unavailable"
+    ],
+    [
+      "API_AttacksFeaturesCustomerOrdersCreateByCurrentUserEndpoint",
+      "actor_unavailable"
+    ],
+    [
+      "API_AttacksFeaturesCustomerOrdersCreateOrderItemsEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesCustomerOrdersUploadCertificateOfIncorporationEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesCustomerPaymentOptionsCreateEndpoint",
+      "actor_unavailable"
+    ],
+    [
+      "API_AttacksFeaturesCustomersCreateEndpoint",
+      "actor_unavailable"
+    ],
+    [
+      "API_AttacksFeaturesProductsCreateByCurrentUserEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesProductsCreateEndpoint",
+      "actor_unavailable"
+    ],
+    [
+      "API_AttacksFeaturesProductsUploadPhotoEndpoint",
+      "not_observable"
+    ],
+    [
+      "API_AttacksFeaturesSupplierCompaniesCreateEndpoint",
+      "actor_unavailable"
+    ],
+    [
+      "API_AttacksFeaturesUsersAuthenticationCustomersSendResetPasswordEmailOTPEndpoint",
+      "not_observable"
+    ],
+    [
+      "lab_create_invoice",
+      "actor_unavailable"
+    ],
+    [
+      "lab_create_review",
+      "needs_producer"
+    ],
+    [
+      "lab_issue_token",
+      "auth_operation"
+    ],
+    [
+      "lab_reset",
+      "excluded"
+    ]
+  ],
+  "unverified_liveness": []
+}

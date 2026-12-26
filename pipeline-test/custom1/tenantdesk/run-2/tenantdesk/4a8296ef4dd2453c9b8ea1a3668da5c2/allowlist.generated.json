@@ -1,0 +1,214 @@
+{
+  "schema_version": 2,
+  "target_id": "tenantdesk",
+  "target": {
+    "base_url": "http://127.0.0.1:8001"
+  },
+  "scope": {
+    "in_scope_hosts": [
+      "127.0.0.1:8001"
+    ],
+    "out_of_scope_default": "block"
+  },
+  "undocumented_policy": "block",
+  "extra_methods": [
+    {
+      "id": "auth_login",
+      "method": "POST",
+      "path": "/auth/login"
+    },
+    {
+      "id": "lab_health",
+      "method": "GET",
+      "path": "/_lab/health"
+    }
+  ],
+  "excluded_operations": [
+    "POST /_lab/reset"
+  ],
+  "entries": [
+    {
+      "id": "get_audit",
+      "operation_id": "get_audit",
+      "method": "GET",
+      "path": "/admin/audit",
+      "source": "spec"
+    },
+    {
+      "id": "login",
+      "operation_id": "login",
+      "method": "POST",
+      "path": "/auth/login",
+      "source": "spec"
+    },
+    {
+      "id": "logout",
+      "operation_id": "logout",
+      "method": "POST",
+      "path": "/auth/logout",
+      "source": "spec"
+    },
+    {
+      "id": "list_documents",
+      "operation_id": "list_documents",
+      "method": "GET",
+      "path": "/documents",
+      "source": "spec"
+    },
+    {
+      "id": "create_document",
+      "operation_id": "create_document",
+      "method": "POST",
+      "path": "/documents",
+      "source": "spec"
+    },
+    {
+      "id": "delete_document",
+      "operation_id": "delete_document",
+      "method": "DELETE",
+      "path": "/documents/{doc_id}",
+      "source": "spec"
+    },
+    {
+      "id": "get_document",
+      "operation_id": "get_document",
+      "method": "GET",
+      "path": "/documents/{doc_id}",
+      "source": "spec"
+    },
+    {
+      "id": "update_document",
+      "operation_id": "update_document",
+      "method": "PUT",
+      "path": "/documents/{doc_id}",
+      "source": "spec"
+    },
+    {
+      "id": "approve_document",
+      "operation_id": "approve_document",
+      "method": "POST",
+      "path": "/documents/{doc_id}/approve",
+      "source": "spec"
+    },
+    {
+      "id": "share_document",
+      "operation_id": "share_document",
+      "method": "POST",
+      "path": "/documents/{doc_id}/share",
+      "source": "spec"
+    },
+    {
+      "id": "submit_document",
+      "operation_id": "submit_document",
+      "method": "POST",
+      "path": "/documents/{doc_id}/submit",
+      "source": "spec"
+    },
+    {
+      "id": "list_tickets",
+      "operation_id": "list_tickets",
+      "method": "GET",
+      "path": "/tickets",
+      "source": "spec"
+    },
+    {
+      "id": "create_ticket",
+      "operation_id": "create_ticket",
+      "method": "POST",
+      "path": "/tickets",
+      "source": "spec"
+    },
+    {
+      "id": "delete_ticket",
+      "operation_id": "delete_ticket",
+      "method": "DELETE",
+      "path": "/tickets/{ticket_id}",
+      "source": "spec"
+    },
+    {
+      "id": "get_ticket",
+      "operation_id": "get_ticket",
+      "method": "GET",
+      "path": "/tickets/{ticket_id}",
+      "source": "spec"
+    },
+    {
+      "id": "patch_ticket",
+      "operation_id": "patch_ticket",
+      "method": "PATCH",
+      "path": "/tickets/{ticket_id}",
+      "source": "spec"
+    },
+    {
+      "id": "assign_ticket",
+      "operation_id": "assign_ticket",
+      "method": "POST",
+      "path": "/tickets/{ticket_id}/assign",
+      "source": "spec"
+    },
+    {
+      "id": "list_comments",
+      "operation_id": "list_comments",
+      "method": "GET",
+      "path": "/tickets/{ticket_id}/comments",
+      "source": "spec"
+    },
+    {
+      "id": "add_comment",
+      "operation_id": "add_comment",
+      "method": "POST",
+      "path": "/tickets/{ticket_id}/comments",
+      "source": "spec"
+    },
+    {
+      "id": "transition_ticket",
+      "operation_id": "transition_ticket",
+      "method": "POST",
+      "path": "/tickets/{ticket_id}/transition",
+      "source": "spec"
+    },
+    {
+      "id": "list_users",
+      "operation_id": "list_users",
+      "method": "GET",
+      "path": "/users",
+      "source": "spec"
+    },
+    {
+      "id": "create_user",
+      "operation_id": "create_user",
+      "method": "POST",
+      "path": "/users",
+      "source": "spec"
+    },
+    {
+      "id": "get_me",
+      "operation_id": "get_me",
+      "method": "GET",
+      "path": "/users/me",
+      "source": "spec"
+    },
+    {
+      "id": "patch_me",
+      "operation_id": "patch_me",
+      "method": "PATCH",
+      "path": "/users/me",
+      "source": "spec"
+    },
+    {
+      "id": "delete_user",
+      "operation_id": "delete_user",
+      "method": "DELETE",
+      "path": "/users/{user_id}",
+      "source": "spec"
+    },
+    {
+      "id": "get_user",
+      "operation_id": "get_user",
+      "method": "GET",
+      "path": "/users/{user_id}",
+      "source": "spec"
+    }
+  ],
+  "allowlist_hash": "32f05bf1134ac0e1b8a101e731545dd1281c35d0ec847b7cc1874c85315daad5"
+}

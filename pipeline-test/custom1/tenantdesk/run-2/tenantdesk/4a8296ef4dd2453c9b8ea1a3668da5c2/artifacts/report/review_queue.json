@@ -1,0 +1,796 @@
+{
+  "entries": [
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_document.actor-gina",
+      "entry_id": "rq-finding-1",
+      "evidence": [
+        "3772086e4e8b41069fcc185dd4d95c19",
+        "cb72d432d2ca42dbaa83caeaca66a910"
+      ],
+      "key": "f-0a0e5ab47870d5b2888a4e5430836453",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-155ac6c00ab457f1c3119b47",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-alice",
+      "entry_id": "rq-finding-2",
+      "evidence": [
+        "594830b64532470abacd4a335faa61a0",
+        "43ef09ebf59a4276a58b44d5a2d9d816"
+      ],
+      "key": "f-0a9180a8f36569f597ced9b1cdfd080c",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-fa08f9fdad65eb6a069e078b",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-gus",
+      "entry_id": "rq-finding-3",
+      "evidence": [
+        "fdab93c9bcce42c390f3d1c1d088c93d",
+        "dd0f955d29804dc789b9216084c2029d"
+      ],
+      "key": "f-0b9f4c2765386e966f9f9bc1341e1c21",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-ccef7976ea957f3e4155bfee",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-amy",
+      "entry_id": "rq-finding-4",
+      "evidence": [
+        "a3c53fb0d8b54765b0212950628f9c29",
+        "cf6e331544604fa28c8cc59c3caa6c90"
+      ],
+      "key": "f-173fc8678f0998dcb7658cefed12a6bd",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-3de9e42cd30cfae0ff18d9d7",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-gina",
+      "entry_id": "rq-finding-5",
+      "evidence": [
+        "19a2f8ea2d8b4acca817c478fe216b3e",
+        "5270f81eeccf473f83f1ffaaa3e745f6"
+      ],
+      "key": "f-19e490a0e1c9e658317e4e2ef2a754aa",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-419a26a74c4716b4688718c8",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-ann",
+      "entry_id": "rq-finding-6",
+      "evidence": [
+        "0ce843c685b848529849992f1fe5d4bb",
+        "2d3dbc7e4eec4230b0c864b864e5ccf2"
+      ],
+      "key": "f-1fc8ef1b13fddf3e482c170d5020309f",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-51863369147b846ec92091b2",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_document.actor-gina",
+      "entry_id": "rq-finding-7",
+      "evidence": [
+        "26797fbc7c484d7794f2ab475be3a1d9",
+        "a2cf443402f1407aa8c8b2ecf4bac26d"
+      ],
+      "key": "f-20a2eb70b7507cc23711e785c15a6538",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-155ac6c00ab457f1c3119b47",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-gus",
+      "entry_id": "rq-finding-8",
+      "evidence": [
+        "ce548bfcce2847e8a1353910ca55aa2e",
+        "caa124a3dc0744c082ea580c09bddb11"
+      ],
+      "key": "f-26c65c07b1daed7aeb4dc8eb44fb7465",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-cf9d234bf0eb2098241ede1c",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-amy",
+      "entry_id": "rq-finding-9",
+      "evidence": [
+        "7fd041ecc7bd423aa9df4d245e865f55",
+        "69517b037ae3470da9c103ea3390f952"
+      ],
+      "key": "f-31fb2322010732f7dd7290225f79328b",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-51863369147b846ec92091b2",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-adam",
+      "entry_id": "rq-finding-10",
+      "evidence": [
+        "c1c5b2b458e94a65bd2c2ed810d39967",
+        "d63111b02c28424a8481eb439935f2b6"
+      ],
+      "key": "f-327b226ba7d72a1d144febcec0b3a5c9",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-f40a391a6f7ab97d248a45a4",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-ann",
+      "entry_id": "rq-finding-11",
+      "evidence": [
+        "b07b828b98214960b93f62e0472e045d",
+        "bf2c025bc34e48618026e76a56c5ff8d"
+      ],
+      "key": "f-34601e56c09e69af6f59fe9bcf69ff2f",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-3de9e42cd30cfae0ff18d9d7",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-gus",
+      "entry_id": "rq-finding-12",
+      "evidence": [
+        "c67e913af3c540deae672d20955f0ec4",
+        "d3c0828831eb4f9a8dc7089bb7eac1d2"
+      ],
+      "key": "f-3e8b564ae657fe3d223606ac13385cf7",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-ccef7976ea957f3e4155bfee",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-gina",
+      "entry_id": "rq-finding-13",
+      "evidence": [
+        "ea65462c32f547bd8c38d8ec5b38d983",
+        "e42fec3245014288921a427c1f6eba5c"
+      ],
+      "key": "f-44c13cd6264715036a3516116d9af253",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-419a26a74c4716b4688718c8",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-alice",
+      "entry_id": "rq-finding-14",
+      "evidence": [
+        "bc7431039b6e4989bc43948b1468577b",
+        "9de7ca363ae34e00af54ba640843ca44"
+      ],
+      "key": "f-4cef266a98026f29356f3364cb0bcfad",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-d1f6f10f6bd85201c4197fa5",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-adam",
+      "entry_id": "rq-finding-15",
+      "evidence": [
+        "4505e20552624867b0aad5068d4e4b13",
+        "7192e346a91949bea670ef5c41ea64d4"
+      ],
+      "key": "f-5f7e98477087b5e9a1c34e0446eccefb",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-f40a391a6f7ab97d248a45a4",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-greg",
+      "entry_id": "rq-finding-16",
+      "evidence": [
+        "70e14b5adf7a457d83064f67a5a91999",
+        "c6bdb180f5714faf884b1a7859061330"
+      ],
+      "key": "f-614748fba8c76a774f75c53aca3e5a19",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-39378d707ae067b064a9fb16",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-ann",
+      "entry_id": "rq-finding-17",
+      "evidence": [
+        "c916f2d4dd29421398366bbe2bc7f096",
+        "0c3d1c33c4bb44dd8b39d5767dc1df15"
+      ],
+      "key": "f-6947aec09f20f54502ed9f4b9a9bea95",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-51863369147b846ec92091b2",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-amy",
+      "entry_id": "rq-finding-18",
+      "evidence": [
+        "4eb2112cfa05440887c76c21d2e161b6",
+        "3a3d73281b5944458ef5e5c63b9c6b69"
+      ],
+      "key": "f-6d0fb8f3a21fc341a383bdcac2ce010d",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-3de9e42cd30cfae0ff18d9d7",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_document.actor-alice",
+      "entry_id": "rq-finding-19",
+      "evidence": [
+        "7e9478222d7a4cccbf1c7bc248e28513",
+        "ae0f381bfe25488ca621d7cf88dd32b4"
+      ],
+      "key": "f-7faecfaff932737d58241dc71e6ac03d",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-65ca2add1bb2dab1d87aeb80",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-amy",
+      "entry_id": "rq-finding-20",
+      "evidence": [
+        "050a2747242448a193701a4b11a39090",
+        "10a92a1ed82e451a9cfda5bd5d8d85b7"
+      ],
+      "key": "f-aff4c9bad2efa44b384895b7bc9310f2",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-3de9e42cd30cfae0ff18d9d7",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-alice",
+      "entry_id": "rq-finding-21",
+      "evidence": [
+        "6bc6753cfbd649df9970f785256ee6b1",
+        "de13f6a3358d4e85b441140f96fdeb6f"
+      ],
+      "key": "f-c76b867f070586837678afd0e1910cb0",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-fa08f9fdad65eb6a069e078b",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_document.actor-alice",
+      "entry_id": "rq-finding-22",
+      "evidence": [
+        "34cb3e68e5224f8d88a0131058ab6ef1",
+        "75875fe92e3343008c97406fdbba925c"
+      ],
+      "key": "f-cc216f3232a78d6c4924ad494549f501",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-65ca2add1bb2dab1d87aeb80",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-ann",
+      "entry_id": "rq-finding-23",
+      "evidence": [
+        "3cd8a4ed4ac74e64baf7b9fe56e57ce9",
+        "7480398830074667be2205126c34ab80"
+      ],
+      "key": "f-d46608a7d73aa74bb7e2f561e4b275ba",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-3de9e42cd30cfae0ff18d9d7",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-adam",
+      "entry_id": "rq-finding-24",
+      "evidence": [
+        "c596f3d7a68548d290054fefd67fb63a",
+        "cb07816ee63340148351f5651bd220a9"
+      ],
+      "key": "f-d71084c21f12a564062cd5c69ec36c05",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-6cb31f4bc01226c57b9fafff",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-ann",
+      "entry_id": "rq-finding-25",
+      "evidence": [
+        "423e2ba277e24c39a3b2bedf2ff4f8df",
+        "196f835a28ba422c996b28cb94e288bc"
+      ],
+      "key": "f-d7e5b7cf258ab16f99310df2a607f1f9",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-3de9e42cd30cfae0ff18d9d7",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-greg",
+      "entry_id": "rq-finding-26",
+      "evidence": [
+        "edd3cc5fb48b4ca69df764eed297af83",
+        "7e883b20d16f4e898b618bd0c0bed1a2"
+      ],
+      "key": "f-ea8072f63841f427e962e73b03232df7",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-4489a12ad40489c650645629",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_document.actor-alice",
+      "entry_id": "rq-finding-27",
+      "evidence": [
+        "823ddd9e4b6a4ad5ac430df73407dd34",
+        "8ffc3b937ea147cf83af61ead235266b"
+      ],
+      "key": "f-ecde910b471b26efdcdf781cb23d7e2c",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-65ca2add1bb2dab1d87aeb80",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-gus",
+      "entry_id": "rq-finding-28",
+      "evidence": [
+        "b453de6910be4524a97b56c334265a1d",
+        "1cc7fbd42a474686b80b96e2af086971"
+      ],
+      "key": "f-eed2b254b1cf21e5029acf23ab6cc8a4",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-cf9d234bf0eb2098241ede1c",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-adam",
+      "entry_id": "rq-finding-29",
+      "evidence": [
+        "f38f78aef59d46619989f25eafa99cf1",
+        "92b1c0bee1704fb8bad0d037b75a3d26"
+      ],
+      "key": "f-f1f6a7c6c14ccfa93df82c283692dce5",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-f40a391a6f7ab97d248a45a4",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-greg",
+      "entry_id": "rq-finding-30",
+      "evidence": [
+        "0928b62950b5413f8f774267f2dc2385",
+        "72104bdc4d174a2285e60d12e6f2e00d"
+      ],
+      "key": "f-fa025151f63055d35de85ddac1e2af1d",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-4489a12ad40489c650645629",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-gina",
+      "entry_id": "rq-finding-31",
+      "evidence": [
+        "91988c78b0f54014a088d4aaa8429f88",
+        "23f02f98f0da42b79a84dd2d0f8264ef"
+      ],
+      "key": "f-fc63e1188536467f8d12c06aae01412e",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-9f9826f537860292830b80e9",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_user.actor-amy",
+      "entry_id": "rq-finding-32",
+      "evidence": [
+        "14c816a1c51248d5acc017cc01af7fb6",
+        "ff6616cbd81a40679285d9489845d207"
+      ],
+      "key": "f-fdbee71d7eeee5ef8cc664a343ae7542",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "mined",
+          "tier": "weak"
+        },
+        "fingerprint": "fp-51863369147b846ec92091b2",
+        "review_reason": "likely_violation",
+        "verdict": "needs_review"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "F1.get_ticket.actor-alice",
+      "entry_id": "rq-finding-33",
+      "evidence": [
+        "1ddc0bbcfdc0485a9b13881df6d3db80",
+        "b17a960936534be18f764dc96ab14e08"
+      ],
+      "key": "f-fdecce7901a11474f48cd6d26c7c855e",
+      "kind": "finding",
+      "proposed": {
+        "expectation": {
+          "source": "inferred_runtime",
+          "status": "inferred",
+          "tag": "inferred_strong",
+          "tier": "strong"
+        },
+        "fingerprint": "fp-fa08f9fdad65eb6a069e078b",
+        "review_reason": "implicit_allowance",
+        "verdict": "needs_review"
+      }
+    }
+  ]
+}

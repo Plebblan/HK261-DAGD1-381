@@ -1,0 +1,82 @@
+{
+  "files": [
+    {
+      "file": "pipeline-test/custom1/tenantdesk/burp_http.har",
+      "total_entries": 98,
+      "imported_count": 98,
+      "rejected_count": 0,
+      "unattributed_count": 0,
+      "operations_observed": [
+        "add_comment",
+        "approve_document",
+        "assign_ticket",
+        "create_document",
+        "create_ticket",
+        "create_user",
+        "get_audit",
+        "get_document",
+        "get_me",
+        "get_ticket",
+        "get_user",
+        "list_comments",
+        "list_documents",
+        "list_tickets",
+        "list_users",
+        "login",
+        "share_document",
+        "submit_document",
+        "transition_ticket",
+        "update_document"
+      ],
+      "actors_observed": [
+        "actor-adam",
+        "actor-alice",
+        "actor-amy",
+        "actor-ann",
+        "actor-gina",
+        "actor-greg",
+        "actor-gus",
+        "anonymous"
+      ],
+      "errors": [],
+      "operation_counts": {
+        "add_comment": 3,
+        "approve_document": 3,
+        "assign_ticket": 3,
+        "create_document": 7,
+        "create_ticket": 7,
+        "create_user": 2,
+        "get_audit": 2,
+        "get_document": 7,
+        "get_me": 7,
+        "get_ticket": 10,
+        "get_user": 2,
+        "list_comments": 3,
+        "list_documents": 5,
+        "list_tickets": 8,
+        "list_users": 4,
+        "login": 7,
+        "share_document": 3,
+        "submit_document": 3,
+        "transition_ticket": 9,
+        "update_document": 3
+      },
+      "actor_counts": {
+        "actor-adam": 18,
+        "actor-alice": 11,
+        "actor-amy": 13,
+        "actor-ann": 13,
+        "actor-gina": 11,
+        "actor-greg": 12,
+        "actor-gus": 13,
+        "anonymous": 7
+      }
+    }
+  ],
+  "totals": {
+    "total_entries": 98,
+    "imported_count": 98,
+    "rejected_count": 0,
+    "unattributed_count": 0
+  }
+}

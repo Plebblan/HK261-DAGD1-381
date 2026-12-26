@@ -1,0 +1,80 @@
+{
+  "files": [
+    {
+      "file": "pipeline-test/custom1/shopflow/burp_http.har",
+      "total_entries": 76,
+      "imported_count": 76,
+      "rejected_count": 0,
+      "unattributed_count": 0,
+      "operations_observed": [
+        "apply_coupon",
+        "approve_refund",
+        "create_coupon",
+        "create_order",
+        "create_product",
+        "deliver_order",
+        "get_invoice",
+        "get_me",
+        "get_order",
+        "get_refund",
+        "list_coupons",
+        "list_orders",
+        "list_products",
+        "login",
+        "patch_order",
+        "pay_order",
+        "request_refund",
+        "sales_report",
+        "ship_order"
+      ],
+      "actors_observed": [
+        "actor-carl",
+        "actor-cathy",
+        "actor-chris",
+        "actor-greta",
+        "actor-olga",
+        "actor-sam",
+        "actor-steve",
+        "anonymous"
+      ],
+      "errors": [],
+      "operation_counts": {
+        "apply_coupon": 3,
+        "approve_refund": 3,
+        "create_coupon": 2,
+        "create_order": 6,
+        "create_product": 4,
+        "deliver_order": 3,
+        "get_invoice": 3,
+        "get_me": 7,
+        "get_order": 6,
+        "get_refund": 3,
+        "list_coupons": 2,
+        "list_orders": 8,
+        "list_products": 5,
+        "login": 7,
+        "patch_order": 3,
+        "pay_order": 3,
+        "request_refund": 3,
+        "sales_report": 2,
+        "ship_order": 3
+      },
+      "actor_counts": {
+        "actor-carl": 12,
+        "actor-cathy": 12,
+        "actor-chris": 12,
+        "actor-greta": 8,
+        "actor-olga": 9,
+        "actor-sam": 10,
+        "actor-steve": 6,
+        "anonymous": 7
+      }
+    }
+  ],
+  "totals": {
+    "total_entries": 76,
+    "imported_count": 76,
+    "rejected_count": 0,
+    "unattributed_count": 0
+  }
+}

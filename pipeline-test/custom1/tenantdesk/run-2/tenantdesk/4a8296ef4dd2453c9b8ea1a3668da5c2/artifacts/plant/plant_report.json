@@ -1,0 +1,61 @@
+{
+  "budget_exhausted": false,
+  "created_objects": 50,
+  "created_types": [
+    "comments",
+    "documents",
+    "tickets",
+    "users"
+  ],
+  "failures": {
+    "users": [
+      {
+        "actor": "actor-amy",
+        "operation_id": "create_user",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-amy",
+        "operation_id": "create_user",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-ann",
+        "operation_id": "create_user",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-ann",
+        "operation_id": "create_user",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-gus",
+        "operation_id": "create_user",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-gus",
+        "operation_id": "create_user",
+        "reason": "create_denied"
+      }
+    ]
+  },
+  "ready_check": {
+    "live": [
+      "actor-adam/actor-adam-1",
+      "actor-alice/actor-alice-1",
+      "actor-amy/actor-amy-1",
+      "actor-ann/actor-ann-1",
+      "actor-gina/actor-gina-1",
+      "actor-greg/actor-greg-1",
+      "actor-gus/actor-gus-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "stopped": false,
+  "targets": 4,
+  "unplanted": 2,
+  "unverified_liveness": []
+}

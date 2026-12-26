@@ -1,0 +1,14 @@
+{
+  "judged": 64,
+  "model_version": "model_v1",
+  "secondaries": {},
+  "sequences": 68,
+  "unjudged": {
+    "baseline_failed": 4
+  },
+  "verdicts": {
+    "F1:needs_review": 33,
+    "F1:safe": 21,
+    "F1:violation": 10
+  }
+}

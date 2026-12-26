@@ -1,0 +1,7 @@
+### baseline as actor-gina (s-148:0, event edd3cc5fb48b4ca69df764eed297af83)
+GET {{base_url}}/tickets/1019
+authorization: Bearer {{actor-gina_token}}
+
+### attack as actor-greg (s-148:1, event 7e883b20d16f4e898b618bd0c0bed1a2)
+GET {{base_url}}/tickets/1019
+authorization: Bearer {{actor-greg_token}}
