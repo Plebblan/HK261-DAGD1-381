@@ -1,0 +1,15 @@
+{
+  "judged": 24,
+  "model_version": "model_v1",
+  "secondaries": {
+    "ineffective_attempt": 10
+  },
+  "sequences": 36,
+  "unjudged": {
+    "baseline_failed": 12
+  },
+  "verdicts": {
+    "F1:needs_review": 14,
+    "F1:safe": 10
+  }
+}

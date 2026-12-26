@@ -1,0 +1,34 @@
+{
+  "conflicts": [],
+  "tags": {
+    "health": {
+      "evidence": [
+        "b265ccfeb2ef4c92b0768d3504ad5e3e"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "lab_status": {
+      "evidence": [
+        "1e6bb280476d492db3910b42b5174bec"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "openapi_source": {
+      "evidence": [
+        "3d1b5e05bc38404592aab724ed43c03a"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    }
+  },
+  "tags_hash": "e40f1bbd71082c0ebd1f4a75ee0254f306d4c4a5d8343fdd1dcc5dccacf1a343",
+  "version": "0.1.0"
+}

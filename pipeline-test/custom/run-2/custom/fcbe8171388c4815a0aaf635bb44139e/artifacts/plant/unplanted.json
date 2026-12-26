@@ -1,0 +1,73 @@
+{
+  "unplanted": [
+    {
+      "operation_id": "API_AttacksFeaturesCustomerOrdersUploadCertificateOfIncorporationEndpoint",
+      "reason": "not_observable",
+      "resource": "certificates-of-incorporation"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersSignInEndpoint",
+      "reason": "not_observable",
+      "resource": "customers-sign-in"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesUsersAuthenticationCustomersSendResetPasswordEmailOTPEndpoint",
+      "reason": "not_observable",
+      "resource": "email-otps"
+    },
+    {
+      "operation_id": "lab_create_invoice",
+      "reason": "create_denied",
+      "reasons": [
+        "create_denied",
+        "precondition_unmet"
+      ],
+      "resource": "invoices"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesCustomerOrdersCreateOrderItemsEndpoint",
+      "reason": "not_observable",
+      "resource": "items"
+    },
+    {
+      "operation_id": "lab_create_review",
+      "reason": "needs_producer",
+      "resource": "orders-reviews"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesProductsUploadPhotoEndpoint",
+      "reason": "not_observable",
+      "resource": "photo"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesProductsCreateByCurrentUserEndpoint",
+      "reason": "not_observable",
+      "resource": "products-current-user"
+    },
+    {
+      "operation_id": "lab_reset",
+      "reason": "excluded",
+      "resource": "reset"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersResetPasswordEndpoint",
+      "reason": "not_observable",
+      "resource": "resets"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersSendResetPasswordSMSOTPEndpoint",
+      "reason": "not_observable",
+      "resource": "sms-otps"
+    },
+    {
+      "operation_id": "API_AttacksFeaturesAuthenticationSuppliersSignInEndpoint",
+      "reason": "not_observable",
+      "resource": "suppliers-sign-in"
+    },
+    {
+      "operation_id": "lab_issue_token",
+      "reason": "auth_operation",
+      "resource": "token"
+    }
+  ]
+}

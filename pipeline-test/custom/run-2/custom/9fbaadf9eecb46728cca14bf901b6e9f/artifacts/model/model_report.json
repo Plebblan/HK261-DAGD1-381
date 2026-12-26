@@ -1,0 +1,25 @@
+{
+  "conflicts": 0,
+  "permission_cells": {
+    "allow:openapi": 38,
+    "deny:inventory": 522,
+    "deny:openapi": 49
+  },
+  "review_entries": 0,
+  "sha256": "10ca766cb5a6d50a2dc79aac795bcd28c35619fba8e8ea5e941261300d19a0c0",
+  "tenant_bound": [
+    "payout"
+  ],
+  "tiers": {
+    "strong": 7
+  },
+  "types_bound": [
+    "attachment",
+    "document",
+    "invoice",
+    "order",
+    "payout",
+    "review",
+    "ticket"
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "recipes": {
+    "billing-addresses": {
+      "body_template": {
+        "City": "{run_tag}"
+      },
+      "chain": [],
+      "collection_get": "API_AttacksFeaturesCustomerBillingAddressesGetAllEndpoint",
+      "create_op": "API_AttacksFeaturesCustomerBillingAddressesCreateEndpoint",
+      "filled_from": {
+        "City": "run_tag"
+      },
+      "id_param": null,
+      "item_get": null,
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "bc26dbbf142a4c99ba331efd4ff77dea",
+        "0746088268d0416ab2a67f48f76bd5f9",
+        "e5da1cffab114c0e9053fb7d8ef9c225",
+        "9b1b89e11d8c4acb80921580aba3b398",
+        "6741ebb773bf4abf866f0b9e79a5b705",
+        "29825933c5e04c4bb78d5cbbf6fed913"
+      ],
+      "resource": "billing-addresses",
+      "source": "schema",
+      "tag_path": "City",
+      "tenant_path_params": []
+    },
+    "customers": {
+      "body_template": {},
+      "chain": [],
+      "collection_get": "API_AttacksFeaturesCustomersGetAllEndpoint",
+      "create_op": "API_AttacksFeaturesCustomersCreateEndpoint",
+      "filled_from": {},
+      "id_param": "ID",
+      "item_get": "API_AttacksFeaturesCustomersGetCustomerEndpoint",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "ea48419181f44de6a0693e1f6582445d",
+        "f7fc7ca1f953488ba45b7f451ee7983d",
+        "2a0d2f8e27534b7e94e5d79ef33a1462",
+        "93fc7144f5734e90bef044697ac9215a",
+        "01b847bb25b7407e8a137df5e149a659",
+        "792d52aa7df54974864f0caf13a01072"
+      ],
+      "resource": "customers",
+      "source": "schema",
+      "tag_path": null,
+      "tenant_path_params": []
+    },
+    "customers-orders": {
+      "body_template": {},
+      "chain": [],
+      "collection_get": "API_AttacksFeaturesCustomerOrdersGetAllEndpoint",
+      "create_op": "API_AttacksFeaturesCustomerOrdersCreateByCurrentUserEndpoint",
+      "filled_from": {},
+      "id_param": "ID",
+      "item_get": "API_AttacksFeaturesCustomerOrdersGetEndpoint",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "78ef7643886742d8b6aaa920254bc9de",
+        "b729dac6f9714d9dbcebbff7f0d7fa0f",
+        "0b2552845cb744b2976f21b3caa38b2c",
+        "d6c91ae4f0dd46cc81942fc1fb770e51",
+        "5c03036896994eb2bb0a384e18274d60",
+        "0af6615e82534dc6a23ee6bf1f45f50a"
+      ],
+      "resource": "customers-orders",
+      "source": "schema",
+      "tag_path": null,
+      "tenant_path_params": []
+    },
+    "payment-options": {
+      "body_template": {
+        "AccountNumber": "{run_tag}"
+      },
+      "chain": [],
+      "collection_get": "API_AttacksFeaturesCustomerPaymentOptionsGetAllEndpoint",
+      "create_op": "API_AttacksFeaturesCustomerPaymentOptionsCreateEndpoint",
+      "filled_from": {
+        "AccountNumber": "run_tag"
+      },
+      "id_param": null,
+      "item_get": null,
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "12ab4270cfd840e993afedf1e488e4a0",
+        "f6598c2e0d4448b08238d1b9e0f2e7d8",
+        "7b2115df7cb5474c88978fcaf04a70c3",
+        "8d424087b6054ff48594f961c0d6a1a0",
+        "5aa7a52643724d938e0c6dd276d31775",
+        "5fef0873e6a54ffabd18b3731f09915e"
+      ],
+      "resource": "payment-options",
+      "source": "schema",
+      "tag_path": "AccountNumber",
+      "tenant_path_params": []
+    },
+    "products": {
+      "body_template": {},
+      "chain": [],
+      "collection_get": "API_AttacksFeaturesProductsGetAllEndpoint",
+      "create_op": "API_AttacksFeaturesProductsCreateEndpoint",
+      "filled_from": {},
+      "id_param": "ID",
+      "item_get": "API_AttacksFeaturesProductsGetEndpoint",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "7912b335f0f44ed3b2b3acdd729486b0",
+        "9eac26452b194bcfbe7cc9589c237b2b",
+        "d17cbfad0d3e4fc88f66b0177073e66a",
+        "e253e1195ca94ad08901d10b1bc533ca",
+        "55b1d58df3f241ecba98e7bb8e3c2dbe",
+        "d994ce241b734d99b94ff1dd8fada59e"
+      ],
+      "resource": "products",
+      "source": "schema",
+      "tag_path": null,
+      "tenant_path_params": []
+    },
+    "supplier-companies": {
+      "body_template": {},
+      "chain": [],
+      "collection_get": "API_AttacksFeaturesSupplierCompaniesGetAllEndpoint",
+      "create_op": "API_AttacksFeaturesSupplierCompaniesCreateEndpoint",
+      "filled_from": {},
+      "id_param": "ID",
+      "item_get": "API_AttacksFeaturesSupplierCompaniesGetEndpoint",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "af7221f1ffb74dd4b3a24a36acd1c1d3",
+        "39aeb4f70e7b43068de5776f7fa7f598",
+        "b346d604275e4ad586b299bfa43b4eb5",
+        "53e1e3a180a54ea2a65262acabe033b8",
+        "1572c7a721424070be385203bdda6ad0",
+        "ef9245981f3d4a018cfb6446e7f26732"
+      ],
+      "resource": "supplier-companies",
+      "source": "schema",
+      "tag_path": null,
+      "tenant_path_params": []
+    }
+  }
+}

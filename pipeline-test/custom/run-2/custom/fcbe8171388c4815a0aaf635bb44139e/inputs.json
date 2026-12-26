@@ -1,0 +1,16 @@
+{
+  "openapi": {
+    "path": "lab-apps/custom/docs/openapi.json",
+    "sha256": "0b6f7d944bf21be19129dde4181c99650682638e96e8c650a63f713ba5a26ea8"
+  },
+  "har": [
+    {
+      "path": "pipeline-test/custom/burp_http.har",
+      "sha256": "e8490eb0091d87cc20752c47dd872df2768025ef8687d7e61f7ae9c92201755e"
+    }
+  ],
+  "inventory": {
+    "path": "pipeline-test/custom/inventory.yaml",
+    "sha256": "77b7abe1938d8ec3efc882a8a045669858ca947c41a7c7bc833f3839e8d29052"
+  }
+}
