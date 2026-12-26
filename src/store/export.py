@@ -107,8 +107,8 @@ def no_verdict_reason(event: Mapping[str, Any]) -> str | None:
     """Eligibility filters for a system ``attack`` step, checked in their contract order.
 
     Returns the first filter the step fails, or None when it is eligible for a
-    Finding. ``actor_unavailable`` has no event (the liveness check stops the
-    step before it is sent), so it is counted from the run counters instead.
+    Finding. An event cannot show ``actor_unavailable`` (its 401 looks like a
+    deny), so that reason is counted from the run counters instead.
     """
     if event.get("origin") != "system" or event.get("step_role") != "attack":
         return None

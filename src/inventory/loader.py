@@ -70,7 +70,7 @@ class SessionConfig:
 class AuthConfig:
     """How sessions log in. Placeholders only, never secrets."""
 
-    login_operation: str                  # operation id of the login request
+    login_operation: str                  # login request of every actor that names none of its own
     token_from: str                       # JSON path ($...) or set-cookie:<name>
     body: dict[str, Any] = field(default_factory=dict)   # login body with {secret} / {identifier.<claim>} placeholders
     inject: str | None = None             # None = from OpenAPI securitySchemes
@@ -93,6 +93,7 @@ class ActorConfig:
     sessions: tuple[SessionConfig, ...] = ()
     identifiers: tuple[str, ...] = ()        # every identifier value of the actor, deduplicated
     identifier_claims: dict[str, tuple[str, ...]] = field(default_factory=dict)   # claim name -> values, e.g. sub, username
+    login_operation: str | None = None       # the actor's own login request; None = the auth block's
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -209,8 +210,16 @@ class Inventory:
         return "unknown"
 
     def auth_operations(self) -> frozenset[str]:
-        """Login and refresh operations, for ``may_send(..., stage="auth")``; empty without ``auth``."""
-        return self.auth.operations if self.auth is not None else frozenset()
+        """Every login and refresh operation, for ``may_send(..., stage="auth")``; empty without ``auth``."""
+        if self.auth is None:
+            return frozenset()
+        return self.auth.operations | {actor.login_operation for actor in self.actors.values() if actor.login_operation}
+
+    def login_operation(self, actor_label: str) -> str | None:
+        """The one operation an actor logs in with: its own, else the auth block's; None without ``auth``."""
+        if self.auth is None:
+            return None
+        return self.actors[actor_label].login_operation or self.auth.login_operation
 
     def get_session(self, actor_label: str, session_id: str | None = None) -> SessionConfig | None:
         """Return the named session of an actor (the first one when ``session_id`` is None)."""
@@ -315,6 +324,7 @@ class Inventory:
                     "tenant": actor.tenant,
                     "identifiers": dict(actor.identifier_claims) or list(actor.identifiers),
                     "sessions": [session_view(session) for session in actor.sessions],
+                    **({"login_operation": actor.login_operation} if actor.login_operation else {}),
                 }
                 for actor in self.actors.values()
             ],
@@ -358,7 +368,7 @@ _TOP_LEVEL_KEYS = {
     "schema_version", "target_id", "hosts", "roles", "tenants", "actors",
     "seed_objects", "auth", "resources", "business_rules",
 }
-_ACTOR_KEYS = {"label", "role", "tenant", "sessions", "credential_source", "identifiers"}
+_ACTOR_KEYS = {"label", "role", "tenant", "sessions", "credential_source", "identifiers", "login_operation"}
 _HOST_SHORTHAND_RE = re.compile(r"^[^/\s:]+:[0-9]{1,5}$")   # deprecated host:port
 _SESSION_KEYS = {"session_id", "credential", "password", "token"}
 _SESSION_SECRET_KEYS = {"password", "token"}           # the only keys that may hold a literal secret
@@ -577,7 +587,8 @@ def load_inventory(
     """Load a strict inventory YAML document.
 
     Required: ``schema_version`` ("1.0.0"), ``target_id`` (the folder name) and
-    ``actors`` (label/role/tenant/identifiers/sessions). Optional: ``hosts``
+    ``actors`` (label/role/tenant/identifiers/sessions, and ``login_operation``
+    for an actor that does not log in with the one in ``auth``). Optional: ``hosts``
     (``{base_url}``, or the deprecated ``host:port``), ``roles`` and ``tenants``
     registries (closed when present), ``seed_objects``, ``auth``, ``resources``,
     ``business_rules`` and ``x-*`` keys (kept, never read). A rule or seed
@@ -661,8 +672,13 @@ def load_inventory(
         if tenant is not None and not isinstance(tenant, str):
             raise InventoryLoadError(f"invalid tenant for actor: {label}")
         sessions = _parse_sessions(actor_raw, label, warnings)
-        if label == "anonymous" and (sessions or role is not None or tenant is not None):
-            raise InventoryLoadError("the anonymous actor may not have sessions, a role or a tenant")
+        login_operation = actor_raw.get("login_operation")
+        if login_operation is not None and (not isinstance(login_operation, str) or not login_operation.strip()):
+            raise InventoryLoadError(f"actor {label}: login_operation must be a non-empty string")
+        if label == "anonymous" and (sessions or role is not None or tenant is not None or login_operation is not None):
+            raise InventoryLoadError("the anonymous actor may not have sessions, a role, a tenant or a login_operation")
+        if auth is None and login_operation is not None:
+            raise InventoryLoadError(f"actor {label} has a login_operation but the inventory has no auth block")
         if auth is None and any(session.kind in ("login_flow", "password") for session in sessions):
             raise InventoryLoadError(
                 f"actor {label} has a session that logs in (login_flow or password) but the inventory has no auth block"
@@ -686,6 +702,7 @@ def load_inventory(
             sessions=sessions,
             identifiers=identifiers,
             identifier_claims=identifier_claims,
+            login_operation=login_operation.strip() if login_operation else None,
         )
 
     _validate_schema(raw)

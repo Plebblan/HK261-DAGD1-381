@@ -90,8 +90,8 @@ def may_send(
 ) -> SendDecision:
     """Decide whether ``stage`` may send an operation whose effective tag is ``tag``.
 
-    ``auth_operations`` are the inventory's ``auth.login_operation`` and
-    ``auth.refresh_operation``; only stage ``auth`` reads them.
+    ``auth_operations`` are the inventory's login operations (the auth block's
+    and the actors' own) and ``auth.refresh_operation``; only stage ``auth`` reads them.
     ``same_sequence_object`` is true when the registry shows the target object
     was created in the current probe sequence; only ``terminal_planted`` needs it.
     """

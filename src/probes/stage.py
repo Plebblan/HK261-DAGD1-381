@@ -24,7 +24,12 @@ def _session_id(session: Any, actor: str) -> str | None:
 
 
 async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted: list[dict]) -> tuple[list[dict], list[dict], Counter]:
-    """Execute supported read-only cases and return registry, sequence records, and counters."""
+    """Execute supported read-only cases and return registry, sequence records, and counters.
+
+    A sequence ends at the first step whose actor turns out to have no live
+    session. That request's event, and a 401 that was followed by a new login and
+    a second attempt, are listed so that their answers are never judged.
+    """
     registry: list[dict] = []
     sequences: list[dict] = []
     counts: Counter = Counter()
@@ -69,6 +74,7 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
         path_values = {item_param: str(target["object_id"])}
         sequence_id = f"s-{index[case.probe_id]}"
         step_ids: list[str | None] = []
+        unavailable_events: list[str] = []
         # F1 begins with the owner's legitimate baseline. F2 has no owner
         # object semantics in this slice; its attack alone remains a candidate.
         steps = []
@@ -88,6 +94,13 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
                       "probe_template": str(case.metadata.get("template")), "valid_request": valid,
                       "model_version": str(model.get("model_version"))})
             step_ids.append(result.event_id)
+            if result.unjudged_event:
+                unavailable_events.append(result.unjudged_event)
+            if result.actor_unavailable:
+                outcome = "actor_unavailable"
+                if result.event_id:
+                    unavailable_events.append(result.event_id)
+                break
             if not result.allowed:
                 counts["refused_by_send_policy"] += 1
                 outcome = "refused_by_send_policy"
@@ -101,6 +114,7 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
                           "template": case.metadata.get("template"), "family_hypothesis": case.family,
                           "operation_id": case.operation_id, "resource": resource, "object_id": target.get("object_id"),
                           "step_event_ids": step_ids, "outcome": outcome,
+                          "actor_unavailable_events": unavailable_events,
                           "lint": {"expectation_missing": False}})
     return registry, sequences, counts
 

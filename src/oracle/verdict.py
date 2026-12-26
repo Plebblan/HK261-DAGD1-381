@@ -2,7 +2,9 @@
 
 F1: a deny status is ``safe``; a 2xx whose body carries the target's data
 (E1) is ``violation`` under a declared or strong-tier binding, and
-``needs_review`` under a weak or missing one; a 2xx without the data is
+``needs_review`` under a weak or missing one. Data that is public in full is a
+``violation`` only under a declared binding, else ``needs_review`` as an
+``implicit_allowance``. A 2xx without the data is
 ``safe`` with an ``ineffective_attempt``. F2: any 2xx to a denied context is
 a ``violation``. Any other status (400, 5xx) is ``needs_review``; 429 is
 ``needs_review`` as a throttled response. A provisional family never changes
@@ -71,13 +73,13 @@ def expectation_for(decision: FamilyDecision, model: Mapping[str, Any]) -> Expec
 
 
 def judge(*, decision: FamilyDecision, expectation: Expectation, status: int, e1: E1Result, actor: str,
-          actor_unavailable: bool, nonexistent_status: int | None, baseline_unstable: bool,
+          nonexistent_status: int | None, baseline_unstable: bool,
           safe_overrides: Iterable[int] = ()) -> Verdict:
-    """Verdict of one attack response."""
+    """Verdict of one attack response from an actor whose session was live."""
     deny = DENY_STATUSES | set(safe_overrides)
     ok = 200 <= status < 300
     secondaries: list[str] = []
-    if status == 401 and actor != ANONYMOUS and not actor_unavailable:
+    if status == 401 and actor != ANONYMOUS:
         secondaries.append("wrong_401")
     if status in deny and nonexistent_status is not None and nonexistent_status != status:
         secondaries.append("existence_leakage")
@@ -95,6 +97,8 @@ def judge(*, decision: FamilyDecision, expectation: Expectation, status: int, e1
         return Verdict("safe", None, (*secondaries, "ineffective_attempt"))
     if expectation.tag == "unknown":
         return Verdict("needs_review", "unknown_expectation", tuple(secondaries))
+    if e1.public_only and expectation.tag != "declared":
+        return Verdict("needs_review", "implicit_allowance", tuple(secondaries))
     if expectation.tag == "mined":
         return Verdict("needs_review", "likely_violation", tuple(secondaries))
     if baseline_unstable and e1.tier == 1:
