@@ -1,0 +1,79 @@
+{
+  "conflicts": [],
+  "tags": {
+    "get_invoice": {
+      "evidence": [
+        "18dfa14e6d8a4976a2dfb1ddea1ca2e5",
+        "212890226a854c268123478ddcbab39d",
+        "165fbc6c47a9496a8cdec55cf3867af1"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_me": {
+      "evidence": [
+        "aa8adac74f304b579277c6e4ae4f2a3e"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_order": {
+      "evidence": [
+        "18dfa14e6d8a4976a2dfb1ddea1ca2e5",
+        "bfe31e68c0b24aca96750c78bd738f3d",
+        "0488f49d4204491092bababb39291c35"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_coupons": {
+      "evidence": [
+        "09b9dd21f9a6417db84612ea351db4bc",
+        "3d640abda384493589855d3dc29bfa1c",
+        "879183ba7d9d420f9a307a069eb7ceff",
+        "871544f22b7442d4abe61d0b30dde633"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_orders": {
+      "evidence": [
+        "12cb830681d94591ab6cfff944abff8e"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_products": {
+      "evidence": [
+        "b257471010ee4202b3e41ab53aa13e38"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "sales_report": {
+      "evidence": [
+        "761bb76301a947249292808c7d11315a"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    }
+  },
+  "tags_hash": "5d32349d1cb58347cd4be7adcda7364f811427ff9ab7a5419a82d8d1d1b54544",
+  "version": "0.1.0"
+}

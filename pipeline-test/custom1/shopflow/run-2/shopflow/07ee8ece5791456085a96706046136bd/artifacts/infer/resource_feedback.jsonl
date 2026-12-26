@@ -1,0 +1,1 @@
+{"collection_get": "list_orders", "evidence": ["09c6d4fb216146b3bb1d9fedc5e1e8a6", "24d24fb8aa7c4c4fa86bec435f0c21dd", "6c5f9d556a194b399fe82097b979c644"], "fact": "snapshot_pair_confirmed", "item_get": "get_order", "resource": "orders"}

@@ -1,0 +1,182 @@
+{
+  "entries": [
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-1",
+      "evidence": [
+        "09c6d4fb216146b3bb1d9fedc5e1e8a6",
+        "2fe83896382649b99e9cf71980a11aa5",
+        "7f2031ab071b47599c164cd946bea274",
+        "afa2056b495a42f8857a2c92c7d9b85d",
+        "c81d0131a7ca41738200ae18afe4a186",
+        "e8991675bbd14c439ebd784c901fde8b"
+      ],
+      "key": "orders",
+      "kind": "binding",
+      "proposed": {
+        "tier": "strong",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-2",
+      "evidence": [
+        "09c6d4fb216146b3bb1d9fedc5e1e8a6",
+        "2fe83896382649b99e9cf71980a11aa5",
+        "7f2031ab071b47599c164cd946bea274",
+        "afa2056b495a42f8857a2c92c7d9b85d",
+        "c81d0131a7ca41738200ae18afe4a186",
+        "e8991675bbd14c439ebd784c901fde8b"
+      ],
+      "key": "orders",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.list_orders",
+      "entry_id": "rq-model-3",
+      "evidence": [],
+      "key": "orders",
+      "kind": "projection",
+      "proposed": [
+        "address",
+        "coupon",
+        "customer_id",
+        "discount",
+        "id",
+        "items",
+        "paid_amount",
+        "refunded_total",
+        "status",
+        "subtotal",
+        "tenant",
+        "total"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-4",
+      "evidence": [
+        "18db66bd7fb2411aac8b80ca3ae75478",
+        "1cbb5627f5fd4b6e94a9be7d5aec7513",
+        "6b958a3d579c46f29779fee9d8610ce2",
+        "999a71206d034756966f7c04e1af86ec",
+        "b05057d13ca0440ab748a510922cfc3e",
+        "cac5f23c40fd4dfa91bddfbc15db7320",
+        "cb99e52ffe1c4ad7abc9cc3763df1a73",
+        "d9b9a1ce647d4ea59b54b608a40db73f"
+      ],
+      "key": "products",
+      "kind": "binding",
+      "proposed": {
+        "tier": "weak",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-5",
+      "evidence": [
+        "18db66bd7fb2411aac8b80ca3ae75478",
+        "1cbb5627f5fd4b6e94a9be7d5aec7513",
+        "6b958a3d579c46f29779fee9d8610ce2",
+        "999a71206d034756966f7c04e1af86ec",
+        "b05057d13ca0440ab748a510922cfc3e",
+        "cac5f23c40fd4dfa91bddfbc15db7320",
+        "cb99e52ffe1c4ad7abc9cc3763df1a73",
+        "d9b9a1ce647d4ea59b54b608a40db73f"
+      ],
+      "key": "products",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.list_products",
+      "entry_id": "rq-model-6",
+      "evidence": [],
+      "key": "products",
+      "kind": "projection",
+      "proposed": [
+        "cost_price",
+        "id",
+        "name",
+        "price",
+        "stock",
+        "tenant"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-7",
+      "evidence": [
+        "09c6d4fb216146b3bb1d9fedc5e1e8a6",
+        "2fe83896382649b99e9cf71980a11aa5",
+        "7f2031ab071b47599c164cd946bea274",
+        "afa2056b495a42f8857a2c92c7d9b85d",
+        "c81d0131a7ca41738200ae18afe4a186",
+        "e8991675bbd14c439ebd784c901fde8b"
+      ],
+      "key": "orders",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": "customer_id",
+        "tenant_field": "tenant",
+        "tenant_path_param": null,
+        "tier": "strong"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-8",
+      "evidence": [
+        "18db66bd7fb2411aac8b80ca3ae75478",
+        "1cbb5627f5fd4b6e94a9be7d5aec7513",
+        "6b958a3d579c46f29779fee9d8610ce2",
+        "999a71206d034756966f7c04e1af86ec",
+        "b05057d13ca0440ab748a510922cfc3e",
+        "cac5f23c40fd4dfa91bddfbc15db7320",
+        "cb99e52ffe1c4ad7abc9cc3763df1a73",
+        "d9b9a1ce647d4ea59b54b608a40db73f"
+      ],
+      "key": "products",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": null,
+        "tenant_field": "tenant",
+        "tenant_path_param": null,
+        "tier": "weak"
+      }
+    }
+  ]
+}

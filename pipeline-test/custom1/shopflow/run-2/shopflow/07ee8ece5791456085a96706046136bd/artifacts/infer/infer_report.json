@@ -1,0 +1,132 @@
+{
+  "held_back": [
+    {
+      "method": "POST",
+      "operation_id": "apply_coupon",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/apply-coupon"
+    },
+    {
+      "method": "POST",
+      "operation_id": "approve_refund",
+      "reason": "writes_not_classified",
+      "route": "/refunds/{refund_id}/approve"
+    },
+    {
+      "method": "POST",
+      "operation_id": "cancel_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/cancel"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_coupon",
+      "reason": "writes_not_classified",
+      "route": "/coupons"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_order",
+      "reason": "writes_not_classified",
+      "route": "/orders"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_product",
+      "reason": "writes_not_classified",
+      "route": "/products"
+    },
+    {
+      "method": "POST",
+      "operation_id": "deliver_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/deliver"
+    },
+    {
+      "method": "GET",
+      "operation_id": "get_refund",
+      "reason": "no_own_object",
+      "route": "/refunds/{refund_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "route": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "operation_id": "logout",
+      "reason": "writes_not_classified",
+      "route": "/auth/logout"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_product",
+      "reason": "writes_not_classified",
+      "route": "/products/{product_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "pay_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/pay"
+    },
+    {
+      "method": "POST",
+      "operation_id": "request_refund",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/refund"
+    },
+    {
+      "method": "POST",
+      "operation_id": "ship_order",
+      "reason": "writes_not_classified",
+      "route": "/orders/{order_id}/ship"
+    }
+  ],
+  "held_back_by_reason": {
+    "auth_operation": 1,
+    "no_own_object": 1,
+    "writes_not_classified": 13
+  },
+  "planted_objects": 14,
+  "planted_types": [
+    "orders",
+    "products"
+  ],
+  "ready_check": {
+    "live": [
+      "actor-carl/actor-carl-1",
+      "actor-cathy/actor-cathy-1",
+      "actor-chris/actor-chris-1",
+      "actor-greta/actor-greta-1",
+      "actor-olga/actor-olga-1",
+      "actor-sam/actor-sam-1",
+      "actor-steve/actor-steve-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "sacrificial_objects": [
+    {
+      "event_id": "18dfa14e6d8a4976a2dfb1ddea1ca2e5",
+      "object_id": "7018",
+      "resource": "orders",
+      "status": 201
+    }
+  ],
+  "surprise": null,
+  "tags": {
+    "read": 7
+  },
+  "tags_hash": "5d32349d1cb58347cd4be7adcda7364f811427ff9ab7a5419a82d8d1d1b54544",
+  "unverified": [],
+  "writes_classified": false
+}

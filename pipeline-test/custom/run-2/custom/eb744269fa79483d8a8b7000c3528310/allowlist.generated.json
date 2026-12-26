@@ -1,0 +1,636 @@
+{
+  "schema_version": 2,
+  "target_id": "custom",
+  "target": {
+    "base_url": "http://127.0.0.1:8000"
+  },
+  "scope": {
+    "in_scope_hosts": [
+      "127.0.0.1:8000"
+    ],
+    "out_of_scope_default": "block"
+  },
+  "undocumented_policy": "block",
+  "extra_methods": [
+    {
+      "id": "lab_issue_token",
+      "method": "POST",
+      "path": "/__lab/auth/token"
+    }
+  ],
+  "excluded_operations": [
+    "POST /__lab/reset"
+  ],
+  "entries": [
+    {
+      "id": "lab_issue_token",
+      "operation_id": "lab_issue_token",
+      "method": "POST",
+      "path": "/__lab/auth/token",
+      "source": "spec"
+    },
+    {
+      "id": "lab_reset",
+      "operation_id": "lab_reset",
+      "method": "POST",
+      "path": "/__lab/reset",
+      "source": "spec"
+    },
+    {
+      "id": "lab_status",
+      "operation_id": "lab_status",
+      "method": "GET",
+      "path": "/__lab/status",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesAuthenticationCustomersResetPasswordEndpoint",
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersResetPasswordEndpoint",
+      "method": "POST",
+      "path": "/api/v1/authentication/customers/passwords/resets",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesUsersAuthenticationCustomersSendResetPasswordEmailOTPEndpoint",
+      "operation_id": "API_AttacksFeaturesUsersAuthenticationCustomersSendResetPasswordEmailOTPEndpoint",
+      "method": "POST",
+      "path": "/api/v1/authentication/customers/passwords/resets/email-otps",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesAuthenticationCustomersSendResetPasswordSMSOTPEndpoint",
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersSendResetPasswordSMSOTPEndpoint",
+      "method": "POST",
+      "path": "/api/v1/authentication/customers/passwords/resets/sms-otps",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesAuthenticationCustomersSignInEndpoint",
+      "operation_id": "API_AttacksFeaturesAuthenticationCustomersSignInEndpoint",
+      "method": "POST",
+      "path": "/api/v1/authentication/customers/sign-in",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesAuthenticationSuppliersSignInEndpoint",
+      "operation_id": "API_AttacksFeaturesAuthenticationSuppliersSignInEndpoint",
+      "method": "POST",
+      "path": "/api/v1/authentication/suppliers/sign-in",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomersGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomersGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomersCreateEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomersCreateEndpoint",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerBillingAddressesGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/billing-addresses",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerBillingAddressesCreateEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesCreateEndpoint",
+      "method": "POST",
+      "path": "/api/v1/customers/billing-addresses",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/billing-addresses/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomersGetByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomersGetByCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomersUpdateByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomersUpdateByCurrentUserEndpoint",
+      "method": "PATCH",
+      "path": "/api/v1/customers/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/orders",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersCreateByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersCreateByCurrentUserEndpoint",
+      "method": "POST",
+      "path": "/api/v1/customers/orders",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/orders/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersCreateOrderItemsEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersCreateOrderItemsEndpoint",
+      "method": "POST",
+      "path": "/api/v1/customers/orders/items",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersGetEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/orders/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersGetOrderItemsEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetOrderItemsEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/orders/{ID}/items",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerPaymentOptionsGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerPaymentOptionsGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/payment-options",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerPaymentOptionsCreateEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerPaymentOptionsCreateEndpoint",
+      "method": "POST",
+      "path": "/api/v1/customers/payment-options",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/payment-options/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/{CustomerID}/billing-addresses",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersGetByCustomerIDEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersGetByCustomerIDEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/{CustomerID}/orders",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerPaymentOptionsGetEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerPaymentOptionsGetEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/{CustomerID}/payment-options",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDAndCityEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDAndCityEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/{CustomerID}/{City}/billing-addresses",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomersGetCustomerEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomersGetCustomerEndpoint",
+      "method": "GET",
+      "path": "/api/v1/customers/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsUpdateEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsUpdateEndpoint",
+      "method": "PATCH",
+      "path": "/api/v1/products",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsCreateEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsCreateEndpoint",
+      "method": "POST",
+      "path": "/api/v1/products",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsGetAllByCurrentSupplierCompanyEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsGetAllByCurrentSupplierCompanyEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products/current-supplier-company",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsUpdateByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsUpdateByCurrentUserEndpoint",
+      "method": "PATCH",
+      "path": "/api/v1/products/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsCreateByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsCreateByCurrentUserEndpoint",
+      "method": "POST",
+      "path": "/api/v1/products/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductDiscountsGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesProductDiscountsGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products/discounts",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsUploadPhotoEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsUploadPhotoEndpoint",
+      "method": "POST",
+      "path": "/api/v1/products/photo",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsGetEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsGetEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductsGetPhotoEndpoint",
+      "operation_id": "API_AttacksFeaturesProductsGetPhotoEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products/{ID}/photo",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetProductsTotalCountByNameSubstringEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetProductsTotalCountByNameSubstringEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products/{Name}/count",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesProductDiscountsGetEndpoint",
+      "operation_id": "API_AttacksFeaturesProductDiscountsGetEndpoint",
+      "method": "GET",
+      "path": "/api/v1/products/{ProductID}/discounts",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesRolesGetByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesRolesGetByCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/roles/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/supplier-companies",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesUpdateEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesUpdateEndpoint",
+      "method": "PATCH",
+      "path": "/api/v1/supplier-companies",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesCreateEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesCreateEndpoint",
+      "method": "POST",
+      "path": "/api/v1/supplier-companies",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesCustomerOrdersUploadCertificateOfIncorporationEndpoint",
+      "operation_id": "API_AttacksFeaturesCustomerOrdersUploadCertificateOfIncorporationEndpoint",
+      "method": "POST",
+      "path": "/api/v1/supplier-companies/certificates-of-incorporation",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesGetByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetByCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/supplier-companies/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesGetAllYearlyReportsEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetAllYearlyReportsEndpoint",
+      "method": "GET",
+      "path": "/api/v1/supplier-companies/yearly-reports",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesGetYearlyReportByIDEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetYearlyReportByIDEndpoint",
+      "method": "GET",
+      "path": "/api/v1/supplier-companies/yearly-reports/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesGetEndpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetEndpoint",
+      "method": "GET",
+      "path": "/api/v1/supplier-companies/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSupplierCompaniesGetCertificateOfIncorporationBase64Endpoint",
+      "operation_id": "API_AttacksFeaturesSupplierCompaniesGetCertificateOfIncorporationBase64Endpoint",
+      "method": "GET",
+      "path": "/api/v1/supplier-companies/{ID}/certificates-of-incorporation",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetAllEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetAllEndpoint",
+      "method": "GET",
+      "path": "/api/v1/suppliers",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetByCurrentUserEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetByCurrentUserEndpoint",
+      "method": "GET",
+      "path": "/api/v1/suppliers/current-user",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetAllQuarterlyReportsEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetAllQuarterlyReportsEndpoint",
+      "method": "GET",
+      "path": "/api/v1/suppliers/quarterly-reports",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetQuarterlyReportByIDEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetQuarterlyReportByIDEndpoint",
+      "method": "GET",
+      "path": "/api/v1/suppliers/quarterly-reports/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetEndpoint",
+      "method": "GET",
+      "path": "/api/v1/suppliers/{ID}",
+      "source": "spec"
+    },
+    {
+      "id": "API_AttacksFeaturesSuppliersGetTotalCountBySupplierNameSubstringEndpoint",
+      "operation_id": "API_AttacksFeaturesSuppliersGetTotalCountBySupplierNameSubstringEndpoint",
+      "method": "GET",
+      "path": "/api/v1/suppliers/{Name}/count",
+      "source": "spec"
+    },
+    {
+      "id": "health",
+      "operation_id": "health",
+      "method": "GET",
+      "path": "/health",
+      "source": "spec"
+    },
+    {
+      "id": "lab_admin_action",
+      "operation_id": "lab_admin_action",
+      "method": "POST",
+      "path": "/lab/v1/admin/actions/{action}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_list_invoices",
+      "operation_id": "lab_list_invoices",
+      "method": "GET",
+      "path": "/lab/v1/invoices",
+      "source": "spec"
+    },
+    {
+      "id": "lab_create_invoice",
+      "operation_id": "lab_create_invoice",
+      "method": "POST",
+      "path": "/lab/v1/invoices",
+      "source": "spec"
+    },
+    {
+      "id": "lab_delete_invoice",
+      "operation_id": "lab_delete_invoice",
+      "method": "DELETE",
+      "path": "/lab/v1/invoices/{invoice_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_get_invoice",
+      "operation_id": "lab_get_invoice",
+      "method": "GET",
+      "path": "/lab/v1/invoices/{invoice_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_update_invoice",
+      "operation_id": "lab_update_invoice",
+      "method": "PATCH",
+      "path": "/lab/v1/invoices/{invoice_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_invoice_approve",
+      "operation_id": "lab_invoice_approve",
+      "method": "POST",
+      "path": "/lab/v1/invoices/{invoice_id}/approve",
+      "source": "spec"
+    },
+    {
+      "id": "lab_invoice_history",
+      "operation_id": "lab_invoice_history",
+      "method": "GET",
+      "path": "/lab/v1/invoices/{invoice_id}/history",
+      "source": "spec"
+    },
+    {
+      "id": "lab_invoice_pay",
+      "operation_id": "lab_invoice_pay",
+      "method": "POST",
+      "path": "/lab/v1/invoices/{invoice_id}/pay",
+      "source": "spec"
+    },
+    {
+      "id": "lab_invoice_submit",
+      "operation_id": "lab_invoice_submit",
+      "method": "POST",
+      "path": "/lab/v1/invoices/{invoice_id}/submit",
+      "source": "spec"
+    },
+    {
+      "id": "lab_invoice_void",
+      "operation_id": "lab_invoice_void",
+      "method": "POST",
+      "path": "/lab/v1/invoices/{invoice_id}/void",
+      "source": "spec"
+    },
+    {
+      "id": "lab_list_reviews",
+      "operation_id": "lab_list_reviews",
+      "method": "GET",
+      "path": "/lab/v1/orders/{resource_id}/reviews",
+      "source": "spec"
+    },
+    {
+      "id": "lab_create_review",
+      "operation_id": "lab_create_review",
+      "method": "POST",
+      "path": "/lab/v1/orders/{resource_id}/reviews",
+      "source": "spec"
+    },
+    {
+      "id": "lab_list_payouts",
+      "operation_id": "lab_list_payouts",
+      "method": "GET",
+      "path": "/lab/v1/payouts",
+      "source": "spec"
+    },
+    {
+      "id": "lab_get_payout",
+      "operation_id": "lab_get_payout",
+      "method": "GET",
+      "path": "/lab/v1/payouts/{payout_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_payout_approve",
+      "operation_id": "lab_payout_approve",
+      "method": "POST",
+      "path": "/lab/v1/payouts/{payout_id}/approve",
+      "source": "spec"
+    },
+    {
+      "id": "lab_payout_history",
+      "operation_id": "lab_payout_history",
+      "method": "GET",
+      "path": "/lab/v1/payouts/{payout_id}/history",
+      "source": "spec"
+    },
+    {
+      "id": "lab_payout_release",
+      "operation_id": "lab_payout_release",
+      "method": "POST",
+      "path": "/lab/v1/payouts/{payout_id}/release",
+      "source": "spec"
+    },
+    {
+      "id": "lab_list_resources",
+      "operation_id": "lab_list_resources",
+      "method": "GET",
+      "path": "/lab/v1/resources",
+      "source": "spec"
+    },
+    {
+      "id": "lab_delete_resource",
+      "operation_id": "lab_delete_resource",
+      "method": "DELETE",
+      "path": "/lab/v1/resources/{resource_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_get_resource",
+      "operation_id": "lab_get_resource",
+      "method": "GET",
+      "path": "/lab/v1/resources/{resource_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_update_resource",
+      "operation_id": "lab_update_resource",
+      "method": "PATCH",
+      "path": "/lab/v1/resources/{resource_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_transition",
+      "operation_id": "lab_transition",
+      "method": "POST",
+      "path": "/lab/v1/resources/{resource_id}/actions/{action}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_resource_history",
+      "operation_id": "lab_resource_history",
+      "method": "GET",
+      "path": "/lab/v1/resources/{resource_id}/history",
+      "source": "spec"
+    },
+    {
+      "id": "lab_delete_review",
+      "operation_id": "lab_delete_review",
+      "method": "DELETE",
+      "path": "/lab/v1/reviews/{review_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_update_review",
+      "operation_id": "lab_update_review",
+      "method": "PATCH",
+      "path": "/lab/v1/reviews/{review_id}",
+      "source": "spec"
+    },
+    {
+      "id": "lab_ticket_escalate",
+      "operation_id": "lab_ticket_escalate",
+      "method": "POST",
+      "path": "/lab/v1/tickets/{resource_id}/escalate",
+      "source": "spec"
+    },
+    {
+      "id": "lab_ticket_resolve",
+      "operation_id": "lab_ticket_resolve",
+      "method": "POST",
+      "path": "/lab/v1/tickets/{resource_id}/resolve",
+      "source": "spec"
+    },
+    {
+      "id": "openapi_source",
+      "operation_id": "openapi_source",
+      "method": "GET",
+      "path": "/openapi-source.json",
+      "source": "spec"
+    }
+  ],
+  "allowlist_hash": "32fdeb1fa1affc28c860a1304b14b0f61b75d3314e213495d4f80e1eb5351a9b"
+}

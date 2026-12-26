@@ -1,0 +1,26 @@
+{
+  "conflicts": 0,
+  "permission_cells": {
+    "allow:inventory": 136,
+    "allow:openapi": 1,
+    "deny:inventory": 20,
+    "deny:openapi": 25
+  },
+  "review_entries": 15,
+  "sha256": "1c039962a1ca2171f002e53032f1ba321d50c363a969e5c55d5e688869a5651a",
+  "tenant_bound": [
+    "documents",
+    "tickets",
+    "users"
+  ],
+  "tiers": {
+    "strong": 3,
+    "weak": 1
+  },
+  "types_bound": [
+    "comments",
+    "documents",
+    "tickets",
+    "users"
+  ]
+}

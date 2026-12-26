@@ -1,0 +1,137 @@
+{
+  "findings": {
+    "F1:needs_review": 33,
+    "F1:safe": 21,
+    "F1:violation": 10
+  },
+  "held_back": [
+    {
+      "method": "POST",
+      "operation_id": "add_comment",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}/comments"
+    },
+    {
+      "method": "POST",
+      "operation_id": "approve_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}/approve"
+    },
+    {
+      "method": "POST",
+      "operation_id": "assign_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}/assign"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_document",
+      "reason": "writes_not_classified",
+      "route": "/documents"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_user",
+      "reason": "writes_not_classified",
+      "route": "/users"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_user",
+      "reason": "writes_not_classified",
+      "route": "/users/{user_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "route": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "operation_id": "logout",
+      "reason": "writes_not_classified",
+      "route": "/auth/logout"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_me",
+      "reason": "writes_not_classified",
+      "route": "/users/me"
+    },
+    {
+      "method": "PATCH",
+      "operation_id": "patch_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "share_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}/share"
+    },
+    {
+      "method": "POST",
+      "operation_id": "submit_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}/submit"
+    },
+    {
+      "method": "POST",
+      "operation_id": "transition_ticket",
+      "reason": "writes_not_classified",
+      "route": "/tickets/{ticket_id}/transition"
+    },
+    {
+      "method": "PUT",
+      "operation_id": "update_document",
+      "reason": "writes_not_classified",
+      "route": "/documents/{doc_id}"
+    }
+  ],
+  "held_back_by_reason": {
+    "auth_operation": 1,
+    "writes_not_classified": 16
+  },
+  "refusals": {
+    "plant:create_denied": 6
+  },
+  "replay_files": 43,
+  "review_entries": 33,
+  "run_id": "4a8296ef4dd2453c9b8ea1a3668da5c2",
+  "secondary_findings": {},
+  "unavailable_sessions": {},
+  "unjudged": {
+    "baseline_failed": 4
+  },
+  "unplanted": [
+    [
+      "login",
+      "auth_operation"
+    ],
+    [
+      "logout",
+      "auth_operation"
+    ]
+  ],
+  "unverified_liveness": []
+}
