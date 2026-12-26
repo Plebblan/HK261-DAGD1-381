@@ -231,6 +231,35 @@ def test_auth_block_and_login_flow(tmp_path: Path) -> None:
     assert inventory.get_credentials("alice") == {}      # the session module logs in
 
 
+def test_an_actor_may_name_its_own_login_operation(tmp_path: Path) -> None:
+    actors = (
+        "hosts: []\nactors:\n"
+        "  - label: alice\n    identifiers: {username: alice}\n    sessions: [{session_id: a-1, password: pw-a}]\n"
+        "  - label: sam\n    login_operation: supplier_login\n    identifiers: {username: sam}\n"
+        "    sessions: [{session_id: s-1, password: pw-s}]\n"
+    )
+    inventory = load_inventory(_write_inventory(tmp_path, actors + AUTH_BLOCK))
+    assert (inventory.login_operation("alice"), inventory.login_operation("sam")) == ("login", "supplier_login")
+    assert inventory.auth_operations() == {"login", "supplier_login", "refresh_token"}
+    assert "supplier_login" in inventory.resolve_against_spec([]).unresolved
+    shown = {actor["label"]: actor.get("login_operation", "-") for actor in inventory.redacted_view()["actors"]}
+    assert shown == {"alice": "-", "sam": "supplier_login", "anonymous": "-"}
+
+
+@pytest.mark.parametrize(
+    "actor_text, auth_text, message",
+    [
+        ("  - label: a\n    login_operation: x\n", "", "no auth block"),
+        ("  - label: a\n    login_operation: ''\n", AUTH_BLOCK, "login_operation"),
+        ("  - label: a\n    login_operation: [x, y]\n", AUTH_BLOCK, "login_operation"),
+        ("  - label: anonymous\n    login_operation: x\n", AUTH_BLOCK, "anonymous"),
+    ],
+)
+def test_invalid_actor_login_operation_rejected(tmp_path: Path, actor_text: str, auth_text: str, message: str) -> None:
+    with pytest.raises(InventoryLoadError, match=message):
+        load_inventory(_write_inventory(tmp_path, "hosts: []\nactors:\n" + actor_text + auth_text))
+
+
 def test_no_auth_block_means_no_auth_operations(tmp_path: Path) -> None:
     inventory = load_inventory(_write_inventory(tmp_path, "hosts: []\nactors:\n  - label: anonymous\n"))
     assert inventory.auth is None and inventory.auth_operations() == frozenset()
