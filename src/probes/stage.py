@@ -71,7 +71,12 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
         if not item_param:
             counts["unsupported_route"] += 1
             continue
-        path_values = {item_param: str(target["object_id"])}
+        tenant = target.get("creator_tenant")
+        path_values = {**{p: tenant for p in op.get("tenant_path_params") or () if tenant is not None},
+                       **(target.get("parent_ids") or {}), item_param: str(target["object_id"])}
+        if set(op.get("path_params") or ()) - set(path_values):
+            counts["unsupported_route"] += 1
+            continue
         sequence_id = f"s-{index[case.probe_id]}"
         step_ids: list[str | None] = []
         unavailable_events: list[str] = []

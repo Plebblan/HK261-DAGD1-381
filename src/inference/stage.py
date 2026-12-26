@@ -1,8 +1,8 @@
 """S5 infer stage, read side only: learn which reads are safe, confirm what S4 created, and learn what lists show.
 
 1. GET first: every GET whose object id is in the path runs twice, as the
-   creator, on an object created only for this test, between two snapshots of
-   the lists. Values sent at creation, the id, and owner, tenant and state
+   creator, on an object created only for this test (under a parent created
+   for it when its type is nested), between two snapshots of the lists. Values sent at creation, the id, and owner, tenant and state
    fields may not move. Other differences are volatile and masked. Any other
    effect decides the tag; damage outside the object stops the tests.
 2. Confirm: each object S4 created is read once by its creator, with a GET
@@ -64,7 +64,7 @@ class _Learned:
     tag_seq: int = 0                                                   # counter for throwaway run tags
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Throwaway:
     """An object created only to test the reads of its type."""
 
@@ -78,6 +78,8 @@ class _Throwaway:
     run_tag: str
     sent: Any                                  # body it was created with
     reply: Any                                 # create reply
+    parent_ids: dict[str, str]                 # path parameter -> id, for every object above it
+    steps: int                                 # requests of the sequence so far; the next step index
 
 
 def _unreached(ctx: RunContext, result: Any) -> str | None:
@@ -116,10 +118,17 @@ def _shows(body: Any, obj: _Throwaway) -> bool:
     return locate(body, obj.object_id, obj.id_param) is not None or any(obj.run_tag in str(value) for _, value in leaves(body))
 
 
-async def _throwaway(ctx: RunContext, session: SessionManager, recipe: Mapping[str, Any], creator: Mapping[str, Any],
+async def _throwaway(ctx: RunContext, session: SessionManager, recipes: Mapping[str, Any], resource: str, creator: Mapping[str, Any],
                      spec_ops: Mapping[str, Any], learned: _Learned) -> tuple[_Throwaway | None, str | None]:
-    """Create one object from a recipe; returns it, or None and why the run could not reach the create."""
-    resource, actor, session_id = recipe["resource"], creator["creator_actor"], creator["creator_session"]
+    """Create one object from its recipe, and first the objects above it; returns it, or None and why the run could not reach the create."""
+    recipe = recipes[resource]
+    actor, session_id = creator["creator_actor"], creator["creator_session"]
+    above: _Throwaway | None = None
+    if recipe.get("parent"):
+        above, reason = await _throwaway(ctx, session, recipes, recipe["parent"], creator, spec_ops, learned)
+        if above is None:
+            return None, reason
+    parent_ids = {**above.parent_ids, recipe["parent_param"]: above.object_id} if above is not None else {}
     learned.tag_seq += 1
     tag = run_tag(ctx.run_id, f"{actor}-s", learned.tag_seq)
     body = recipe["body_template"]
@@ -132,30 +141,42 @@ async def _throwaway(ctx: RunContext, session: SessionManager, recipe: Mapping[s
         learned.sacrificial.append({"resource": resource, "object_id": None, "event_id": None, "status": None,
                                     "reason": "request_body_pattern_error", "field_errors": errors})
         return None, None
-    sequence = session.next_build_sequence(STAGE)
+    sequence, step = (above.sequence, above.steps) if above is not None else (session.next_build_sequence(STAGE), 0)
     tenant = session.inventory.actors[actor].tenant
     created = await session.send(stage=STAGE, operation_id=recipe["create_op"], actor=actor, session_id=session_id,
-                                 step={"sequence_id": sequence, "step_idx": 0},
-                                 path_values={p: tenant for p in recipe["tenant_path_params"]}, body=body)
+                                 step={"sequence_id": sequence, "step_idx": step},
+                                 path_values={**{p: tenant for p in recipe["tenant_path_params"]}, **parent_ids}, body=body)
     new_id = object_id(created.json(), recipe.get("id_param"), created.response.headers, sent=body) if created.ok and created.response else None
     learned.sacrificial.append({"resource": resource, "object_id": new_id, "event_id": created.event_id, "status": created.status})
     if new_id is None:
         return None, _unreached(ctx, created)
     learned.creatable.add(resource)
-    return _Throwaway(resource, new_id, recipe.get("id_param"), actor, session_id, sequence, str(created.event_id), tag, body, created.json()), None
+    return _Throwaway(resource, new_id, recipe.get("id_param"), actor, session_id, sequence, str(created.event_id), tag, body,
+                      created.json(), parent_ids, step + 1), None
 
 
-async def _snapshot(session: SessionManager, resources: Mapping[str, Any], known: list[Mapping[str, Any]]) -> dict[str, Any]:
-    """Per type of ``known``: size of its creator's list, and the ids and values of the known objects in it."""
+def _usable_list(list_op: str | None, records: Mapping[str, Any], learned: _Learned) -> bool:
+    """True when a list read may be used: one with an object's id in its path only after it was tested as a read."""
+    if list_op is None:
+        return False
+    return not records[list_op].get("item_param") or (learned.tags.get(list_op) or {}).get("tag") == "read"
+
+
+async def _snapshot(session: SessionManager, resources: Mapping[str, Any], known: list[Mapping[str, Any]], learned: _Learned) -> dict[str, Any]:
+    """Per type of ``known``: size of one list, and the ids and values of the known objects in it.
+
+    The list is the first creator's; for a type nested under another, it is the
+    list the newest known object is in.
+    """
     types = resources.get("types") or {}
     snap: dict[str, Any] = {}
     for resource in sorted({o["resource"] for o in known}):
-        owner = _available(session, known, resource)
+        owner = _available(session, known[::-1] if (types.get(resource) or {}).get("parent") else known, resource)
         list_op = (types.get(resource) or {}).get("snapshot_pair", {}).get("collection_get")
-        if owner is None or list_op is None:
+        if owner is None or not _usable_list(list_op, resources["operations"], learned):
             continue
         tenant = session.inventory.actors[owner["creator_actor"]].tenant
-        params = {p: tenant for p in resources["operations"][list_op]["path_params"]}
+        params = {**{p: tenant for p in resources["operations"][list_op]["path_params"]}, **(owner.get("parent_ids") or {})}
         result = await session.send(stage=STAGE, operation_id=list_op, actor=owner["creator_actor"],
                                     session_id=owner["creator_session"], path_values=params)
         if not result.ok:
@@ -175,15 +196,15 @@ async def _surprise(session: SessionManager, learned: _Learned, operation_id: st
 
 async def _get_first(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], recipes: Mapping[str, Any],
                      created: list[Mapping[str, Any]], spec_ops: Mapping[str, Any], learned: _Learned) -> None:
-    """Step 1: every GET with its object id in the path, type by type."""
+    """Step 1: every GET with its object id in the path, type by type, a nested type after the type above it."""
     records = resources.get("operations") or {}
     states = {name: list(entry.get("enum_fields") or ()) for name, entry in (resources.get("types") or {}).items()}
     known = list(created)
-    for resource in sorted(recipes):
+    for resource in sorted(recipes, key=lambda name: (len(recipes[name]["chain"]), name)):
         recipe = recipes[resource]
         reads = sorted(op for op, r in records.items() if r["type"] == resource and r["method"] == "GET" and object_in_path(r)
                        and not {op, f"GET {r['route_template']}"} & session.tagbook.excluded
-                       and set(r["path_params"]) <= {r["item_param"], *recipe["tenant_path_params"]})
+                       and set(r["path_params"]) <= {r["item_param"], *recipe["tenant_path_params"], *recipe["parent_params"]})
         creator = _available(session, created, resource)
         if not reads or creator is None:
             learned.unreached.update({op: "actor_unavailable" for op in reads})
@@ -195,13 +216,14 @@ async def _get_first(ctx: RunContext, session: SessionManager, resources: Mappin
                 learned.unreached[op] = "stopped"
                 continue
             if obj is None:
-                obj, reason = await _throwaway(ctx, session, recipe, creator, spec_ops, learned)
+                obj, reason = await _throwaway(ctx, session, recipes, resource, creator, spec_ops, learned)
                 if obj is None:
                     learned.unreached.update({o: reason for o in reads if reason and o not in learned.tags and o not in learned.unverified})
                     break
                 known.append({"resource": resource, "object_id": obj.object_id, "id_param": obj.id_param,
-                              "creator_actor": obj.actor, "creator_session": obj.session_id})
-                first_look, before = await _snapshot(session, resources, known), await _snapshot(session, resources, known)
+                              "creator_actor": obj.actor, "creator_session": obj.session_id,
+                              "parent_ids": obj.parent_ids})
+                first_look, before = await _snapshot(session, resources, known, learned), await _snapshot(session, resources, known, learned)
                 for name, paths in snapshot_noise(first_look, before).items():
                     learned.ignored.setdefault(name, set()).update(paths)
             before = await _test_read(ctx, session, resources, op, obj, before, known, states.get(resource, []), learned)
@@ -215,13 +237,14 @@ async def _test_read(ctx: RunContext, session: SessionManager, resources: Mappin
     """Run one GET twice on ``obj`` and record its tag, or why it has none; returns the list snapshot taken afterwards."""
     record = resources["operations"][op]
     actor = session.inventory.actors[obj.actor]
-    values = {**{p: actor.tenant for p in record["path_params"]}, record["item_param"]: obj.object_id}
+    values = {**{p: actor.tenant for p in record["path_params"]}, **obj.parent_ids, record["item_param"]: obj.object_id}
     replies = []
-    for step in (1, 2):
+    for _ in range(2):
         replies.append(await session.send(stage=STAGE, operation_id=op, actor=obj.actor, session_id=obj.session_id,
-                                          step={"sequence_id": obj.sequence, "step_idx": step}, path_values=values))
+                                          step={"sequence_id": obj.sequence, "step_idx": obj.steps}, path_values=values))
+        obj.steps += 1
     first, second = replies
-    after = await _snapshot(session, resources, known)
+    after = await _snapshot(session, resources, known, learned)
     evidence = [obj.event_id, *(r.event_id for r in replies if r.event_id)]
     entry = (before.get(obj.resource) or {}).get("content", {}).get(obj.object_id)
     stable = _stable_fields(obj, [r.json() for r in replies if r.ok], {k: v[0] for k, v in entry.items()} if entry else None, states, actor)
@@ -270,24 +293,26 @@ async def _confirm(ctx: RunContext, session: SessionManager, resources: Mapping[
         pair = (resources["types"].get(resource) or {}).get("snapshot_pair") or {}
         item_reads = sorted((op for op, tag in learned.tags.items() if tag["tag"] == "read" and tag.get("shows_object")
                              and records[op]["type"] == resource), key=lambda op: (op != pair.get("item_get"), op))
-        list_op = pair.get("collection_get")
-        lists: dict[tuple[str, str], Any] = {}
+        list_op = pair.get("collection_get") if _usable_list(pair.get("collection_get"), records, learned) else None
+        lists: dict[tuple[Any, ...], Any] = {}                  # (actor, session, ids above) -> reply
         found: list[Readback] = []
         misses: list[str] = []
         both: list[str] | None = None
         for row in rows:
             actor, session_id = row["creator_actor"], row["creator_session"]
             tenant = session.inventory.actors[actor].tenant
+            above = row.get("parent_ids") or {}
             sequence = session.next_build_sequence(STAGE)
             shown: dict[str, Any] = {}
             events: list[str] = []
             missed = "not_observable"
             if list_op is not None:
-                if (actor, session_id) not in lists:
-                    lists[actor, session_id] = await session.send(
+                key = (actor, session_id, *sorted(above.items()))
+                if key not in lists:
+                    lists[key] = await session.send(
                         stage=STAGE, operation_id=list_op, actor=actor, session_id=session_id, step={"sequence_id": sequence, "step_idx": 0},
-                        path_values={p: tenant for p in records[list_op]["path_params"]})
-                listed = lists[actor, session_id]
+                        path_values={**{p: tenant for p in records[list_op]["path_params"]}, **above})
+                listed = lists[key]
                 missed = _unreached(ctx, listed) or missed
                 entry = find_entry(list_entries(listed.json()), row["object_id"], row.get("id_param")) if listed.ok else None
                 if entry is not None:
@@ -297,7 +322,7 @@ async def _confirm(ctx: RunContext, session: SessionManager, resources: Mapping[
                 record = records[item_reads[0]]
                 reply = await session.send(
                     stage=STAGE, operation_id=item_reads[0], actor=actor, session_id=session_id, step={"sequence_id": sequence, "step_idx": 1},
-                    path_values={**{p: tenant for p in record["path_params"]}, record["item_param"]: row["object_id"]})
+                    path_values={**{p: tenant for p in record["path_params"]}, **above, record["item_param"]: row["object_id"]})
                 missed = _unreached(ctx, reply) or missed
                 node = locate(reply.json(), row["object_id"], row.get("id_param")) if reply.ok else None
                 tagged = reply.ok and any(row["run_tag"] in str(value) for _, value in leaves(reply.json()))
@@ -326,18 +351,25 @@ async def _no_target_gets(ctx: RunContext, session: SessionManager, resources: M
     if learned.surprise is not None:
         learned.unreached.update({op: "stopped" for op in candidates})
         return
-    before = await _snapshot(session, resources, planted)
+    before = await _snapshot(session, resources, planted, learned)
     viewers = [(a, s) for a in session.actors() for s in session.sessions(a) if session.is_available(a, s)]
     for n, op in enumerate(candidates):
         evidence: list[str] = []
         result = None
+        scope = resources["operations"][op]["path_params"]
         for actor, session_id in viewers or [(ANONYMOUS, None)]:
-            result = await session.send(stage=STAGE, operation_id=op, actor=actor, session_id=session_id)
+            tenant = session.inventory.actors[actor].tenant
+            if scope and tenant is None:
+                continue
+            result = await session.send(stage=STAGE, operation_id=op, actor=actor, session_id=session_id, path_values={p: tenant for p in scope})
             if result.event_id:
                 evidence.append(result.event_id)
             if result.ok:
                 break
-        after = await _snapshot(session, resources, planted)
+        if result is None:
+            learned.unreached[op] = "actor_unavailable"
+            continue
+        after = await _snapshot(session, resources, planted, learned)
         effect = _effect(before, after, ignored=learned.ignored)
         before = after
         if effect is not None:
@@ -354,43 +386,54 @@ async def _no_target_gets(ctx: RunContext, session: SessionManager, resources: M
             learned.unverified[op] = result.status
 
 
+def _list_scopes(record: Mapping[str, Any], objects: list[Mapping[str, Any]]) -> list[tuple[dict[str, str], list[Mapping[str, Any]]]]:
+    """(ids for the list's path, objects expected in it): one list for a flat type, one per creator for a nested one."""
+    if not record.get("item_param"):
+        return [({}, objects)]
+    first: dict[str, dict[str, str]] = {}
+    for obj in objects:
+        first.setdefault(obj["creator_actor"], obj.get("parent_ids") or {})
+    return [(above, [o for o in objects if (o.get("parent_ids") or {}) == above]) for _, above in sorted(first.items())]
+
+
 async def _visibility(session: SessionManager, resources: Mapping[str, Any], planted: list[Mapping[str, Any]],
                       learned: _Learned) -> None:
     """Step 4: who sees which planted object in each list read of its type, and with which keys."""
     types = resources.get("types") or {}
     records = resources.get("operations") or {}
     for resource in sorted({o["resource"] for o in planted}):
-        objects = [o for o in planted if o["resource"] == resource]
-        tenant_params = set()
-        for o in objects:
-            tenant_params.update([o["tenant_path_param"]] if o.get("tenant_path_param") else [])
+        of_type = [o for o in planted if o["resource"] == resource]
+        tenant_params = {o["tenant_path_param"] for o in of_type if o.get("tenant_path_param")}
         for list_op in sorted((types.get(resource) or {}).get("collection_reads") or ()):
             record = records[list_op]
-            if set(record["path_params"]) - tenant_params:
+            if not _usable_list(list_op, records, learned):
                 continue
             viewers = [(a, s) for a in session.actors() for s in session.sessions(a) if session.is_available(a, s)]
             if not record["secured"]:
                 viewers.append((ANONYMOUS, None))
-            for actor, session_id in viewers:
-                actor_cfg = session.inventory.actors[actor]
-                params = {p: actor_cfg.tenant for p in record["path_params"]}
-                if any(v is None for v in params.values()):
+            for above, objects in _list_scopes(record, of_type):
+                if set(record["path_params"]) - tenant_params - set(above):
                     continue
-                result = await session.send(stage=STAGE, operation_id=list_op, actor=actor, session_id=session_id, path_values=params)
-                entries = list_entries(result.json()) if result.ok else []
-                own_visible = any(find_entry(entries, o["object_id"], o.get("id_param")) is not None
-                                  for o in objects if o["creator_actor"] == actor)
-                for obs in objects:
-                    entry = find_entry(entries, obs["object_id"], obs.get("id_param")) if result.ok else None
-                    learned.projections.append({
-                        "resource": resource, "list_op": list_op, "object_id": obs["object_id"],
-                        "creator_actor": obs["creator_actor"], "creator_tenant": obs.get("creator_tenant"),
-                        "viewer_actor": actor, "viewer_session": session_id,
-                        "viewer_role": actor_cfg.role, "viewer_tenant": actor_cfg.tenant,
-                        "status": result.status, "found": entry is not None,
-                        "keys": sorted(str(k) for k in entry) if entry is not None else [],
-                        "own_planted_visible": own_visible, "event_id": result.event_id,
-                    })
+                for actor, session_id in viewers:
+                    actor_cfg = session.inventory.actors[actor]
+                    params = {**{p: actor_cfg.tenant for p in record["path_params"]}, **above}
+                    if any(v is None for v in params.values()):
+                        continue
+                    result = await session.send(stage=STAGE, operation_id=list_op, actor=actor, session_id=session_id, path_values=params)
+                    entries = list_entries(result.json()) if result.ok else []
+                    own_visible = any(find_entry(entries, o["object_id"], o.get("id_param")) is not None
+                                      for o in objects if o["creator_actor"] == actor)
+                    for obs in objects:
+                        entry = find_entry(entries, obs["object_id"], obs.get("id_param")) if result.ok else None
+                        learned.projections.append({
+                            "resource": resource, "list_op": list_op, "object_id": obs["object_id"],
+                            "creator_actor": obs["creator_actor"], "creator_tenant": obs.get("creator_tenant"),
+                            "viewer_actor": actor, "viewer_session": session_id,
+                            "viewer_role": actor_cfg.role, "viewer_tenant": actor_cfg.tenant,
+                            "status": result.status, "found": entry is not None,
+                            "keys": sorted(str(k) for k in entry) if entry is not None else [],
+                            "own_planted_visible": own_visible, "event_id": result.event_id,
+                        })
     learned.projections.sort(key=lambda p: (p["resource"], p["list_op"], p["object_id"], p["viewer_actor"], str(p["viewer_session"])))
 
 

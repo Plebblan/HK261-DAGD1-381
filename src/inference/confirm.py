@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from src.common.hashing import keyed_hash
@@ -30,6 +31,8 @@ class BindingObservation:
     instance_tenant: str | None                # tenant the instance carries; its keyed hash when only the create reply shows a foreign one
     leaf_hashes: dict[str, str]                # top-level scalar key -> keyed hash, for the owner-constancy rule
     readback_event_ids: tuple[str, ...]
+    parent: str | None = None                  # type of the object it was created under
+    parent_ids: dict[str, str] = field(default_factory=dict)   # path parameter -> id, for every object above it
 
 
 @dataclass(frozen=True)
@@ -41,8 +44,18 @@ class Readback:
     event_ids: tuple[str, ...]                 # reads that found the object
 
 
+def _about_parent(path: str, parent: str | None) -> bool:
+    """True for a field that describes the object above (``ticket.owner``, ``ticket_owner``), whose owner says nothing about this one."""
+    if parent is None:
+        return False
+    stem = re.sub(r"[^a-z0-9]", "", parent.lower().rsplit("-", 1)[-1])
+    stem = stem[:-3] + "y" if stem.endswith("ies") else stem.rstrip("s")
+    *containers, leaf = (re.sub(r"[^a-z0-9]", "", part.lower()) for part in path.split("."))
+    return any(c in (stem, f"{stem}s", parent.lower()) for c in containers) or (leaf.startswith(stem) and leaf not in (stem, f"{stem}id"))
+
+
 def _owner_candidates(readback: Readback, identifiers: Iterable[Any], key: bytes) -> list[str]:
-    """Paths that carry a creator identifier, as the reads or else the create reply show them; never the object's own id."""
+    """Paths that carry a creator identifier, as the reads or else the create reply show them; never the object's own id or a field of its parent."""
     row = readback.created
     identifiers = tuple(identifiers)
     own_id = keyed_hash(str(row["object_id"]), key)
@@ -51,7 +64,7 @@ def _owner_candidates(readback: Readback, identifiers: Iterable[Any], key: bytes
     replied = sorted((path for path, digest in row["reply_hashes"].items() if digest in known), key=lambda p: (p.count("."), p))
     id_paths = {path for path, digest in {**row["reply_hashes"], **shown}.items()
                 if digest == own_id and path in {row.get("id_param"), "id", "ID", "Id", "uuid", "_id"}}
-    return [path for path in dict.fromkeys((*owner_fields(readback.shown, identifiers), *replied)) if path not in id_paths]
+    return [path for path in dict.fromkeys((*owner_fields(readback.shown, identifiers), *replied)) if path not in id_paths and not _about_parent(path, row.get("parent"))]
 
 
 def _tenant(readback: Readback, key: bytes) -> tuple[str | None, str | None]:
@@ -91,6 +104,6 @@ def observe(readbacks: Iterable[Readback], identifiers: Mapping[str, Iterable[An
             owner_field=owner, owner_value_hash=hashes.get(owner) if owner else None,
             tenant_field=tenant_key, instance_tenant=tenant_value,
             leaf_hashes={path: digest for path, digest in sorted(hashes.items()) if "." not in path},
-            readback_event_ids=readback.event_ids,
+            readback_event_ids=readback.event_ids, parent=row.get("parent"), parent_ids=dict(row.get("parent_ids") or {}),
         ))
     return out

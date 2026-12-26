@@ -25,7 +25,9 @@ class PlantTarget:
     item_get: str | None                       # item read of the type
     id_param: str | None                       # path parameter name of the item read
     tenant_path_params: tuple[str, ...] = ()   # create-path parameters filled with the creator's tenant
-    chain: tuple[str, ...] = ()                # producers run first; always empty in this build
+    parent: str | None = None                  # type of the object the new one is created under
+    parent_param: str | None = None            # create-path parameter holding that object's id
+    chain: tuple[str, ...] = ()                # create operations of the objects above it, outermost first
     source: str = "schema"                     # har_template | schema
 
 
@@ -44,20 +46,33 @@ def _excluded(operation_id: str, record: Mapping[str, Any], excluded: Iterable[s
     return bool(keys & set(excluded))
 
 
+def _parents(name: str, types: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """Types a type is nested under, nearest first."""
+    found: list[str] = []
+    parent = (types.get(name) or {}).get("parent")
+    while parent in types and parent != name and parent not in found:
+        found.append(parent)
+        parent = types[parent].get("parent")
+    return found
+
+
 def select_targets(resources: Mapping[str, Any], operations: Iterable[Mapping[str, Any]],
                    excluded: Iterable[str] = (), har_ops: Iterable[str] = ()) -> tuple[list[PlantTarget], list[SkippedTarget]]:
-    """Creatable types, sorted by (resource, operation).
+    """Creatable types, each after the type it is created under, then by (resource, operation).
 
-    A create is a target when it is a business operation, every path parameter
-    it has is a tenant parameter (no producer chains), and its type has an item
-    read or a list read that can show the new object. Anything else is reported.
+    A create is a target when it is a business operation, its type has an item
+    read or a list read that can show the new object, and every path parameter
+    it has is a tenant or the id of an object above it that is a target too.
+    Anything else is reported.
     """
+    types = resources.get("types") or {}
     op_class = {o["operation_id"]: o.get("op_class", "business") for o in operations}
     records = resources.get("operations") or {}
     har = set(har_ops)
     targets: list[PlantTarget] = []
     skipped: list[SkippedTarget] = []
-    for name, entry in sorted((resources.get("types") or {}).items()):
+    for name, entry in sorted(types.items(), key=lambda item: (len(_parents(item[0], types)), item[0])):
+        above = next((t for t in targets if t.resource == entry.get("parent")), None)
         for create_op in entry.get("creates") or ():
             record = records[create_op]
             if op_class.get(create_op) == "auth":
@@ -66,8 +81,9 @@ def select_targets(resources: Mapping[str, Any], operations: Iterable[Mapping[st
             if _excluded(create_op, record, excluded):
                 skipped.append(SkippedTarget(create_op, name, "excluded"))
                 continue
-            tenant_params = tuple(record.get("tenant_path_params") or ())
-            if set(record.get("path_params") or ()) - set(tenant_params):
+            ids = {types[t].get("parent_param") for t in (name, *_parents(name, types))} if above is not None else set()
+            tenant_params = tuple(p for p in record.get("tenant_path_params") or () if p not in ids)
+            if set(record.get("path_params") or ()) - set(tenant_params) - ids:
                 skipped.append(SkippedTarget(create_op, name, "needs_producer"))
                 continue
             pair = entry.get("snapshot_pair") or {}
@@ -78,7 +94,9 @@ def select_targets(resources: Mapping[str, Any], operations: Iterable[Mapping[st
             targets.append(PlantTarget(
                 resource=name, create_op=create_op, collection_get=collection_get, item_get=item_get,
                 id_param=records[item_get]["item_param"] if item_get else None,
-                tenant_path_params=tenant_params, source="har_template" if create_op in har else "schema",
+                tenant_path_params=tenant_params, parent=above.resource if above else None,
+                parent_param=entry.get("parent_param") if above else None, chain=(*above.chain, above.create_op) if above else (),
+                source="har_template" if create_op in har else "schema",
             ))
     return targets, skipped
 

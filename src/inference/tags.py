@@ -97,12 +97,13 @@ class TagBook:
     def no_target_get(self, operation_id: str) -> bool:
         """True for a GET without an object target that may be sent as ``read`` before classification.
 
-        A GET has an object target when its path has a parameter, when it has
-        an object reference in any location, or when one of its query or header
-        parameters takes an id.
+        A GET has an object target when its path has a parameter other than the
+        tenant of a list, when it has an object reference in any location, or
+        when one of its query or header parameters takes an id.
         """
         record = self.operations.get(operation_id) or {}
-        if record.get("method") != "GET" or record.get("path_params") or record.get("object_ref") or record.get("target_inputs"):
+        scope = record.get("tenant_path_params") or () if record.get("kind") == "collection_read" else ()
+        if record.get("method") != "GET" or set(record.get("path_params") or ()) - set(scope) or record.get("object_ref") or record.get("target_inputs"):
             return False
         keys = self._keys(operation_id)
         if keys & self.excluded:

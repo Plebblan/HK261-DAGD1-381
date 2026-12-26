@@ -4,7 +4,8 @@ For every creatable type, each live actor creates two objects (spread over
 its sessions) with a run-tagged body. The stage only creates: it never reads
 an object back, because no GET with an object id has been tested yet. Whether
 an object is planted is decided by the infer stage. In ``read_only`` mode
-nothing is created. Writes ``artifacts/plant/``: ``created.jsonl``,
+nothing is created. An object that lives under another one is created under
+an object the same actor created before. Writes ``artifacts/plant/``: ``created.jsonl``,
 ``recipes.json``, ``unplanted.json`` and ``plant_report.json``.
 """
 
@@ -44,6 +45,8 @@ class CreatedObject:
     tenant_path_param: str | None              # create-path parameter that carried the tenant
     created_hashes: dict[str, str]             # path of each value sent -> keyed hash (the reply's value when it shows one)
     reply_hashes: dict[str, str]               # path of each scalar of the create reply -> keyed hash
+    parent: str | None = None                  # type of the object it was created under
+    parent_ids: dict[str, str] = field(default_factory=dict)   # path parameter -> id, for every object above it
 
 
 @dataclass
@@ -54,6 +57,7 @@ class _Attempt:
     actor: str
     session_id: str
     n: int                                     # per-actor object counter for the run tag
+    k: int = 0                                 # which of the actor's objects of the type this is
     retried: bool = False
     field_errors: dict[str, str] = field(default_factory=dict)
 
@@ -80,6 +84,13 @@ def _har_template(ctx: RunContext, operation_id: str, actor: str) -> Any:
     return template
 
 
+def _parent_of(attempt: _Attempt, created: list[CreatedObject]) -> CreatedObject | None:
+    """The actor's own object to create under, from the same session when there is one; each new object gets another."""
+    own = [o for o in created if o.resource == attempt.target.parent and o.creator_actor == attempt.actor]
+    pool = [o for o in own if o.creator_session == attempt.session_id] or own
+    return pool[attempt.k % len(pool)] if pool else None
+
+
 def _created_hashes(sent: Any, reply: dict[str, Any], key: bytes) -> dict[str, str]:
     """Keyed hash per path sent; the reply's value replaces the sent one, as the server may have reformatted it."""
     shown = dict(leaves(reply))
@@ -99,9 +110,13 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
     tenant_values = {param: actor_cfg.tenant for param in target.tenant_path_params}
     if any(value is None for value in tenant_values.values()):
         return "needs_actor"
+    parent = _parent_of(attempt, state.created) if target.parent is not None else None
+    if target.parent is not None and parent is None:
+        return "parent_not_created" if attempt.retried else "retry"
+    parent_ids = {**parent.parent_ids, str(target.parent_param): parent.object_id} if parent is not None else {}
     sequence = session.next_build_sequence(STAGE)
     created = await session.send(stage=STAGE, operation_id=target.create_op, actor=attempt.actor, session_id=attempt.session_id,
-                                 step={"sequence_id": sequence, "step_idx": 0}, path_values=tenant_values, body=draft.body)
+                                 step={"sequence_id": sequence, "step_idx": 0}, path_values={**tenant_values, **parent_ids}, body=draft.body)
     if not created.allowed:
         return "actor_unavailable" if created.actor_unavailable else created.reason
     response = created.response
@@ -127,9 +142,11 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
         creator_role=actor_cfg.role, creator_tenant=actor_cfg.tenant, run_tag=tag,
         tenant_path_param=target.tenant_path_params[0] if target.tenant_path_params else None,
         created_hashes=_created_hashes(draft.body, dict(shown), ctx.run_key), reply_hashes=scalar_hashes(shown, ctx.run_key),
+        parent=target.parent, parent_ids=parent_ids,
     ))
     recipe = state.recipes.setdefault(target.resource, {
         "resource": target.resource, "create_op": target.create_op, "chain": list(target.chain),
+        "parent": target.parent, "parent_param": target.parent_param, "parent_params": sorted(parent_ids),
         "collection_get": target.collection_get, "item_get": target.item_get, "id_param": target.id_param,
         "tenant_path_params": list(target.tenant_path_params), "tag_path": draft.tag_path,
         "body_template": _template(draft.body, draft.tag_path), "filled_from": draft.filled_from,
@@ -161,7 +178,7 @@ async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTa
                 continue
             for k in range(OBJECTS_PER_ACTOR):
                 counters[actor] = counters.get(actor, 0) + 1
-                queue.append(_Attempt(target, actor, sessions[k % len(sessions)], counters[actor]))
+                queue.append(_Attempt(target, actor, sessions[k % len(sessions)], counters[actor], k))
     retries: list[_Attempt] = []
     done = 0
     for phase in (queue, retries):
@@ -176,11 +193,13 @@ async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTa
             outcome = await _attempt(ctx, session, spec_ops, attempt, state)
             if outcome == "retry":
                 counters[attempt.actor] = counters.get(attempt.actor, 0) + 1
-                retries.append(_Attempt(attempt.target, attempt.actor, attempt.session_id, counters[attempt.actor], retried=True))
+                retries.append(_Attempt(attempt.target, attempt.actor, attempt.session_id, counters[attempt.actor], attempt.k, retried=True))
             elif outcome != "ok":
                 failure = {"operation_id": attempt.target.create_op, "actor": attempt.actor, "reason": outcome}
                 if attempt.field_errors:
                     failure["field_errors"] = attempt.field_errors
+                if outcome == "parent_not_created":
+                    failure["parent"] = attempt.target.parent
                 state.failures.setdefault(attempt.target.resource, []).append(failure)
     return state, ready
 
