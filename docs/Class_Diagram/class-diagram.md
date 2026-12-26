@@ -505,20 +505,17 @@ namespace S4_Plant {
     <<stub>>
     +select_targets(operations, resources, deps, flows, fields, inventory) PlantTarget[]
     +plant(target, actor, session, ctx) PlantAttempt
-    +record_binding(attempt, readback) BindingObservation
     +tenant_requirement_check(target, tenantless_actor, ctx) TenantCheck
   }
-  class BindingObservation {
-    <<not started>>
+  class CreatedObject {
+    <<done>>
     +resource
     +object_id
     +creator_actor
     +creator_session
-    +owner_field
-    +owner_value_hash
-    +tenant_field
-    +instance_tenant
-    +readback_event_ids
+    +run_tag
+    +created_hashes
+    +reply_hashes
   }
   class CreateRecipe {
     <<not started>>
@@ -549,14 +546,34 @@ namespace S5_InferClassify {
     <<stub>>
     +stage_infer(ctx) StageResult
   }
+  class BindingObservation {
+    <<done>>
+    +resource
+    +object_id
+    +creator_actor
+    +creator_session
+    +owner_field
+    +owner_value_hash
+    +tenant_field
+    +instance_tenant
+    +readback_event_ids
+  }
+  class HeldBack {
+    <<done>>
+    +operation_id
+    +method
+    +route
+    +reason
+  }
   class UnknownOpClassifier {
     <<not started>>
     +order(operations, declared, suspected)
     +classify_on_sacrificial(op, recipe, actor, ctx) Classification
   }
   class Volatility {
-    <<not started>>
-    +two_read_mask(get_op, obj, actor, ctx) VolatileMask
+    <<done>>
+    +compare_reads(first, second, stable) ReadComparison
+    +list_effect(before, after, own, ignored, stable) tag
   }
   class Footprints {
     <<stub>>
@@ -839,13 +856,16 @@ ProbeStage ..> SessionManager_ : ready check, liveness
 PlantingStage --> SeedPlanter
 SeedPlanter ..> PlantTarget
 SeedPlanter --> Synth : fill_body
-SeedPlanter ..> BindingObservation : planted.jsonl
+SeedPlanter ..> CreatedObject : created.jsonl
 SeedPlanter ..> CreateRecipe : recipes.json
 SeedPlanter ..> Unplanted : unplanted.json
 SeedPlanter ..> PlantingResult
 
 InferStage --> UnknownOpClassifier
 InferStage --> Volatility
+InferStage ..> CreatedObject : reads back
+InferStage ..> BindingObservation : planted.jsonl
+InferStage ..> HeldBack : infer_report.json
 InferStage --> Footprints
 UnknownOpClassifier ..> CreateRecipe : sacrificial objects
 UnknownOpClassifier --> Synth
@@ -913,10 +933,11 @@ Names ending in `_` (`SessionManager_`, `ModelVN_`, `ModelElement_`, `ProbeSeque
 | shared | `Synth` (`fill_body`, `fill_params`, `nonexistent_id`) | not started | `src/synth/` | in-depth §10.0, Q-75 |
 | S4 | `PlantingStage` | stub | `src/pipeline/stages.py` | workflow §S4 |
 | S4 | `SeedPlanter` | stub | `src/planting/planter.py` | in-depth §10.1 |
-| S4 | `PlantTarget`, `BindingObservation`, `CreateRecipe`, `Unplanted` (incl. `not_observable`, Q-86) | not started | `src/planting/` | in-depth §10.1 |
+| S4 | `PlantTarget`, `CreatedObject`, create recipes and `unplanted` | done, without prefix chains (`CreateRecipe` and `Unplanted` are plain records) | `src/planting/targets.py`, `src/planting/stage.py` | in-depth §10.1 |
+| S5 | `BindingObservation`, `Volatility`, `HeldBack` | done | `src/inference/confirm.py`, `volatility.py`, `held_back.py` | in-depth §10.2, Q-105 |
 | S4 | `PlantingResult`, `PlantedObject` | done (records); `PlantedObject` is replaced by `BindingObservation` in the docs | `src/planting/planter.py` | workflow §S4 |
 | S5 | `InferStage` | stub | `src/pipeline/stages.py` | workflow §S5 |
-| S5 | `UnknownOpClassifier`, `Volatility` | not started | — | in-depth §10.2, DR21 |
+| S5 | `UnknownOpClassifier` | not started | — | in-depth §10.2, DR21 |
 | S5 | `Footprints` (`normalized_hash`, `compute_footprint`; add `snapshot`) | stub | `src/inference/footprints.py` | DR25, DR26 |
 | S5 | `EffectFootprint` | done (record) | `src/inference/footprints.py` | DR25 |
 | S5 | `Tagging` | stub | `src/inference/tagging.py` | in-depth §10.2 |
