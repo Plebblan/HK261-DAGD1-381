@@ -1,8 +1,4 @@
-"""S4 only creates; S5 tests each targeted GET, confirms the objects and reports what it did not try (Q-105).
-
-Tests marked ``planned`` describe behaviour that is accepted but not built. The
-marks are strict: remove each one when its behaviour lands.
-"""
+"""S4 only creates; S5 tests each targeted GET, confirms the objects and reports what it did not try (Q-105)."""
 
 import copy
 import importlib.util
@@ -14,7 +10,6 @@ import pytest
 from src.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
-planned = pytest.mark.xfail(strict=True, reason="planned (Q-105): not built yet")
 
 _spec = importlib.util.spec_from_file_location("s5_slice_app", ROOT / "tests" / "_slice_app.py")
 slice_app = importlib.util.module_from_spec(_spec)
@@ -69,7 +64,6 @@ def _on_item_read(change):
 
 # ------------------------------------------------------------------ S4 only creates
 
-@planned
 def test_planting_sends_no_read_of_what_it_creates(tmp_path):
     run, _ = slice_app.run_slice(tmp_path)
 
@@ -81,7 +75,6 @@ def test_planting_sends_no_read_of_what_it_creates(tmp_path):
     assert not (run / "artifacts" / "plant" / "planted.jsonl").exists()
 
 
-@planned
 def test_created_values_are_stored_as_hashes_only(tmp_path):
     def route(app, original):
         def serve(method, path, user, body):
@@ -118,7 +111,6 @@ def test_an_owner_shown_only_by_the_create_reply_is_still_evidence(tmp_path):
 
 # ------------------------------------------------------------------ is the GET safe to send?
 
-@planned
 def test_a_get_that_deletes_another_object_is_terminal(tmp_path):
     """Both replies look the same; only the list shows the damage."""
     def change(app, ticket_id, payload):
@@ -133,7 +125,6 @@ def test_a_get_that_deletes_another_object_is_terminal(tmp_path):
     assert _infer(run, "infer_report.json")["surprise"]["operation_id"] == "get_ticket"
 
 
-@planned
 def test_a_get_that_deletes_its_own_object_is_terminal_planted(tmp_path):
     def change(app, ticket_id, payload):
         del app.tickets[ticket_id]
@@ -144,7 +135,6 @@ def test_a_get_that_deletes_its_own_object_is_terminal_planted(tmp_path):
     assert _tag(run) == "terminal_planted"
 
 
-@planned
 def test_a_created_field_that_changes_between_reads_is_an_effect(tmp_path):
     """``title`` was sent at creation, so it is never masked as volatile."""
     run, _ = slice_app.run_slice(tmp_path, _on_item_read(
@@ -154,7 +144,6 @@ def test_a_created_field_that_changes_between_reads_is_an_effect(tmp_path):
     assert "title" not in _infer(run, "volatile_masks.json")["masks"]["get_ticket"]["masked_paths"]
 
 
-@planned
 def test_a_state_field_that_changes_between_reads_is_an_advance(tmp_path):
     run, _ = slice_app.run_slice(tmp_path, _on_item_read(
         lambda app, ticket_id, payload: {**payload, "priority": "high" if payload["read_count"] % 2 else "low"}))
@@ -162,7 +151,6 @@ def test_a_state_field_that_changes_between_reads_is_an_advance(tmp_path):
     assert _tag(run) == "advance"
 
 
-@planned
 def test_a_difference_in_shape_alone_stays_a_read_but_unstable(tmp_path):
     run, _ = slice_app.run_slice(tmp_path, _on_item_read(
         lambda app, ticket_id, payload: {**payload, "hint": "x"} if payload["read_count"] % 2 else payload))
@@ -178,7 +166,6 @@ def test_a_view_counter_is_masked_and_the_get_is_a_read(tmp_path):
     assert _infer(run, "volatile_masks.json")["masks"]["get_ticket"]["masked_paths"] == ["read_count"]
 
 
-@planned
 def test_a_field_that_always_changes_in_the_list_is_no_effect(tmp_path):
     """age moves on every request, whoever sends it, so it says nothing about the GET under test."""
     def route(app, original):
@@ -206,7 +193,6 @@ def test_missing_or_reformatted_created_values_do_not_fail_the_read(tmp_path):
     assert _tag(run) == "read"
 
 
-@planned
 def test_a_get_with_more_path_after_the_id_is_tested_too(tmp_path):
     def route(app, original):
         def serve(method, path, user, body):
@@ -223,7 +209,6 @@ def test_a_get_with_more_path_after_the_id_is_tested_too(tmp_path):
 
 # ------------------------------------------------------------------ which GET confirms an object?
 
-@planned
 def test_a_type_without_a_list_is_confirmed_by_its_item_read(tmp_path):
     run, _ = slice_app.run_slice(tmp_path, spec=_spec_with(drop=[("/tickets", "get")]))
 
@@ -232,7 +217,6 @@ def test_a_type_without_a_list_is_confirmed_by_its_item_read(tmp_path):
     assert {(o["owner_field"], o["tenant_field"]) for o in planted} == {("owner", "tenant_id")}
 
 
-@planned
 def test_a_get_that_does_not_show_our_object_confirms_nothing(tmp_path):
     """The reply names the caller but carries neither the created id nor the run tag."""
     run, _ = slice_app.run_slice(
@@ -284,7 +268,6 @@ def _held_back_run(tmp_path):
     return slice_app.run_slice(tmp_path, spec=spec, config="excluded_operations: [ticket_secret]\n")
 
 
-@planned
 def test_every_held_back_operation_is_listed_with_its_reason(tmp_path):
     run, app = _held_back_run(tmp_path)
 
@@ -294,7 +277,6 @@ def test_every_held_back_operation_is_listed_with_its_reason(tmp_path):
     assert not [path for _, path in app.requests if path.startswith(("/seed-status", "/report", "/orders")) or path.endswith(("/diff", "/secret"))]
 
 
-@planned
 def test_held_back_operations_reach_the_summary_the_counter_and_the_console(tmp_path, capsys):
     run, _ = _held_back_run(tmp_path)
 
@@ -305,7 +287,6 @@ def test_held_back_operations_reach_the_summary_the_counter_and_the_console(tmp_
     assert "held back:" in capsys.readouterr().err
 
 
-@planned
 def test_a_get_without_a_usable_answer_is_unverified_not_held_back(tmp_path):
     run, _ = slice_app.run_slice(tmp_path, spec=_spec_with({"/broken": {"get": _op("broken")}}))
 
@@ -314,7 +295,6 @@ def test_a_get_without_a_usable_answer_is_unverified_not_held_back(tmp_path):
     assert "broken" not in {h["operation_id"] for h in report["held_back"]}
 
 
-@planned
 def test_read_only_mode_sends_no_create_and_says_why(tmp_path):
     """Also covers planting in ``read_only`` mode, which must send no write (Q-86)."""
     run, app = slice_app.run_slice(tmp_path, config="isolation: {mode: read_only}\n")
@@ -324,7 +304,6 @@ def test_read_only_mode_sends_no_create_and_says_why(tmp_path):
     assert held["create_ticket"] == held["get_ticket"] == "read_only_mode"
 
 
-@planned
 def test_every_operation_of_a_real_spec_is_accounted_for(tmp_path):
     """A dry run reaches no actor, so nothing is learned and nothing may go missing."""
     openapi = ROOT / "lab-apps" / "custom" / "docs" / "openapi.json"
@@ -338,3 +317,49 @@ def test_every_operation_of_a_real_spec_is_accounted_for(tmp_path):
     expected = {o["operation_id"] for o in _json(run / "artifacts" / "operations.json")["operations"]}
     assert set().union(*groups) == expected
     assert sum(map(len, groups)) == len(expected)             # no operation is counted twice
+
+
+# ------------------------------------------------------------------ replies that nest the object
+
+def _nested(app, original):
+    """The item read answers ``{"ticket": {...}}`` with the owner one level deeper, and there is no list."""
+    def serve(method, path, user, body):
+        status, payload = original(method, path, user, body)
+        if method == "GET" and status == 200 and path.startswith("/tickets/"):
+            row = {k: v for k, v in payload.items() if k != "owner"}
+            payload = {"ticket": {**row, "product": {"id": 1}, "user": {"id": payload["owner"]}}, "note": "ok"}
+        return status, payload
+    return serve
+
+
+def test_an_object_nested_in_the_item_reply_is_confirmed_with_its_owner(tmp_path):
+    run, app = slice_app.run_slice(tmp_path, _nested, flawed=True, spec=_spec_with(drop=[("/tickets", "get")]))
+
+    planted = _infer(run, "planted.jsonl")
+    assert len(planted) == 6
+    assert {o["owner_field"] for o in planted} == {"user.id"}
+    assert ("GET", "/tickets") not in app.requests
+    f1 = [f for f in _jsonl(run / "exports" / "findings.jsonl") if f["family"] == "F1"]
+    assert f1 and {f["verdict"] for f in f1} == {"violation"}
+
+
+# ------------------------------------------------------------------ what S4 may send
+
+def test_a_create_needs_no_create_name_and_no_dependency_edge(tmp_path):
+    spec = json.loads(json.dumps(slice_app.SPEC).replace("create_ticket", "submitTicketForm"))
+    spec["paths"]["/tickets"]["post"]["responses"] = {"201": {"description": "created"}}
+    spec["paths"]["/tickets/{ticket_id}"]["get"]["parameters"][0]["name"] = "key"
+    spec["paths"]["/tickets/{key}"] = spec["paths"].pop("/tickets/{ticket_id}")
+    run, _ = slice_app.run_slice(tmp_path, spec=spec)
+
+    edges = _json(run / "artifacts" / "deps.json")["edges"]
+    assert not [e for e in edges if e["producer_op"] == "submitTicketForm"]
+    assert {o["create_op"] for o in _infer(run, "planted.jsonl")} == {"submitTicketForm"}
+
+
+def test_a_post_whose_collection_cannot_be_read_is_never_sent(tmp_path):
+    run, app = slice_app.run_slice(tmp_path, spec=_spec_with({"/coupons": {"post": _op("create_coupon")}}))
+
+    assert ("POST", "/coupons") not in app.requests
+    held = {h["operation_id"]: h["reason"] for h in _infer(run, "infer_report.json")["held_back"]}
+    assert held["create_coupon"] == "writes_not_classified"

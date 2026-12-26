@@ -3,7 +3,7 @@
 Outputs:
 - ``artifacts/report/summary.json``: primary Findings by family and verdict,
   secondary Findings by class, refusals and unjudged steps by reason,
-  unplanted operations, actors whose liveness was not verified, and why each
+  unplanted operations, operations the infer stage held back and why, actors whose liveness was not verified, and why each
   unavailable session was unavailable in S4 and S5;
 - ``exports/replay/<finding_id>.http``: for every ``violation`` or
   ``needs_review`` primary Finding, the recorded requests of its sequence in
@@ -105,7 +105,7 @@ def stage_report(ctx: RunContext) -> StageResult:
     infer = read_json(artifacts / "infer" / "infer_report.json", {}) or {}
     unavailable = {f"{stage}:{key}": reason for stage, report in (("plant", plant), ("infer", infer))
                    for key, reason in sorted(((report.get("ready_check") or {}).get("reasons") or {}).items())}
-    unplanted = (read_json(artifacts / "plant" / "unplanted.json", {}) or {}).get("unplanted") or []
+    unplanted = [u for stage in ("plant", "infer") for u in (read_json(artifacts / stage / "unplanted.json", {}) or {}).get("unplanted") or []]
     refusals: Counter[str] = Counter()
     for failures in (plant.get("failures") or {}).values():
         refusals.update(f"plant:{f.get('reason')}" for f in failures)
@@ -118,6 +118,8 @@ def stage_report(ctx: RunContext) -> StageResult:
         "refusals": dict(sorted(refusals.items())),
         "unjudged": oracle.get("unjudged") or {},
         "unplanted": sorted({(u.get("operation_id"), u.get("reason")) for u in unplanted}),
+        "held_back": infer.get("held_back") or [],
+        "held_back_by_reason": infer.get("held_back_by_reason") or {},
         "unverified_liveness": plant.get("unverified_liveness") or [],
         "unavailable_sessions": unavailable,
         "replay_files": replays, "review_entries": len(queue),

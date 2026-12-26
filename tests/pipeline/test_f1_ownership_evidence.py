@@ -110,7 +110,6 @@ def test_f1_attack_counts_as_valid_and_names_the_object_origin(tmp_path):
     assert _values(record, "invalid_request") == [0]
 
 
-@pytest.mark.xfail(strict=True, reason="planned (Q-105): S5 reads the objects S4 created by id")
 def test_owner_shown_only_by_the_item_read_is_observed(tmp_path):
     """The list shows id and title; only the item read shows ``owner``."""
     findings = _f1(_run(tmp_path, flawed=True))

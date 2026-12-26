@@ -72,8 +72,8 @@ def stage_assemble_freeze(ctx: RunContext) -> StageResult:
               "hints_hash": inventory.hints_hash(), "inventory_hash": inventory.inventory_hash()}
     model, review = assemble_model(
         run_id=ctx.run_id, inventory=inventory, resources=read_json(artifacts / "resources.json", {}) or {},
-        feedback=read_jsonl(artifacts / "plant" / "resource_feedback.jsonl") + read_jsonl(artifacts / "infer" / "resource_feedback.jsonl"),
-        planted=read_jsonl(artifacts / "plant" / "planted.jsonl"), projections=read_jsonl(artifacts / "infer" / "projections.jsonl"),
+        feedback=read_jsonl(artifacts / "infer" / "resource_feedback.jsonl"),
+        planted=read_jsonl(artifacts / "infer" / "planted.jsonl"), projections=read_jsonl(artifacts / "infer" / "projections.jsonl"),
         successes=_successes(ctx), hashes=hashes,
     )
     payload = canonical_bytes(model)

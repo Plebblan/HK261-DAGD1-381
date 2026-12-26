@@ -132,6 +132,41 @@ def test_ids_shared_by_two_types_keep_their_own_type_and_origin(tmp_path, slice_
     primaries = [f for f in _findings(run) if f["finding_class"] == "primary"]
     assert {(f["target"]["operation_id"], f["target"]["resource_type"], f["verdict"]) for f in primaries} == {
         ("get_ticket", "tickets", "violation"), ("get_zone", "zones", "safe")}
-    planted = [json.loads(line) for line in (run / "artifacts" / "plant" / "planted.jsonl").read_text(encoding="utf-8").splitlines()]
+    planted = [json.loads(line) for line in (run / "artifacts" / "infer" / "planted.jsonl").read_text(encoding="utf-8").splitlines()]
     origin = {(o["resource"], o["object_id"]): o["producing_event_id"] for o in planted}
     assert all(f["evidence_family"]["object_id_origin"] == origin[f["target"]["resource_type"], f["target"]["object_ref"]] for f in primaries)
+
+
+@pytest.mark.parametrize("throttled", ["owner", "other"])
+def test_a_throttled_first_attempt_is_not_judged(tmp_path, slice_app, monkeypatch, throttled):
+    """The first probe read of a ticket, by its owner or by another user, gets a 429 and is sent again."""
+    from src.probes import stage as probe_stage
+
+    probing, refused = [], []
+    real = probe_stage._run
+
+    async def announced(*args, **kwargs):
+        probing.append(True)
+        return await real(*args, **kwargs)
+    monkeypatch.setattr(probe_stage, "_run", announced)
+
+    def route(app, original):
+        def serve(method, path, user, body):
+            ticket = app.tickets.get(path.rsplit("/", 1)[-1]) if path.startswith("/tickets/") else None
+            if probing and not refused and ticket is not None and user is not None:
+                reader = "owner" if ticket["owner"] == slice_app.USERS[user]["id"] else "other"
+                if reader == throttled:
+                    refused.append(path)
+                    return 429, {"error": "slow down"}
+            return original(method, path, user, body)
+        return serve
+
+    run, _ = slice_app.run_slice(tmp_path, route, flawed=True, rules=DECLARED_OWNER)
+
+    events = [json.loads(line) for line in (run / "exports" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    resent = {e["event_id"]: e["sequence_id"] for e in events if e["metadata"].get("resent_as")}
+    assert refused and len(resent) == 1
+    primaries = [f for f in _findings(run) if f["finding_class"] == "primary" and f["family"] == "F1"]
+    assert primaries and {f["verdict"] for f in primaries} == {"violation"}
+    assert [f["sequence_id"] for f in primaries].count(*resent.values()) == 1
+    assert not resent.keys() & {f["event_id"] for f in primaries}

@@ -36,11 +36,13 @@ def _ok(event: Mapping[str, Any] | None) -> bool:
 
 
 def _sequences(events: Iterable[Mapping[str, Any]]) -> dict[str, list[Mapping[str, Any]]]:
-    """Probe-phase events grouped by sequence, in step order."""
+    """Probe-phase events grouped by sequence, in step order; a throttled attempt that was sent again is left out."""
     grouped: dict[str, list[Mapping[str, Any]]] = {}
     for event in events:
         sequence = event.get("sequence_id")
         if not sequence or str(sequence).startswith(BUILD_PREFIX) or event.get("step_role") is None:
+            continue
+        if (event.get("metadata") or {}).get("resent_as"):
             continue
         grouped.setdefault(str(sequence), []).append(event)
     for steps in grouped.values():
@@ -102,7 +104,7 @@ def stage_oracle(ctx: RunContext) -> StageResult:
     masks = (read_json(artifacts / "infer" / "volatile_masks.json", {}) or {}).get("masks") or {}
     registries = _registries(read_jsonl(artifacts / "probe" / "registry.jsonl"))
     plans = {str(s["sequence_id"]): s for s in read_jsonl(artifacts / "probe" / "sequences.jsonl") if s.get("sequence_id")}
-    planted = read_jsonl(artifacts / "plant" / "planted.jsonl")
+    planted = read_jsonl(artifacts / "infer" / "planted.jsonl")
     types = (model.get("resources") or {}).get("types") or {}
     records = (model.get("resources") or {}).get("operations") or {}
     overrides = (model.get("access_policy") or {}).get("safe_status_overrides") or {}

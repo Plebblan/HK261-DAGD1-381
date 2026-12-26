@@ -1,24 +1,27 @@
-"""Which resource types can be planted, and how to recognise a planted object in a response."""
+"""Which resource types can be planted, and how to recognise a created object in a response."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Iterator, Mapping
+
+from src.common.hashing import keyed_hash
 
 # Keys that commonly carry a tenant in a response object.
 TENANT_FIELD = re.compile(r"(?i)^(tenant|tenant_?id|org|org_?id|organization_?id|organisation_?id|company_?id|workspace_?id|account_?id)$")
 # Keys under which a list response wraps its entries.
 _LIST_KEYS = ("items", "data", "results", "records", "entries", "content", "list")
+_MAX_DEPTH = 4   # how many objects deep an id or an owner is looked for
 
 
 @dataclass(frozen=True)
 class PlantTarget:
-    """One creatable type: its create operation and the reads that find a new object."""
+    """One creatable type: its create operation and the reads that can show a new object."""
 
     resource: str                              # resource type name from resources.json
     create_op: str                             # operation that creates it
-    collection_get: str | None                 # list read used to find a new object
+    collection_get: str | None                 # list read of the type; one of the two reads is always set
     item_get: str | None                       # item read of the type
     id_param: str | None                       # path parameter name of the item read
     tenant_path_params: tuple[str, ...] = ()   # create-path parameters filled with the creator's tenant
@@ -46,8 +49,8 @@ def select_targets(resources: Mapping[str, Any], operations: Iterable[Mapping[st
     """Creatable types, sorted by (resource, operation).
 
     A create is a target when it is a business operation, every path parameter
-    it has is a tenant parameter (no producer chains), and its type has a
-    collection read to find the new object. Anything else is reported.
+    it has is a tenant parameter (no producer chains), and its type has an item
+    read or a list read that can show the new object. Anything else is reported.
     """
     op_class = {o["operation_id"]: o.get("op_class", "business") for o in operations}
     records = resources.get("operations") or {}
@@ -68,11 +71,10 @@ def select_targets(resources: Mapping[str, Any], operations: Iterable[Mapping[st
                 skipped.append(SkippedTarget(create_op, name, "needs_producer"))
                 continue
             pair = entry.get("snapshot_pair") or {}
-            collection_get = pair.get("collection_get")
-            if collection_get is None:
+            collection_get, item_get = pair.get("collection_get"), pair.get("item_get")
+            if collection_get is None and item_get is None:
                 skipped.append(SkippedTarget(create_op, name, "not_observable"))
                 continue
-            item_get = pair.get("item_get")
             targets.append(PlantTarget(
                 resource=name, create_op=create_op, collection_get=collection_get, item_get=item_get,
                 id_param=records[item_get]["item_param"] if item_get else None,
@@ -103,40 +105,71 @@ def _id_keys(id_param: str | None) -> list[str]:
     return [k for k in keys + ["id", "ID", "Id", "uuid", "_id"] if k]
 
 
-def object_id(body: Any, id_param: str | None, headers: Mapping[str, str] | None = None) -> str | None:
-    """Id of a created object from its create response (a body key, else the Location header)."""
-    node = body.get("data") if isinstance(body, Mapping) and isinstance(body.get("data"), Mapping) else body
-    if isinstance(node, Mapping):
-        lowered = {str(k).lower(): v for k, v in node.items()}
-        for key in _id_keys(id_param):
-            value = node.get(key, lowered.get(key.lower()))
-            if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value):
-                return str(value)
+def _id_values(node: Mapping[str, Any], id_param: str | None) -> list[str]:
+    """Values of a node's id keys as text, best key first."""
+    lowered = {str(k).lower(): v for k, v in node.items()}
+    values = [node.get(key, lowered.get(key.lower())) for key in _id_keys(id_param)]
+    return [str(v) for v in values if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v)]
+
+
+def nodes(body: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
+    """(dotted path, object) of a body and the objects nested in it, shallowest first; lists are not entered."""
+    level = [("", body)] if isinstance(body, Mapping) else []
+    for _ in range(_MAX_DEPTH):
+        yield from level
+        level = [(f"{path}.{key}" if path else str(key), node[key])
+                 for path, node in level for key in sorted(node, key=str) if isinstance(node[key], Mapping)]
+
+
+def object_id(body: Any, id_param: str | None, headers: Mapping[str, str] | None = None,
+              sent: Any = None) -> str | None:
+    """Id of a created object from its create response.
+
+    Looked for in the reply (or its ``data``), then in the value the request
+    itself sent for ``id_param`` (some APIs let the client name the object),
+    the Location header, and last in the objects nested in the reply.
+    """
+    top = body.get("data") if isinstance(body, Mapping) and isinstance(body.get("data"), Mapping) else body
+    found = _id_values(top, id_param) if isinstance(top, Mapping) else []
+    named = sent.get(id_param) if isinstance(sent, Mapping) and id_param else None
+    if isinstance(named, (str, int)) and not isinstance(named, bool) and str(named) and not (isinstance(top, Mapping) and id_param in top):
+        return str(named)
+    if found:
+        return found[0]
     location = (headers or {}).get("location")
     if location:
         return location.rstrip("/").rsplit("/", 1)[-1] or None
-    return None
+    return next((values[0] for _, node in nodes(body) if (values := _id_values(node, id_param))), None)
+
+
+def locate(body: Any, object_id_value: str, id_param: str | None) -> tuple[str, Mapping[str, Any]] | None:
+    """(dotted path, node) of the shallowest object in a reply whose id is ``object_id_value``."""
+    return next(((path, node) for path, node in nodes(body) if object_id_value in _id_values(node, id_param)), None)
 
 
 def find_entry(entries: Iterable[Mapping[str, Any]], object_id_value: str, id_param: str | None) -> Mapping[str, Any] | None:
     """The list entry whose id equals ``object_id_value``."""
-    for entry in entries:
-        lowered = {str(k).lower(): v for k, v in entry.items()}
-        for key in _id_keys(id_param):
-            value = entry.get(key, lowered.get(key.lower()))
-            if value is not None and str(value) == object_id_value:
-                return entry
-    return None
+    return next((entry for entry in entries if object_id_value in _id_values(entry, id_param)), None)
+
+
+def owner_fields(obj: Mapping[str, Any], identifiers: Iterable[Any]) -> list[str]:
+    """Dotted paths of an object whose value is one of the creator's identifiers, shallowest first."""
+    wanted = {str(v) for v in identifiers}
+    return [f"{path}.{key}" if path else str(key)
+            for path, node in nodes(obj) for key in sorted(node, key=str)
+            if isinstance(node[key], (str, int)) and not isinstance(node[key], bool) and str(node[key]) in wanted]
 
 
 def owner_field(obj: Mapping[str, Any], identifiers: Iterable[Any]) -> str | None:
-    """First top-level key whose value is one of the creator's identifiers."""
-    wanted = {str(v) for v in identifiers}
-    for key in sorted(obj, key=str):
-        value = obj[key]
-        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value) in wanted:
-            return str(key)
-    return None
+    """The shallowest field whose value is one of the creator's identifiers."""
+    return next(iter(owner_fields(obj, identifiers)), None)
+
+
+def scalar_hashes(obj: Mapping[str, Any], key: bytes) -> dict[str, str]:
+    """Keyed hash of every scalar of an object and the objects nested in it, by dotted path; booleans are left out."""
+    return {f"{path}.{name}" if path else str(name): keyed_hash(node[name], key)
+            for path, node in nodes(obj) for name in sorted(node, key=str)
+            if isinstance(node[name], (str, int, float)) and not isinstance(node[name], bool)}
 
 
 def tenant_field(obj: Mapping[str, Any], creator_tenant: str | None) -> tuple[str | None, str | None]:

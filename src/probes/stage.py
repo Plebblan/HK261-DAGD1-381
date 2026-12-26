@@ -131,7 +131,7 @@ def stage_probe(ctx: RunContext) -> StageResult:
     ready = run_async(ctx, inventory.ready_check(stage="probe"))
     inventory.announce(ready, ctx.progress)
     cases = generate_probes(model=model, families=("F1", "F2"))
-    planted = read_jsonl(artifacts / "plant" / "planted.jsonl")
+    planted = read_jsonl(artifacts / "infer" / "planted.jsonl")
     registry, sequences, counts = run_async(ctx, _run(ctx, inventory, model, cases, planted))
     out = artifacts_dir(ctx.run_dir, "probe")
     write_jsonl(out / "registry.jsonl", registry)

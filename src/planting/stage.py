@@ -1,10 +1,11 @@
 """S4 plant stage: create objects whose creator is known, and record how to create more.
 
 For every creatable type, each live actor creates two objects (spread over
-its sessions) with a run-tagged body. An object counts as planted only when
-the creator's list read finds its id. Writes ``artifacts/plant/``:
-``planted.jsonl`` (binding observations), ``recipes.json``,
-``unplanted.json``, ``resource_feedback.jsonl`` and ``plant_report.json``.
+its sessions) with a run-tagged body. The stage only creates: it never reads
+an object back, because no GET with an object id has been tested yet. Whether
+an object is planted is decided by the infer stage. In ``read_only`` mode
+nothing is created. Writes ``artifacts/plant/``: ``created.jsonl``,
+``recipes.json``, ``unplanted.json`` and ``plant_report.json``.
 """
 
 from __future__ import annotations
@@ -17,8 +18,8 @@ from src.common.hashing import keyed_hash
 from src.common.runfiles import artifacts_dir, read_json, write_json, write_jsonl
 from src.pipeline.aio import run_async
 from src.pipeline.context import RunContext, StageResult
-from src.planting.targets import PlantTarget, find_entry, list_entries, object_id, owner_field, select_targets, tenant_field
-from src.session import SessionManager, session_for
+from src.planting.targets import PlantTarget, locate, object_id, scalar_hashes, select_targets
+from src.session import SessionManager, leaves, session_for
 from src.spec.loader import load_spec
 from src.synth.body import fill_body, pattern_errors, run_tag
 
@@ -27,8 +28,8 @@ STAGE = "plant"                # send-policy stage name
 
 
 @dataclass(frozen=True)
-class BindingObservation:
-    """One planted object: who created it and what its readback showed."""
+class CreatedObject:
+    """One create answered with 2xx; it counts as planted once the infer stage has found it."""
 
     resource: str
     object_id: str
@@ -40,14 +41,9 @@ class BindingObservation:
     creator_role: str | None
     creator_tenant: str | None
     run_tag: str
-    owner_field: str | None                    # key whose value equals a creator identifier
-    owner_value_hash: str | None               # keyed hash of that value
-    tenant_field: str | None                   # key carrying the instance's tenant
     tenant_path_param: str | None              # create-path parameter that carried the tenant
-    instance_tenant: str | None                # tenant the instance carries, if any
-    entry_keys: tuple[str, ...]                # keys of the creator's list entry
-    leaf_hashes: dict[str, str]                # top-level scalar key -> keyed hash, for the owner-constancy rule
-    readback_event_ids: tuple[str, ...]
+    created_hashes: dict[str, str]             # path of each value sent -> keyed hash (the reply's value when it shows one)
+    reply_hashes: dict[str, str]               # path of each scalar of the create reply -> keyed hash
 
 
 @dataclass
@@ -66,10 +62,9 @@ class _Attempt:
 class _State:
     """What the stage has learned so far."""
 
-    planted: list[BindingObservation] = field(default_factory=list)
+    created: list[CreatedObject] = field(default_factory=list)
     recipes: dict[str, dict[str, Any]] = field(default_factory=dict)
     failures: dict[str, list[dict[str, Any]]] = field(default_factory=dict)   # resource -> failed attempts
-    feedback: list[dict[str, Any]] = field(default_factory=list)
     budget_exhausted: bool = False
     stopped: bool = False
 
@@ -85,15 +80,15 @@ def _har_template(ctx: RunContext, operation_id: str, actor: str) -> Any:
     return template
 
 
-def _scalar_hashes(obj: dict[str, Any], key: bytes) -> dict[str, str]:
-    """Keyed hash of every top-level scalar value of an object."""
-    return {str(k): keyed_hash(v, key) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))
-            if isinstance(v, (str, int, float)) and not isinstance(v, bool)}
+def _created_hashes(sent: Any, reply: dict[str, Any], key: bytes) -> dict[str, str]:
+    """Keyed hash per path sent; the reply's value replaces the sent one, as the server may have reformatted it."""
+    shown = dict(leaves(reply))
+    return {path: keyed_hash(shown.get(path, value), key) for path, value in leaves(sent) if path and "[]" not in path}
 
 
 async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str, Any], attempt: _Attempt,
                    state: _State) -> str:
-    """Create one object and read it back; returns ok | retry | the failure reason."""
+    """Create one object; returns ok | retry | the failure reason."""
     target = attempt.target
     actor_cfg = session.inventory.actors[attempt.actor]
     tag = run_tag(ctx.run_id, attempt.actor, attempt.n)
@@ -121,28 +116,17 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
         return "create_denied"
     if not created.ok:
         return "server_error" if created.status >= 500 else "precondition_unmet"
-    body = created.json()
-    new_id = object_id(body, target.id_param, response.headers if response else None)
-    readback = await session.send(stage=STAGE, operation_id=target.collection_get, actor=attempt.actor, session_id=attempt.session_id,
-                                  step={"sequence_id": sequence, "step_idx": 1}, path_values=tenant_values)
-    entry = find_entry(list_entries(readback.json()), new_id, target.id_param) if new_id and readback.ok else None
-    if entry is None:
+    reply = created.json()
+    new_id = object_id(reply, target.id_param, created.response.headers if created.response else None, sent=draft.body)
+    if new_id is None:
         return "not_observable"
-    obj = dict(body.get("data")) if isinstance(body, dict) and isinstance(body.get("data"), dict) else (dict(body) if isinstance(body, dict) else {})
-    obj.update(entry)
-    owner = owner_field(obj, actor_cfg.identifiers)
-    tenant_key, tenant_value = tenant_field(obj, actor_cfg.tenant)
-    tenant_param = target.tenant_path_params[0] if target.tenant_path_params else None
-    if tenant_value is None and tenant_param:
-        tenant_value = actor_cfg.tenant
-    state.planted.append(BindingObservation(
-        resource=target.resource, object_id=new_id, id_param=target.id_param, create_op=target.create_op, producing_event_id=created.event_id,
-        creator_actor=attempt.actor, creator_session=attempt.session_id, creator_role=actor_cfg.role,
-        creator_tenant=actor_cfg.tenant, run_tag=tag, owner_field=owner,
-        owner_value_hash=keyed_hash(obj[owner], ctx.run_key) if owner else None,
-        tenant_field=tenant_key, tenant_path_param=tenant_param, instance_tenant=tenant_value,
-        entry_keys=tuple(sorted(str(k) for k in entry)), leaf_hashes=_scalar_hashes(obj, ctx.run_key),
-        readback_event_ids=(readback.event_id,),
+    shown = (locate(reply, new_id, target.id_param) or ("", reply if isinstance(reply, dict) else {}))[1]
+    state.created.append(CreatedObject(
+        resource=target.resource, object_id=new_id, id_param=target.id_param, create_op=target.create_op,
+        producing_event_id=str(created.event_id), creator_actor=attempt.actor, creator_session=attempt.session_id,
+        creator_role=actor_cfg.role, creator_tenant=actor_cfg.tenant, run_tag=tag,
+        tenant_path_param=target.tenant_path_params[0] if target.tenant_path_params else None,
+        created_hashes=_created_hashes(draft.body, dict(shown), ctx.run_key), reply_hashes=scalar_hashes(shown, ctx.run_key),
     ))
     recipe = state.recipes.setdefault(target.resource, {
         "resource": target.resource, "create_op": target.create_op, "chain": list(target.chain),
@@ -152,9 +136,6 @@ async def _attempt(ctx: RunContext, session: SessionManager, spec_ops: dict[str,
         "source": "har_template" if "har" in draft.filled_from.values() else "schema", "proven_by": [],
     })
     recipe["proven_by"].append(created.event_id)
-    if not any(f["resource"] == target.resource for f in state.feedback):
-        state.feedback.append({"resource": target.resource, "fact": "snapshot_pair_confirmed",
-                               "collection_get": target.collection_get, "evidence": [created.event_id, readback.event_id]})
     return "ok"
 
 
@@ -205,7 +186,7 @@ async def _plant(ctx: RunContext, session: SessionManager, targets: list[PlantTa
 
 
 def stage_plant(ctx: RunContext) -> StageResult:
-    """Plant objects of every creatable type and write the plant artifacts."""
+    """Create objects of every creatable type and write the plant artifacts."""
     out = artifacts_dir(ctx.run_dir, "plant")
     artifacts = Path(ctx.run_dir) / "artifacts"
     resources = read_json(artifacts / "resources.json", {})
@@ -214,21 +195,23 @@ def stage_plant(ctx: RunContext) -> StageResult:
     targets, skipped = select_targets(resources, operations, ctx.config.get("excluded_operations") or (), har_ops)
     session = session_for(ctx)
     spec_ops = {op.operation_id: op for op in load_spec(ctx.inputs["openapi"]).operations}
-    state, ready = run_async(ctx, _plant(ctx, session, targets, spec_ops))
+    read_only = ctx.isolation_mode == "read_only"
+    state, ready = run_async(ctx, _plant(ctx, session, [] if read_only else targets, spec_ops))
 
-    planted_types = {obs.resource for obs in state.planted}
+    created_types = {obj.resource for obj in state.created}
     unplanted = [asdict(s) for s in skipped]
     for target in targets:
-        if target.resource not in planted_types:
+        if read_only:
+            unplanted.append({"operation_id": target.create_op, "resource": target.resource, "reason": "read_only_mode"})
+        elif target.resource not in created_types:
             reasons = sorted({f["reason"] for f in state.failures.get(target.resource, [])}) or ["not_attempted"]
             unplanted.append({"operation_id": target.create_op, "resource": target.resource, "reason": reasons[0],
                               "reasons": reasons})
-    write_jsonl(out / "planted.jsonl", [asdict(obs) for obs in state.planted])
+    write_jsonl(out / "created.jsonl", [asdict(obj) for obj in state.created])
     write_json(out / "recipes.json", {"recipes": dict(sorted(state.recipes.items()))})
     write_json(out / "unplanted.json", {"unplanted": sorted(unplanted, key=lambda u: (str(u.get("resource")), u["operation_id"]))})
-    write_jsonl(out / "resource_feedback.jsonl", state.feedback)
     report = {
-        "targets": len(targets), "planted_types": sorted(planted_types), "planted_objects": len(state.planted),
+        "targets": len(targets), "created_types": sorted(created_types), "created_objects": len(state.created),
         "unplanted": len(unplanted), "failures": state.failures, "ready_check": ready,
         "unverified_liveness": sorted(session.unverified_liveness),
         "budget_exhausted": state.budget_exhausted, "stopped": state.stopped,
@@ -237,7 +220,7 @@ def stage_plant(ctx: RunContext) -> StageResult:
     if ctx.store is not None and unplanted:
         ctx.store.add_run_counters(run_id=ctx.run_id, counters={"unplanted_operations": len(unplanted)})
     return StageResult("plant", outputs={"plant": str(out)},
-                       metrics={"targets": len(targets), "planted_objects": len(state.planted),
-                                "planted_types": len(planted_types), "unplanted": len(unplanted),
+                       metrics={"targets": len(targets), "created_objects": len(state.created),
+                                "created_types": len(created_types), "unplanted": len(unplanted),
                                 "live_sessions": len(ready["live"]), "unavailable_sessions": len(ready["unavailable"]),
                                 "budget_exhausted": state.budget_exhausted})

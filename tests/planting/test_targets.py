@@ -5,8 +5,10 @@ import pytest
 from src.planting.targets import (
     find_entry,
     list_entries,
+    locate,
     object_id,
     owner_field,
+    owner_fields,
     select_targets,
     tenant_field,
 )
@@ -44,7 +46,6 @@ def test_selects_observable_business_create_with_snapshot_reads():
     assert targets[0].source == "har_template"
 
 
-@pytest.mark.xfail(strict=True, reason="planned (Q-85, Q-105): an item read is enough to observe an object")
 def test_a_type_with_an_item_read_but_no_list_is_a_target():
     targets, skipped = select_targets(_resources(collection_get=None), [{"operation_id": "create_ticket"}])
 
@@ -93,3 +94,17 @@ def test_tenant_named_key_equal_to_the_creators_tenant_wins_over_earlier_names()
     assert tenant_field({"account_id": 7, "tenant_id": "acme"}, "acme") == ("tenant_id", "acme")
     # No key equals the creator's tenant: the mismatch is reported, not hidden.
     assert tenant_field({"tenant_id": "globex", "title": "acme"}, "acme") == ("tenant_id", "globex")
+
+
+def test_the_shallowest_id_names_the_object_in_a_nested_reply():
+    body = {"order": {"id": 9, "product": {"id": 3}, "user": {"email": "a@example.test"}}}
+
+    assert object_id(body, "order_id") == "9"
+    assert locate(body, "9", "order_id")[0] == "order"
+    assert locate(body, "4", "order_id") is None
+    assert owner_fields(body["order"], ["a@example.test"]) == ["user.email"]
+
+
+def test_an_id_the_client_chose_is_used_when_the_reply_does_not_show_it():
+    assert object_id({"message": "saved"}, "slug", sent={"slug": "s-1", "title": "x"}) == "s-1"
+    assert object_id({"slug": "s-2"}, "slug", sent={"slug": "s-1"}) == "s-2"

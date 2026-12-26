@@ -1,39 +1,48 @@
-"""S5 infer stage, read side only: learn which reads are safe and what lists show.
+"""S5 infer stage, read side only: learn which reads are safe, confirm what S4 created, and learn what lists show.
 
-1. GET first: for every planted type, one fresh sacrificial object is created
-   from its recipe and each item read of the type runs twice on it as its
-   creator. Paths that differ are volatile and masked; a differing owner,
-   tenant or state field, or a different body shape, makes the read
-   ``baseline_unstable``. A stable 2xx pair tags the read ``read``.
-2. Every GET without an object target that may be sent runs once between
-   list snapshots of every planted type; a change tags it by its effect, and
-   anything lost from a list stops the stage after a liveness check.
-3. List visibility: each list read of a planted type, as every live session
+1. GET first: every GET whose object id is in the path runs twice, as the
+   creator, on an object created only for this test, between two snapshots of
+   the lists. Values sent at creation, the id, and owner, tenant and state
+   fields may not move. Other differences are volatile and masked. Any other
+   effect decides the tag; damage outside the object stops the tests.
+2. Confirm: each object S4 created is read once by its creator, with a GET
+   from step 1 that is a read and shows the object, and looked up in the list
+   of its type. An object that neither finds is not planted.
+3. Every GET without an object target that may be sent runs once between
+   list snapshots; a change tags it by its effect, and anything lost from a
+   list stops the stage after a liveness check.
+4. List visibility: each list read of a planted type, as every live session
    and as ``anonymous`` where the read is unsecured; records which planted
    objects each viewer sees and with which keys.
 
-Writes are not classified here; operations not reached keep their tag.
-Outputs in ``artifacts/infer/``: ``tags.json``, ``volatile_masks.json``,
-``projections.jsonl``, ``resource_feedback.jsonl``, ``infer_report.json``.
+Writes are not classified here. Every operation ends as a tag, as
+``unverified`` (sent, no usable answer) or in ``held_back`` with a reason.
+Outputs in ``artifacts/infer/``: ``planted.jsonl``, ``unplanted.json``,
+``tags.json``, ``volatile_masks.json``, ``projections.jsonl``,
+``resource_feedback.jsonl``, ``infer_report.json``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from src.common.hashing import canonical_fingerprint
+from src.common.hashing import keyed_hash
 from src.common.runfiles import artifacts_dir, read_json, read_jsonl, write_json, write_jsonl
+from src.inference.confirm import BindingObservation, Readback, observe
+from src.inference.held_back import by_reason, held_back, object_in_path
 from src.inference.tags import write_overlay
+from src.inference.volatility import StableFields, compare_reads, leaf_map, list_effect as _effect, most_restrictive, snapshot_noise
 from src.pipeline.aio import run_async
 from src.pipeline.context import RunContext, StageResult
-from src.planting.targets import find_entry, list_entries, object_id
+from src.planting.targets import find_entry, list_entries, locate, object_id, owner_fields, tenant_field
 from src.session import ANONYMOUS, SessionManager, leaves, session_for
 from src.spec.loader import load_spec
 from src.synth.body import fill_body, pattern_errors, run_tag
 
 STAGE = "classify"             # send-policy stage name
+GONE = (404, 410)              # statuses of an object that no longer exists
 
 
 @dataclass
@@ -42,118 +51,106 @@ class _Learned:
 
     tags: dict[str, dict[str, Any]] = field(default_factory=dict)
     masks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    planted: list[BindingObservation] = field(default_factory=list)
+    unplanted: list[dict[str, Any]] = field(default_factory=list)
+    feedback: list[dict[str, Any]] = field(default_factory=list)
     projections: list[dict[str, Any]] = field(default_factory=list)
-    unverified: list[str] = field(default_factory=list)       # no-target GETs no actor got a 2xx for
+    unverified: dict[str, int | None] = field(default_factory=dict)    # operation sent without a usable answer -> last status
+    unreached: dict[str, str] = field(default_factory=dict)            # operation the run did not get to -> reason
     sacrificial: list[dict[str, Any]] = field(default_factory=list)
+    creatable: set[str] = field(default_factory=set)                   # types the stage could create an object of
+    ignored: dict[str, set[str]] = field(default_factory=dict)         # type -> list fields that change by themselves
     surprise: dict[str, Any] | None = None
-    tag_seq: int = 0                                          # counter for sacrificial run tags
+    tag_seq: int = 0                                                   # counter for throwaway run tags
 
 
-def _shape(body: Any) -> tuple[str, ...]:
-    """Set of leaf paths of a JSON body."""
-    return tuple(sorted({path for path, _ in leaves(body)}))
+@dataclass(frozen=True)
+class _Throwaway:
+    """An object created only to test the reads of its type."""
+
+    resource: str
+    object_id: str
+    id_param: str | None
+    actor: str
+    session_id: str
+    sequence: str                              # build sequence it was created in
+    event_id: str
+    run_tag: str
+    sent: Any                                  # body it was created with
+    reply: Any                                 # create reply
 
 
-def _leaf_map(body: Any) -> dict[str, Any]:
-    """Leaf path -> value; repeated list paths keep their values in order."""
-    result: dict[str, Any] = {}
-    for path, value in leaves(body):
-        result.setdefault(path, []).append(value)
-    return result
+def _unreached(ctx: RunContext, result: Any) -> str | None:
+    """Why a request was not sent, or None when it was."""
+    if ctx.control is not None and ctx.control.snapshot().stopped:
+        return "stopped"
+    if result.actor_unavailable or (result.response is not None and result.response.gateway_verdict == "dry_run"):
+        return "actor_unavailable"
+    if result.response is not None and "budget" in str(result.response.gateway_reason or ""):
+        return "budget_exhausted"
+    return None
 
 
-def _protected(resource: str, planted: list[Mapping[str, Any]], types: Mapping[str, Any]) -> set[str]:
-    """Owner, tenant and state fields of a type: never masked."""
-    names = set((types.get(resource) or {}).get("enum_fields") or ())
-    for obs in planted:
-        if obs["resource"] == resource:
-            names.update(k for k in (obs.get("owner_field"), obs.get("tenant_field")) if k)
-    return names
+def _available(session: SessionManager, rows: list[Mapping[str, Any]], resource: str) -> Mapping[str, Any] | None:
+    """First object of a type whose creator still has a live session."""
+    return next((o for o in rows if o["resource"] == resource and session.is_available(o["creator_actor"], o["creator_session"])), None)
 
 
-async def _get_first(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], recipes: Mapping[str, Any],
-                     planted: list[Mapping[str, Any]], spec_ops: Mapping[str, Any], learned: _Learned) -> None:
-    """Step 1 for every planted type with a recipe."""
-    types = resources.get("types") or {}
-    records = resources.get("operations") or {}
-    for resource in sorted(recipes):
-        recipe = recipes[resource]
-        creator = next((o for o in planted if o["resource"] == resource and session.is_available(o["creator_actor"], o["creator_session"])), None)
-        reads = [op for op in (types.get(resource) or {}).get("item_reads") or ()
-                 if records[op].get("item_param") is not None
-                 and set(records[op]["path_params"]) <= {records[op]["item_param"], *recipe["tenant_path_params"]}]
-        if creator is None or not reads:
-            continue
-        actor, session_id = creator["creator_actor"], creator["creator_session"]
-        tenant_values = {p: session.inventory.actors[actor].tenant for p in recipe["tenant_path_params"]}
-        learned.tag_seq += 1
-        tag = run_tag(ctx.run_id, f"{actor}-s", learned.tag_seq)
-        draft = fill_body(spec_ops[recipe["create_op"]], run_tag=tag, har_template=None)
-        body = recipe["body_template"]
-        if isinstance(body, dict) and recipe.get("tag_path") in body:
-            body = {**body, recipe["tag_path"]: tag}
-        elif body is None:
-            body = draft.body
-        errors = pattern_errors(spec_ops[recipe["create_op"]], body)
-        if errors:
-            learned.sacrificial.append({"resource": resource, "object_id": None, "event_id": None,
-                                        "status": None, "reason": "request_body_pattern_error",
-                                        "field_errors": errors})
-            continue
-        sequence = session.next_build_sequence(STAGE)
-        created = await session.send(stage=STAGE, operation_id=recipe["create_op"], actor=actor, session_id=session_id,
-                                     step={"sequence_id": sequence, "step_idx": 0}, path_values=tenant_values, body=body)
-        new_id = object_id(created.json(), recipe.get("id_param"), created.response.headers if created.response else None) if created.ok else None
-        learned.sacrificial.append({"resource": resource, "object_id": new_id, "event_id": created.event_id, "status": created.status})
-        if new_id is None:
-            for op in reads:
-                learned.tags.setdefault(op, {"tag": "unknown", "source": "learned", "reason": "no_sacrificial_object",
-                                             "evidence": [e for e in [created.event_id] if e], "trust_level": "low"})
-            continue
-        protected = _protected(resource, planted, types)
-        for op in sorted(reads):
-            values = {**tenant_values, records[op]["item_param"]: new_id}
-            first = await session.send(stage=STAGE, operation_id=op, actor=actor, session_id=session_id,
-                                       step={"sequence_id": sequence, "step_idx": 1}, path_values=values)
-            second = await session.send(stage=STAGE, operation_id=op, actor=actor, session_id=session_id,
-                                        step={"sequence_id": sequence, "step_idx": 2}, path_values=values)
-            evidence = [e for e in (created.event_id, first.event_id, second.event_id) if e]
-            if not (first.ok and second.ok):
-                learned.tags[op] = {"tag": "unknown", "source": "learned", "reason": "read_failed",
-                                    "evidence": evidence, "trust_level": "low"}
-                continue
-            a, b = _leaf_map(first.json()), _leaf_map(second.json())
-            differing = sorted(path for path in set(a) | set(b) if a.get(path) != b.get(path))
-            unstable_fields = sorted(p for p in differing if any(part.replace("[]", "") in protected for part in p.split(".")))
-            unstable = _shape(first.json()) != _shape(second.json()) or bool(unstable_fields)
-            learned.masks[op] = {"masked_paths": [p for p in differing if p not in unstable_fields],
-                                 "baseline_unstable": unstable, "unstable_paths": unstable_fields,
-                                 "protected_fields": sorted(protected), "resource": resource}
-            learned.tags[op] = {"tag": "unknown" if unstable else "read", "source": "learned",
-                                "reason": "baseline_unstable" if unstable else "two_reads_stable",
-                                "evidence": evidence, "trust_level": "medium"}
+def _stable_fields(obj: _Throwaway, bodies: list[Any], entry: Mapping[str, Any] | None, states: list[str], actor: Any) -> StableFields:
+    """Fields of the object that no read may change, with its owner and tenant fields as any reply names them."""
+    parties: set[str] = set()
+    shown = [(locate(body, obj.object_id, obj.id_param) or ("", body))[1] for body in (obj.reply, *bodies)]
+    for node in (*shown, entry):
+        if isinstance(node, Mapping):
+            parties.update(owner_fields(node, actor.identifiers))
+            tenant_key, _ = tenant_field(node, actor.tenant)
+            parties.update([tenant_key] if tenant_key else [])
+    ids = {key for node in shown if isinstance(node, Mapping) for key, value in node.items()
+           if str(value) == obj.object_id and key in {obj.id_param, "id", "ID", "Id", "uuid", "_id"}}
+    return StableFields(created=frozenset({path for path, _ in leaves(obj.sent) if path} | ids),
+                        parties=frozenset(parties - ids), states=frozenset(states))
 
 
-def unfillable_gets(resources: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """GETs whose object id travels outside the path: never sent until the request filler places such ids."""
-    out = []
-    for op, record in sorted((resources.get("operations") or {}).items()):
-        if record.get("method") != "GET":
-            continue
-        ref = record.get("object_ref")
-        if (ref and ref.get("in") != "path") or (ref is None and record.get("target_inputs")):
-            out.append({"operation_id": op, "reason": "object_ref_not_fillable",
-                        "object_ref": ref, "target_inputs": list(record.get("target_inputs") or ())})
-    return out
+def _shows(body: Any, obj: _Throwaway) -> bool:
+    """True when a reply carries the object's id or its run tag."""
+    return locate(body, obj.object_id, obj.id_param) is not None or any(obj.run_tag in str(value) for _, value in leaves(body))
 
 
-async def _snapshot(session: SessionManager, resources: Mapping[str, Any], planted: list[Mapping[str, Any]],
-                    masks: Mapping[str, Any]) -> dict[str, Any]:
-    """Per planted type: ids in the creator's list and a masked hash of each planted entry."""
+async def _throwaway(ctx: RunContext, session: SessionManager, recipe: Mapping[str, Any], creator: Mapping[str, Any],
+                     spec_ops: Mapping[str, Any], learned: _Learned) -> tuple[_Throwaway | None, str | None]:
+    """Create one object from a recipe; returns it, or None and why the run could not reach the create."""
+    resource, actor, session_id = recipe["resource"], creator["creator_actor"], creator["creator_session"]
+    learned.tag_seq += 1
+    tag = run_tag(ctx.run_id, f"{actor}-s", learned.tag_seq)
+    body = recipe["body_template"]
+    if isinstance(body, dict) and recipe.get("tag_path") in body:
+        body = {**body, recipe["tag_path"]: tag}
+    elif body is None:
+        body = fill_body(spec_ops[recipe["create_op"]], run_tag=tag, har_template=None).body
+    errors = pattern_errors(spec_ops[recipe["create_op"]], body)
+    if errors:
+        learned.sacrificial.append({"resource": resource, "object_id": None, "event_id": None, "status": None,
+                                    "reason": "request_body_pattern_error", "field_errors": errors})
+        return None, None
+    sequence = session.next_build_sequence(STAGE)
+    tenant = session.inventory.actors[actor].tenant
+    created = await session.send(stage=STAGE, operation_id=recipe["create_op"], actor=actor, session_id=session_id,
+                                 step={"sequence_id": sequence, "step_idx": 0},
+                                 path_values={p: tenant for p in recipe["tenant_path_params"]}, body=body)
+    new_id = object_id(created.json(), recipe.get("id_param"), created.response.headers, sent=body) if created.ok and created.response else None
+    learned.sacrificial.append({"resource": resource, "object_id": new_id, "event_id": created.event_id, "status": created.status})
+    if new_id is None:
+        return None, _unreached(ctx, created)
+    learned.creatable.add(resource)
+    return _Throwaway(resource, new_id, recipe.get("id_param"), actor, session_id, sequence, str(created.event_id), tag, body, created.json()), None
+
+
+async def _snapshot(session: SessionManager, resources: Mapping[str, Any], known: list[Mapping[str, Any]]) -> dict[str, Any]:
+    """Per type of ``known``: size of its creator's list, and the ids and values of the known objects in it."""
     types = resources.get("types") or {}
     snap: dict[str, Any] = {}
-    for resource in sorted({o["resource"] for o in planted}):
-        owner = next((o for o in planted if o["resource"] == resource and session.is_available(o["creator_actor"], o["creator_session"])), None)
+    for resource in sorted({o["resource"] for o in known}):
+        owner = _available(session, known, resource)
         list_op = (types.get(resource) or {}).get("snapshot_pair", {}).get("collection_get")
         if owner is None or list_op is None:
             continue
@@ -163,71 +160,203 @@ async def _snapshot(session: SessionManager, resources: Mapping[str, Any], plant
                                     session_id=owner["creator_session"], path_values=params)
         if not result.ok:
             continue
-        masked = {p for m in masks.values() if m.get("resource") == resource for p in m["masked_paths"]}
         entries = list_entries(result.json())
-        ids = []
-        content = {}
-        for obs in planted:
-            if obs["resource"] != resource:
-                continue
-            entry = find_entry(entries, obs["object_id"], obs.get("id_param"))
-            if entry is not None:
-                ids.append(obs["object_id"])
-                content[obs["object_id"]] = canonical_fingerprint({k: v for k, v in entry.items() if k not in masked})
-        snap[resource] = {"planted_ids": sorted(ids), "count": len(entries), "content": content}
+        content = {o["object_id"]: leaf_map(entry) for o in known if o["resource"] == resource
+                   and (entry := find_entry(entries, o["object_id"], o.get("id_param"))) is not None}
+        snap[resource] = {"planted_ids": sorted(content), "count": len(entries), "content": content}
     return snap
 
 
-def _effect(before: Mapping[str, Any], after: Mapping[str, Any]) -> str | None:
-    """Tag implied by a change between two snapshots, or None when nothing changed."""
-    tag = None
-    for resource in sorted(set(before) | set(after)):
-        b, a = before.get(resource), after.get(resource)
-        if b is None or a is None:
+async def _surprise(session: SessionManager, learned: _Learned, operation_id: str, evidence: list[str]) -> None:
+    """Record damage outside the object under test, with a liveness check of every session."""
+    ready = await session.ready_check(stage=STAGE)
+    learned.surprise = {"operation_id": operation_id, "evidence": evidence, "ready_check": ready}
+
+
+async def _get_first(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], recipes: Mapping[str, Any],
+                     created: list[Mapping[str, Any]], spec_ops: Mapping[str, Any], learned: _Learned) -> None:
+    """Step 1: every GET with its object id in the path, type by type."""
+    records = resources.get("operations") or {}
+    states = {name: list(entry.get("enum_fields") or ()) for name, entry in (resources.get("types") or {}).items()}
+    known = list(created)
+    for resource in sorted(recipes):
+        recipe = recipes[resource]
+        reads = sorted(op for op, r in records.items() if r["type"] == resource and r["method"] == "GET" and object_in_path(r)
+                       and not {op, f"GET {r['route_template']}"} & session.tagbook.excluded
+                       and set(r["path_params"]) <= {r["item_param"], *recipe["tenant_path_params"]})
+        creator = _available(session, created, resource)
+        if not reads or creator is None:
+            learned.unreached.update({op: "actor_unavailable" for op in reads})
             continue
-        if set(b["planted_ids"]) - set(a["planted_ids"]) or a["count"] < b["count"]:
-            return "terminal"
-        if a["count"] > b["count"]:
-            tag = tag or "create"
-        if any(a["content"].get(i) != b["content"].get(i) for i in a["planted_ids"]):
-            tag = "mutate"
-    return tag
+        obj: _Throwaway | None = None
+        before: dict[str, Any] = {}
+        for op in reads:
+            if learned.surprise is not None:
+                learned.unreached[op] = "stopped"
+                continue
+            if obj is None:
+                obj, reason = await _throwaway(ctx, session, recipe, creator, spec_ops, learned)
+                if obj is None:
+                    learned.unreached.update({o: reason for o in reads if reason and o not in learned.tags and o not in learned.unverified})
+                    break
+                known.append({"resource": resource, "object_id": obj.object_id, "id_param": obj.id_param,
+                              "creator_actor": obj.actor, "creator_session": obj.session_id})
+                first_look, before = await _snapshot(session, resources, known), await _snapshot(session, resources, known)
+                for name, paths in snapshot_noise(first_look, before).items():
+                    learned.ignored.setdefault(name, set()).update(paths)
+            before = await _test_read(ctx, session, resources, op, obj, before, known, states.get(resource, []), learned)
+            if (learned.tags.get(op) or {}).get("tag") not in (None, "read"):
+                known = [o for o in known if (o["resource"], o["object_id"]) != (resource, obj.object_id)]
+                obj = None
 
 
-async def _no_target_gets(session: SessionManager, resources: Mapping[str, Any], planted: list[Mapping[str, Any]],
+async def _test_read(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], op: str, obj: _Throwaway,
+                     before: dict[str, Any], known: list[Mapping[str, Any]], states: list[str], learned: _Learned) -> dict[str, Any]:
+    """Run one GET twice on ``obj`` and record its tag, or why it has none; returns the list snapshot taken afterwards."""
+    record = resources["operations"][op]
+    actor = session.inventory.actors[obj.actor]
+    values = {**{p: actor.tenant for p in record["path_params"]}, record["item_param"]: obj.object_id}
+    replies = []
+    for step in (1, 2):
+        replies.append(await session.send(stage=STAGE, operation_id=op, actor=obj.actor, session_id=obj.session_id,
+                                          step={"sequence_id": obj.sequence, "step_idx": step}, path_values=values))
+    first, second = replies
+    after = await _snapshot(session, resources, known)
+    evidence = [obj.event_id, *(r.event_id for r in replies if r.event_id)]
+    entry = (before.get(obj.resource) or {}).get("content", {}).get(obj.object_id)
+    stable = _stable_fields(obj, [r.json() for r in replies if r.ok], {k: v[0] for k, v in entry.items()} if entry else None, states, actor)
+    comparison = None
+    prefix = (locate(first.json(), obj.object_id, obj.id_param) or ("", None))[0]
+    if first.ok and second.ok:
+        comparison = compare_reads(first.json(), second.json(), stable.under(prefix))
+        inner = {path[len(prefix) + 1:] if prefix and path.startswith(f"{prefix}.") else path for path in comparison.masked}
+        learned.ignored.setdefault(obj.resource, set()).update(inner)
+    on_lists = _effect(before, after, own=(obj.resource, obj.object_id), ignored=learned.ignored, stable=stable)
+    vanished = "terminal_planted" if first.ok and second.status in GONE else None
+    effect = most_restrictive([on_lists, vanished, comparison.effect if comparison else None])
+    if comparison is None and effect is None:
+        failed = second if first.ok else first
+        reason = _unreached(ctx, failed)
+        if reason is not None:
+            learned.unreached[op] = reason
+        else:
+            learned.unverified[op] = failed.status
+        return after
+    if comparison is not None:
+        shown = dict(leaves(first.json()))
+        learned.masks[op] = {
+            "masked_paths": list(comparison.masked), "unstable_paths": list(comparison.changed),
+            "baseline_unstable": bool(comparison.changed) or not comparison.same_shape,
+            "protected_fields": sorted(stable.created | stable.parties | stable.states), "resource": obj.resource,
+            "created_value_differs": sorted(
+                path for path, value in leaves(obj.sent)
+                if (at := f"{prefix}.{path}" if prefix else path) in shown and keyed_hash(shown[at], ctx.run_key) != keyed_hash(value, ctx.run_key)),
+        }
+    learned.tags[op] = {"tag": effect or "read", "source": "learned", "reason": "effect_observed" if effect else "two_reads_stable",
+                        "evidence": evidence, "trust_level": "medium",
+                        "shows_object": first.ok and _shows(first.json(), obj)}
+    if effect == "terminal":
+        await _surprise(session, learned, op, evidence)
+    return after
+
+
+async def _confirm(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], created: list[Mapping[str, Any]],
+                   learned: _Learned) -> None:
+    """Step 2: read back what S4 created; found objects become binding observations, the rest is reported."""
+    records = resources.get("operations") or {}
+    identifiers = {label: tuple(actor.identifiers) for label, actor in session.inventory.actors.items()}
+    for resource in sorted({row["resource"] for row in created}):
+        rows = [row for row in created if row["resource"] == resource]
+        pair = (resources["types"].get(resource) or {}).get("snapshot_pair") or {}
+        item_reads = sorted((op for op, tag in learned.tags.items() if tag["tag"] == "read" and tag.get("shows_object")
+                             and records[op]["type"] == resource), key=lambda op: (op != pair.get("item_get"), op))
+        list_op = pair.get("collection_get")
+        lists: dict[tuple[str, str], Any] = {}
+        found: list[Readback] = []
+        misses: list[str] = []
+        both: list[str] | None = None
+        for row in rows:
+            actor, session_id = row["creator_actor"], row["creator_session"]
+            tenant = session.inventory.actors[actor].tenant
+            sequence = session.next_build_sequence(STAGE)
+            shown: dict[str, Any] = {}
+            events: list[str] = []
+            missed = "not_observable"
+            if list_op is not None:
+                if (actor, session_id) not in lists:
+                    lists[actor, session_id] = await session.send(
+                        stage=STAGE, operation_id=list_op, actor=actor, session_id=session_id, step={"sequence_id": sequence, "step_idx": 0},
+                        path_values={p: tenant for p in records[list_op]["path_params"]})
+                listed = lists[actor, session_id]
+                missed = _unreached(ctx, listed) or missed
+                entry = find_entry(list_entries(listed.json()), row["object_id"], row.get("id_param")) if listed.ok else None
+                if entry is not None:
+                    shown.update(entry)
+                    events.append(listed.event_id)
+            if item_reads:
+                record = records[item_reads[0]]
+                reply = await session.send(
+                    stage=STAGE, operation_id=item_reads[0], actor=actor, session_id=session_id, step={"sequence_id": sequence, "step_idx": 1},
+                    path_values={**{p: tenant for p in record["path_params"]}, record["item_param"]: row["object_id"]})
+                missed = _unreached(ctx, reply) or missed
+                node = locate(reply.json(), row["object_id"], row.get("id_param")) if reply.ok else None
+                tagged = reply.ok and any(row["run_tag"] in str(value) for _, value in leaves(reply.json()))
+                if node is not None or tagged:
+                    shown.update(node[1] if node is not None else reply.json() if isinstance(reply.json(), dict) else {})
+                    events.append(reply.event_id)
+            if not events:
+                misses.append(missed)
+                continue
+            if len(events) == 2 and both is None:
+                both = [row["producing_event_id"], *events]
+            found.append(Readback(row, shown, tuple(events)))
+        learned.planted.extend(observe(found, identifiers, ctx.run_key))
+        if both is not None:
+            learned.feedback.append({"resource": resource, "fact": "snapshot_pair_confirmed", "collection_get": list_op,
+                                     "item_get": item_reads[0], "evidence": both})
+        if not found:
+            learned.unplanted.append({"operation_id": rows[0]["create_op"], "resource": resource, "reason": sorted(misses)[0],
+                                      "reasons": sorted(set(misses))})
+
+
+async def _no_target_gets(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], planted: list[Mapping[str, Any]],
                           learned: _Learned) -> None:
-    """Step 2: run each sendable GET without an object target once, between snapshots."""
+    """Step 3: run each sendable GET without an object target once, between snapshots."""
     candidates = sorted(op for op in resources.get("operations") or {} if session.tagbook.no_target_get(op))
-    before = await _snapshot(session, resources, planted, learned.masks)
+    if learned.surprise is not None:
+        learned.unreached.update({op: "stopped" for op in candidates})
+        return
+    before = await _snapshot(session, resources, planted)
     viewers = [(a, s) for a in session.actors() for s in session.sessions(a) if session.is_available(a, s)]
-    for op in candidates:
+    for n, op in enumerate(candidates):
         evidence: list[str] = []
-        got_2xx = False
+        result = None
         for actor, session_id in viewers or [(ANONYMOUS, None)]:
             result = await session.send(stage=STAGE, operation_id=op, actor=actor, session_id=session_id)
             if result.event_id:
                 evidence.append(result.event_id)
             if result.ok:
-                got_2xx = True
                 break
-        after = await _snapshot(session, resources, planted, learned.masks)
-        effect = _effect(before, after)
+        after = await _snapshot(session, resources, planted)
+        effect = _effect(before, after, ignored=learned.ignored)
         before = after
         if effect is not None:
             learned.tags[op] = {"tag": effect, "source": "learned", "reason": "changed_lists", "evidence": evidence, "trust_level": "medium"}
             if effect == "terminal":
-                ready = await session.ready_check(stage=STAGE)
-                learned.surprise = {"operation_id": op, "evidence": evidence, "ready_check": ready}
+                await _surprise(session, learned, op, evidence)
+                learned.unreached.update({later: "stopped" for later in candidates[n + 1:]})
                 return
-        elif got_2xx:
+        elif result.ok:
             learned.tags[op] = {"tag": "read", "source": "learned", "reason": "no_change", "evidence": evidence, "trust_level": "medium"}
+        elif (reason := _unreached(ctx, result)) is not None:
+            learned.unreached[op] = reason
         else:
-            learned.unverified.append(op)
+            learned.unverified[op] = result.status
 
 
 async def _visibility(session: SessionManager, resources: Mapping[str, Any], planted: list[Mapping[str, Any]],
                       learned: _Learned) -> None:
-    """Step 3: who sees which planted object in each list read of its type, and with which keys."""
+    """Step 4: who sees which planted object in each list read of its type, and with which keys."""
     types = resources.get("types") or {}
     records = resources.get("operations") or {}
     for resource in sorted({o["resource"] for o in planted}):
@@ -266,47 +395,70 @@ async def _visibility(session: SessionManager, resources: Mapping[str, Any], pla
 
 
 async def _infer(ctx: RunContext, session: SessionManager, resources: Mapping[str, Any], recipes: Mapping[str, Any],
-                 planted: list[Mapping[str, Any]], spec_ops: Mapping[str, Any]) -> tuple[_Learned, dict[str, Any]]:
-    """Run the three steps in order."""
+                 created: list[Mapping[str, Any]], spec_ops: Mapping[str, Any]) -> tuple[_Learned, dict[str, Any]]:
+    """Run the four steps in order."""
     learned = _Learned()
     ready = await session.ready_check(stage=STAGE)
     session.announce(ready, ctx.progress)
     if ctx.isolation_mode != "read_only":
-        ctx.progress.update(done=1, total=3, label="step get-first")
-        await _get_first(ctx, session, resources, recipes, planted, spec_ops, learned)
-    ctx.progress.update(done=2, total=3, label="step no-target GETs")
-    await _no_target_gets(session, resources, planted, learned)
+        ctx.progress.update(done=1, total=4, label="step get-first")
+        await _get_first(ctx, session, resources, recipes, created, spec_ops, learned)
+        ctx.progress.update(done=2, total=4, label="step confirm objects")
+        await _confirm(ctx, session, resources, created, learned)
+    planted = [asdict(obs) for obs in learned.planted]
+    ctx.progress.update(done=3, total=4, label="step no-target GETs")
+    await _no_target_gets(ctx, session, resources, planted, learned)
     if learned.surprise is None:
-        ctx.progress.update(done=3, total=3, label="step list visibility")
+        ctx.progress.update(done=4, total=4, label="step list visibility")
         await _visibility(session, resources, planted, learned)
+    if not ready["live"]:
+        for op, record in (resources.get("operations") or {}).items():
+            if object_in_path(record):
+                learned.unreached.setdefault(op, "actor_unavailable")
     return learned, ready
 
 
 def stage_infer(ctx: RunContext) -> StageResult:
-    """Classify the reads the F1 probes need and observe list visibility."""
+    """Classify the reads the probes need, confirm the created objects and observe list visibility."""
     artifacts = Path(ctx.run_dir) / "artifacts"
     out = artifacts_dir(ctx.run_dir, "infer")
     resources = read_json(artifacts / "resources.json", {})
     recipes = (read_json(artifacts / "plant" / "recipes.json", {}) or {}).get("recipes", {})
-    planted = read_jsonl(artifacts / "plant" / "planted.jsonl")
+    created = read_jsonl(artifacts / "plant" / "created.jsonl")
     session = session_for(ctx)
-    spec_ops = {op.operation_id: op for op in load_spec(ctx.inputs["openapi"]).operations}
-    learned, ready = run_async(ctx, _infer(ctx, session, resources, recipes, planted, spec_ops))
+    operations = load_spec(ctx.inputs["openapi"]).operations
+    spec_ops = {op.operation_id: op for op in operations}
+    learned, ready = run_async(ctx, _infer(ctx, session, resources, recipes, created, spec_ops))
 
     overlay = write_overlay(out / "tags.json", learned.tags)
+    write_jsonl(out / "planted.jsonl", [asdict(obs) for obs in learned.planted])
+    write_json(out / "unplanted.json", {"unplanted": learned.unplanted})
     write_json(out / "volatile_masks.json", {"masks": dict(sorted(learned.masks.items()))})
     write_jsonl(out / "projections.jsonl", learned.projections)
-    write_jsonl(out / "resource_feedback.jsonl", [])
+    write_jsonl(out / "resource_feedback.jsonl", learned.feedback)
     counts: dict[str, int] = {}
     for entry in learned.tags.values():
         counts[entry["tag"]] = counts.get(entry["tag"], 0) + 1
-    skipped = unfillable_gets(resources)
-    report = {"tags": counts, "unverified_no_target_gets": sorted(learned.unverified), "skipped": skipped,
+    records = resources.get("operations") or {}
+    held = held_back(
+        operations, records, done=(*learned.tags, *learned.unverified), excluded=session.tagbook.excluded,
+        auth=session.inventory.auth_operations(), read_only=ctx.isolation_mode == "read_only",
+        sendable=[op for op in records if session.tagbook.no_target_get(op)], unreached=learned.unreached, creatable=learned.creatable)
+    held_counts = by_reason(held)
+    report = {"tags": counts, "unverified": [{"operation_id": op, "status": status} for op, status in sorted(learned.unverified.items())],
+              "held_back": held, "held_back_by_reason": held_counts, "planted_objects": len(learned.planted),
+              "planted_types": sorted({obs.resource for obs in learned.planted}),
               "sacrificial_objects": learned.sacrificial, "surprise": learned.surprise, "ready_check": ready,
               "writes_classified": False, "tags_hash": overlay["tags_hash"]}
     write_json(out / "infer_report.json", report)
+    if held:
+        ctx.progress.notice(f"held back: {len(held)} of {len(operations)} operations ("
+                            + ", ".join(f"{reason} {n}" for reason, n in held_counts.items()) + ")")
+    if ctx.store is not None:
+        counters = {"skipped_by_config": len(held), "unplanted_operations": len(learned.unplanted)}
+        ctx.store.add_run_counters(run_id=ctx.run_id, counters={name: n for name, n in counters.items() if n})
     return StageResult("infer", outputs={"infer": str(out)},
                        metrics={"learned_tags": len(learned.tags), "read": counts.get("read", 0),
-                                "projections": len(learned.projections), "skipped": len(skipped),
-                                "surprise": learned.surprise is not None,
+                                "planted_objects": len(learned.planted), "projections": len(learned.projections),
+                                "held_back": len(held), "surprise": learned.surprise is not None,
                                 "tags_hash": overlay["tags_hash"]})
