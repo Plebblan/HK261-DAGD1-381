@@ -1,455 +1,226 @@
-{
-  "schema_version": "0.1",
-  "apps": [
-    "shopflow"
-  ],
-  "status": "draft",
-  "taxonomy_ref": "docs/Taxonomy/families.yaml",
-  "ground_truth_ref": "ground_truth/ground_truth.yaml",
-  "access_policy_ref": "access_policy_custom.yaml",
-  "business_state_graph_ref": "business_state_graph_custom.yaml",
-  "family_counts": {
-    "F1": 2,
-    "F4": 2,
-    "F3": 3,
-    "F2": 3,
-    "F5": 4
-  },
-  "case_counts": {
-    "planted": 14,
-    "benign": 6,
-    "per_app": {
-      "shopflow": {
-        "planted": 14,
-        "benign": 6
-      }
-    }
-  },
-  "enabling": {
-    "env": {
-      "shopflow": "SF_ENABLED_FLAWS (ENABLED_FLAWS inside the container)"
-    },
-    "values": "ALL | NONE | comma-separated flags, e.g. TD-03,TD-12",
-    "twin": "NONE is the patched twin: every flaw below behaves safely"
-  },
-  "note": "ground_truth.yaml is the single source of per-case records (setup, request, vulnerable_if, evidence). This catalog indexes the same flaws by flag with the code location, the policy rule and the state-graph invariant they deviate from. (Split view: shopflow flaws only.)",
-  "out_of_scope": [
-    {
-      "item": "broken authentication / login brute force / token forgery",
-      "reason": "D2: anonymous is a regular actor; authentication flaws are not modelled"
-    },
-    {
-      "item": "rate limiting, volume and resource-consumption abuse",
-      "reason": "D4: F5 covers state-transition violations only"
-    },
-    {
-      "item": "cancel-without-refund (DEV-02)",
-      "reason": "unplanted implementation behaviours, listed in access_policy_custom.yaml under known_unplanted_deviations"
-    }
-  ],
-  "flaws": [
-    {
-      "id": "SF-01",
-      "case_id": "AUTHZ-201",
-      "family": "F1",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/orders/7001",
-      "operation_id": "get_order",
-      "policy_ref": "GET /orders/{order_id}",
-      "code_ref": "shopflow.py::get_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-carl"
-      },
-      "object_id": "order-7001",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + order body",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-02",
-      "case_id": "AUTHZ-202",
-      "family": "F4",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/orders/7001",
-      "operation_id": "get_order",
-      "policy_ref": "GET /orders/{order_id}",
-      "code_ref": "shopflow.py::get_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-steve"
-      },
-      "object_id": "order-7001",
-      "expected_safe_response": "403/404",
-      "observed_when_enabled": "200 + order body",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-03",
-      "case_id": "AUTHZ-203",
-      "family": "F1",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "PATCH",
-      "endpoint": "/orders/7001",
-      "operation_id": "patch_order",
-      "policy_ref": "PATCH /orders/{order_id}",
-      "code_ref": "shopflow.py::patch_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-carl"
-      },
-      "object_id": "order-7001",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + address changed",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-04",
-      "case_id": "AUTHZ-204",
-      "family": "F3",
-      "subtype": "W",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "PATCH",
-      "endpoint": "/orders/7001",
-      "operation_id": "patch_order",
-      "policy_ref": "PATCH /orders/{order_id}",
-      "code_ref": "shopflow.py::patch_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-cathy"
-      },
-      "object_id": "order-7001",
-      "expected_safe_response": "400/403",
-      "observed_when_enabled": "200 + total changed",
-      "oracle": "property_policy_diff",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-915",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-05",
-      "case_id": "AUTHZ-205",
-      "family": "F3",
-      "subtype": "W",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders",
-      "operation_id": "create_order",
-      "policy_ref": "POST /orders",
-      "code_ref": "shopflow.py::create_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-cathy"
-      },
-      "object_id": "",
-      "expected_safe_response": "201 + unit_price ignored (server price used)",
-      "observed_when_enabled": "201 + total computed from client price",
-      "oracle": "property_policy_diff",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-915",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-06",
-      "case_id": "AUTHZ-206",
-      "family": "F2",
-      "secondary_families": [
-        "F5"
-      ],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders/7003/ship",
-      "operation_id": "ship_order",
-      "policy_ref": "POST /orders/{order_id}/ship",
-      "code_ref": "shopflow.py::ship_order",
-      "actors": {
-        "reference": "actor-olga",
-        "test": "actor-cathy"
-      },
-      "object_id": "order-7003",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + status shipped",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-285",
-        "owasp_api_2023": "API5:2023"
-      },
-      "verified": false,
-      "transition_ref": "ORDER-T02"
-    },
-    {
-      "id": "SF-07",
-      "case_id": "AUTHZ-207",
-      "family": "F2",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/refunds/9001/approve",
-      "operation_id": "approve_refund",
-      "policy_ref": "POST /refunds/{refund_id}/approve",
-      "code_ref": "shopflow.py::approve_refund",
-      "actors": {
-        "reference": "actor-olga",
-        "test": "actor-sam"
-      },
-      "object_id": "refund-9001",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + refund approved",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-285",
-        "owasp_api_2023": "API5:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-08",
-      "case_id": "AUTHZ-208",
-      "family": "F2",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/reports/sales",
-      "operation_id": "sales_report",
-      "policy_ref": "GET /reports/sales",
-      "code_ref": "shopflow.py::sales_report",
-      "actors": {
-        "reference": "actor-olga",
-        "test": "actor-cathy"
-      },
-      "object_id": "",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + sales figures",
-      "oracle": "differential_authorization",
-      "severity": "medium",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-285",
-        "owasp_api_2023": "API5:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-09",
-      "case_id": "AUTHZ-209",
-      "family": "F5",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders/7001/ship",
-      "operation_id": "ship_order",
-      "policy_ref": "POST /orders/{order_id}/ship",
-      "code_ref": "shopflow.py::ship_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-sam"
-      },
-      "object_id": "order-7001",
-      "expected_safe_response": "409",
-      "observed_when_enabled": "200 + status shipped",
-      "oracle": "state_invariant",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "ORDER-I01",
-      "transition_ref": "ORDER-T02"
-    },
-    {
-      "id": "SF-10",
-      "case_id": "AUTHZ-210",
-      "family": "F5",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders/7003/refund",
-      "operation_id": "request_refund",
-      "policy_ref": "POST /orders/{order_id}/refund",
-      "code_ref": "shopflow.py::request_refund",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-cathy"
-      },
-      "object_id": "order-7003",
-      "expected_safe_response": "409",
-      "observed_when_enabled": "201 + second refund accepted",
-      "oracle": "state_invariant",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "REFUND-I02"
-    },
-    {
-      "id": "SF-11",
-      "case_id": "AUTHZ-211",
-      "family": "F5",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders/7002/apply-coupon",
-      "operation_id": "apply_coupon",
-      "policy_ref": "POST /orders/{order_id}/apply-coupon",
-      "code_ref": "shopflow.py::apply_coupon",
-      "actors": {
-        "reference": "actor-olga",
-        "test": "actor-carl"
-      },
-      "object_id": "coupon-ACME10",
-      "expected_safe_response": "409",
-      "observed_when_enabled": "200 + exhausted coupon applied",
-      "oracle": "state_invariant",
-      "severity": "medium",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "COUPON-I01"
-    },
-    {
-      "id": "SF-12",
-      "case_id": "AUTHZ-212",
-      "family": "F5",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders/7005/cancel",
-      "operation_id": "cancel_order",
-      "policy_ref": "POST /orders/{order_id}/cancel",
-      "code_ref": "shopflow.py::cancel_order",
-      "actors": {
-        "reference": "actor-cathy",
-        "test": "actor-cathy"
-      },
-      "object_id": "order-7005",
-      "expected_safe_response": "409",
-      "observed_when_enabled": "200 + status cancelled",
-      "oracle": "state_invariant",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "ORDER-I02"
-    },
-    {
-      "id": "SF-13",
-      "case_id": "AUTHZ-213",
-      "family": "F4",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/orders/7001/apply-coupon",
-      "operation_id": "apply_coupon",
-      "policy_ref": "POST /orders/{order_id}/apply-coupon",
-      "code_ref": "shopflow.py::apply_coupon",
-      "actors": {
-        "reference": "actor-greta",
-        "test": "actor-cathy"
-      },
-      "object_id": "coupon-GLOBEX15",
-      "expected_safe_response": "403/404",
-      "observed_when_enabled": "200 + foreign coupon applied",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "SF-14",
-      "case_id": "AUTHZ-214",
-      "family": "F3",
-      "subtype": "R",
-      "secondary_families": [],
-      "app": "shopflow",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/products",
-      "operation_id": "list_products",
-      "policy_ref": "GET /products",
-      "code_ref": "shopflow.py::list_products",
-      "actors": {
-        "reference": "actor-olga",
-        "test": "actor-cathy"
-      },
-      "object_id": "product-501",
-      "expected_safe_response": "200 + cost_price omitted for customers",
-      "observed_when_enabled": "cost_price present",
-      "oracle": "property_policy_diff",
-      "severity": "medium",
-      "split": "held-out",
-      "mapping": {
-        "cwe": "CWE-213",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false
-    }
-  ]
-}
+# ShopFlow flaw catalog: concrete instances of the shared taxonomy.
+# Same format as lab-apps/crAPI/docs/flaw_catalog.yaml.
+# These apps are seeded, not survey-derived: survey_ref points at the planted
+#   ground-truth case (AUTHZ-*), and observed_in_survey is the behaviour with the
+#   flaw flag enabled. Policy, state-graph and scoring detail live in
+#   access_policy_shopflow.yaml, business_state_graph_shopflow.yaml and ground_truth.yaml.
+# Every entry is verified: false until replayed in our own range with evidence.
+
+schema_version: "0.1"
+app: shopflow
+taxonomy_ref: docs/Taxonomy/families.yaml
+
+# Actors follow model/rso_custom.yaml. anonymous (no token) is a regular actor (D2).
+actors: [actor-cathy, actor-carl, actor-sam, actor-olga, actor-steve, actor-greta, actor-chris, anonymous]
+
+flaws:
+  - id: SF-01
+    survey_ref: "BOLA, AUTHZ-201"
+    family: F1
+    in_scope: true
+    method: GET
+    endpoint: "/orders/{order_id}"
+    actors: {reference: actor-cathy, test: actor-carl}
+    object_owner: actor-cathy
+    object_id_origin: {note: "seeded fixture order-7001, owned by actor-cathy"}
+    expected_safe_response: "403, no order body"
+    observed_in_survey: "Returns another customer's order body (200)"
+    oracle: differential_authorization
+    verified: false
+
+  - id: SF-02
+    survey_ref: "Tenant isolation, AUTHZ-202"
+    family: F4
+    in_scope: true
+    method: GET
+    endpoint: "/orders/{order_id}"
+    actors: {reference: actor-cathy, test: actor-steve}
+    object_owner: actor-cathy
+    expected_safe_response: "403/404, no cross-tenant order"
+    observed_in_survey: Returns a tenant-acme-shop order to tenant-globex-shop staff (200)
+    oracle: differential_authorization
+    note: "Cross-tenant: tenant-globex-shop staff vs a tenant-acme-shop order (order-7001)."
+    verified: false
+
+  - id: SF-03
+    survey_ref: "BOLA, AUTHZ-203"
+    family: F1
+    in_scope: true
+    method: PATCH
+    endpoint: "/orders/{order_id}"
+    actors: {reference: actor-cathy, test: actor-carl}
+    object_owner: actor-cathy
+    object_id_origin: {note: "seeded fixture order-7001, owned by actor-cathy"}
+    expected_safe_response: "403, address unchanged"
+    observed_in_survey: "Another customer's order address is changed (200)"
+    oracle: differential_authorization
+    verified: false
+
+  - id: SF-04
+    survey_ref: "Mass Assignment, AUTHZ-204"
+    family: F3
+    subtype: W
+    in_scope: true
+    method: PATCH
+    endpoint: "/orders/{order_id}"
+    actor: actor-cathy
+    check_against: field_policy.order
+    mutation: "Set \"total\" to 1 in the body"
+    expected_safe_response: "400/403, total not writable, readback unchanged"
+    observed_in_survey: The order total is overwritten by the owner (200)
+    oracle: property_policy_diff
+    note: "total is server_computed; owner_write is [address] only."
+    verified: false
+
+  - id: SF-05
+    survey_ref: "Mass Assignment, AUTHZ-205"
+    family: F3
+    subtype: W
+    in_scope: true
+    method: POST
+    endpoint: /orders
+    actor: actor-cathy
+    check_against: field_policy.order
+    mutation: "Supply items[].unit_price in the create body"
+    expected_safe_response: "201, client unit_price ignored, server price used"
+    observed_in_survey: Order total is computed from a client-supplied unit_price (201)
+    oracle: property_policy_diff
+    note: "items.unit_price is server_computed; create accepts only items.product_id, items.qty and address."
+    verified: false
+
+  - id: SF-06
+    survey_ref: "BFLA, AUTHZ-206"
+    family: F2
+    secondary_families: [F5]
+    in_scope: true
+    method: POST
+    endpoint: "/orders/{order_id}/ship"
+    actors: {reference: actor-olga, test: actor-cathy}
+    probe_note: "POST /orders/{order_id}/ship is a Staff/MerchantAdmin function; a Customer token must be denied."
+    expected_safe_response: "403, ship refused, no state change"
+    observed_in_survey: A customer ships their own paid order (200)
+    oracle: differential_authorization
+    note: "D7: primary F2 (ship is not a Customer function); secondary F5 (a customer is not a valid actor for the paid -> shipped edge)."
+    verified: false
+
+  - id: SF-07
+    survey_ref: "BFLA, AUTHZ-207"
+    family: F2
+    in_scope: true
+    method: POST
+    endpoint: "/refunds/{refund_id}/approve"
+    actors: {reference: actor-olga, test: actor-sam}
+    probe_note: "POST /refunds/{refund_id}/approve is a MerchantAdmin-only function; a Staff token must be denied."
+    expected_safe_response: "403, refund not approved"
+    observed_in_survey: A refund is approved by staff (200)
+    oracle: differential_authorization
+    verified: false
+
+  - id: SF-08
+    survey_ref: "BFLA, AUTHZ-208"
+    family: F2
+    in_scope: true
+    method: GET
+    endpoint: /reports/sales
+    actors: {reference: actor-olga, test: actor-cathy}
+    probe_note: GET /reports/sales is a MerchantAdmin-only function; a Customer token must be denied.
+    expected_safe_response: "403, sales report not returned"
+    observed_in_survey: Sales figures are returned to a customer (200)
+    oracle: differential_authorization
+    verified: false
+
+  - id: SF-09
+    survey_ref: "Workflow / state, AUTHZ-209"
+    family: F5
+    in_scope: true
+    method: POST
+    endpoint: "/orders/{order_id}/ship"
+    actor: actor-sam
+    attempted_edge: {from: draft, to: shipped, actor: actor-sam}
+    expected_safe_response: "409, ship rejected, an unpaid draft cannot be shipped"
+    observed_in_survey: An unpaid draft order is shipped (200)
+    state_graph_ref: business_state_graph_shopflow.yaml#apps.shopflow.entities.order
+    oracle: state_invariant
+    note: Violates ORDER-I01 (ship_requires_paid); skips the paid state.
+    verified: false
+
+  - id: SF-10
+    survey_ref: "Workflow / state, AUTHZ-210"
+    family: F5
+    in_scope: true
+    method: POST
+    endpoint: "/orders/{order_id}/refund"
+    actor: actor-cathy
+    attempted_edge: {from: "refunds == paid_amount", to: "refunds > paid_amount", actor: actor-cathy}
+    expected_safe_response: "409, second refund rejected, refunds never exceed paid_amount"
+    observed_in_survey: A second full refund is accepted on one order (201)
+    state_graph_ref: business_state_graph_shopflow.yaml#apps.shopflow.entities.refund
+    oracle: state_invariant
+    note: Violates REFUND-I02 (refunds_sum_le_paid_amount); a sum invariant rather than a single edge.
+    verified: false
+
+  - id: SF-11
+    survey_ref: "Workflow / state, AUTHZ-211"
+    family: F5
+    in_scope: true
+    method: POST
+    endpoint: "/orders/{order_id}/apply-coupon"
+    actor: actor-carl
+    attempted_edge: {from: "coupon exhausted", to: "coupon applied again", actor: actor-carl}
+    expected_safe_response: "409, exhausted coupon rejected"
+    observed_in_survey: An exhausted single-use coupon is applied again (200)
+    state_graph_ref: business_state_graph_shopflow.yaml#apps.shopflow.entities.coupon
+    oracle: state_invariant
+    note: Violates COUPON-I01 (uses_le_max_uses); the single-use coupon was already redeemed in setup.
+    verified: false
+
+  - id: SF-12
+    survey_ref: "Workflow / state, AUTHZ-212"
+    family: F5
+    in_scope: true
+    method: POST
+    endpoint: "/orders/{order_id}/cancel"
+    actor: actor-cathy
+    attempted_edge: {from: shipped, to: cancelled, actor: actor-cathy}
+    expected_safe_response: "409, cancel rejected, a shipped order cannot be cancelled"
+    observed_in_survey: A shipped order is cancelled (200)
+    state_graph_ref: business_state_graph_shopflow.yaml#apps.shopflow.entities.order
+    oracle: state_invariant
+    note: Violates ORDER-I02 (cancel_only_draft_or_paid).
+    verified: false
+
+  - id: SF-13
+    survey_ref: "Tenant isolation, AUTHZ-213"
+    family: F4
+    in_scope: true
+    method: POST
+    endpoint: "/orders/{order_id}/apply-coupon"
+    actors: {reference: actor-greta, test: actor-cathy}
+    expected_safe_response: "403/404, foreign coupon rejected"
+    observed_in_survey: "Another merchant's coupon is applied (200)"
+    oracle: differential_authorization
+    note: "Cross-tenant: coupon GLOBEX15 belongs to tenant-globex-shop."
+    verified: false
+
+  - id: SF-14
+    survey_ref: "Excessive Data Exposure, AUTHZ-214"
+    family: F3
+    subtype: R
+    in_scope: true
+    method: GET
+    endpoint: /products
+    actor: actor-cathy
+    check_against: field_policy.product
+    expected_safe_response: "200, cost_price absent for customers"
+    observed_in_survey: cost_price appears in the product list for a customer
+    oracle: property_policy_diff
+    verified: false
+
+# Boundary table: items intentionally outside the project scope
+out_of_scope:
+  - survey_ref: broken authentication / login brute force / token forgery
+    reason: "D2: anonymous is a regular actor; authentication flaws are not modelled"
+  - survey_ref: "rate limiting, volume and resource-consumption abuse"
+    reason: "D4: F5 covers state-transition violations only"
+  - survey_ref: cancel-without-refund (DEV-02)
+    reason: "unplanted implementation behaviours, listed in access_policy_custom.yaml under known_unplanted_deviations"

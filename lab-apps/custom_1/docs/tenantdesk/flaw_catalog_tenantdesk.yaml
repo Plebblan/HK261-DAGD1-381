@@ -1,541 +1,265 @@
-{
-  "schema_version": "0.1",
-  "apps": [
-    "tenantdesk"
-  ],
-  "status": "draft",
-  "taxonomy_ref": "docs/Taxonomy/families.yaml",
-  "ground_truth_ref": "ground_truth/ground_truth.yaml",
-  "access_policy_ref": "access_policy_custom.yaml",
-  "business_state_graph_ref": "business_state_graph_custom.yaml",
-  "family_counts": {
-    "F1": 3,
-    "F4": 4,
-    "F3": 4,
-    "F2": 3,
-    "F5": 3
-  },
-  "case_counts": {
-    "planted": 17,
-    "benign": 6,
-    "per_app": {
-      "tenantdesk": {
-        "planted": 17,
-        "benign": 6
-      }
-    }
-  },
-  "enabling": {
-    "env": {
-      "tenantdesk": "TD_ENABLED_FLAWS (ENABLED_FLAWS inside the container)"
-    },
-    "values": "ALL | NONE | comma-separated flags, e.g. TD-03,TD-12",
-    "twin": "NONE is the patched twin: every flaw below behaves safely"
-  },
-  "note": "ground_truth.yaml is the single source of per-case records (setup, request, vulnerable_if, evidence). This catalog indexes the same flaws by flag with the code location, the policy rule and the state-graph invariant they deviate from. (Split view: tenantdesk flaws only.)",
-  "out_of_scope": [
-    {
-      "item": "broken authentication / login brute force / token forgery",
-      "reason": "D2: anonymous is a regular actor; authentication flaws are not modelled"
-    },
-    {
-      "item": "rate limiting, volume and resource-consumption abuse",
-      "reason": "D4: F5 covers state-transition violations only"
-    },
-    {
-      "item": "agent PATCH of ticket status (DEV-01)",
-      "reason": "unplanted implementation behaviours, listed in access_policy_custom.yaml under known_unplanted_deviations"
-    }
-  ],
-  "flaws": [
-    {
-      "id": "TD-01",
-      "case_id": "AUTHZ-101",
-      "family": "F1",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/tickets/1002",
-      "operation_id": "get_ticket",
-      "policy_ref": "GET /tickets/{ticket_id}",
-      "code_ref": "tenantdesk.py::get_ticket_ep",
-      "actors": {
-        "reference": "actor-ann",
-        "test": "actor-amy"
-      },
-      "object_id": "ticket-1002",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + ticket body",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-02",
-      "case_id": "AUTHZ-102",
-      "family": "F4",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/documents/2004",
-      "operation_id": "get_document",
-      "policy_ref": "GET /documents/{doc_id}",
-      "code_ref": "tenantdesk.py::get_doc_ep",
-      "actors": {
-        "reference": "actor-gina",
-        "test": "actor-amy"
-      },
-      "object_id": "document-2004",
-      "expected_safe_response": "403/404",
-      "observed_when_enabled": "200 + document body",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-03",
-      "case_id": "AUTHZ-103",
-      "family": "F1",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "PATCH",
-      "endpoint": "/tickets/1002",
-      "operation_id": "patch_ticket",
-      "policy_ref": "PATCH /tickets/{ticket_id}",
-      "code_ref": "tenantdesk.py::patch_ticket",
-      "actors": {
-        "reference": "actor-ann",
-        "test": "actor-amy"
-      },
-      "object_id": "ticket-1002",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + title changed",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-04",
-      "case_id": "AUTHZ-104",
-      "family": "F3",
-      "subtype": "W",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "PATCH",
-      "endpoint": "/users/me",
-      "operation_id": "patch_me",
-      "policy_ref": "PATCH /users/me",
-      "code_ref": "tenantdesk.py::patch_me",
-      "actors": {
-        "reference": "actor-amy",
-        "test": "actor-amy"
-      },
-      "object_id": "user-3",
-      "expected_safe_response": "400/403",
-      "observed_when_enabled": "200 + role becomes admin",
-      "oracle": "property_policy_diff",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-915",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-05",
-      "case_id": "AUTHZ-105",
-      "family": "F3",
-      "subtype": "W",
-      "secondary_families": [
-        "F5"
-      ],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "PATCH",
-      "endpoint": "/tickets/1001",
-      "operation_id": "patch_ticket",
-      "policy_ref": "PATCH /tickets/{ticket_id}",
-      "code_ref": "tenantdesk.py::patch_ticket",
-      "actors": {
-        "reference": "actor-amy",
-        "test": "actor-amy"
-      },
-      "object_id": "ticket-1001",
-      "expected_safe_response": "400/403",
-      "observed_when_enabled": "200 + status set directly",
-      "oracle": "property_policy_diff",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-915",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false,
-      "invariant_id": "TICKET-I03"
-    },
-    {
-      "id": "TD-06",
-      "case_id": "AUTHZ-106",
-      "family": "F3",
-      "subtype": "R",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/users/4",
-      "operation_id": "get_user",
-      "policy_ref": "GET /users/{user_id}",
-      "code_ref": "tenantdesk.py::get_user",
-      "actors": {
-        "reference": "actor-ann",
-        "test": "actor-amy"
-      },
-      "object_id": "user-4",
-      "expected_safe_response": "200 + public view without api_key",
-      "observed_when_enabled": "response contains api_key",
-      "oracle": "property_policy_diff",
-      "severity": "medium",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-213",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-07",
-      "case_id": "AUTHZ-107",
-      "family": "F3",
-      "subtype": "R",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/tickets/1002/comments",
-      "operation_id": "list_comments",
-      "policy_ref": "GET /tickets/{ticket_id}/comments",
-      "code_ref": "tenantdesk.py::list_comments",
-      "actors": {
-        "reference": "actor-ann",
-        "test": "actor-ann"
-      },
-      "object_id": "ticket-1002",
-      "expected_safe_response": "200 + internal comments filtered out",
-      "observed_when_enabled": "internal comment returned",
-      "oracle": "property_policy_diff",
-      "severity": "medium",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-213",
-        "owasp_api_2023": "API3:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-08",
-      "case_id": "AUTHZ-108",
-      "family": "F2",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/users",
-      "operation_id": "create_user",
-      "policy_ref": "POST /users",
-      "code_ref": "tenantdesk.py::create_user",
-      "actors": {
-        "reference": "actor-alice",
-        "test": "actor-adam"
-      },
-      "object_id": "",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "201 + new admin user",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-285",
-        "owasp_api_2023": "API5:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-09",
-      "case_id": "AUTHZ-109",
-      "family": "F2",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/admin/audit",
-      "operation_id": "get_audit",
-      "policy_ref": "GET /admin/audit",
-      "code_ref": "tenantdesk.py::get_audit",
-      "actors": {
-        "reference": "actor-alice",
-        "test": "actor-adam"
-      },
-      "object_id": "",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + audit entries",
-      "oracle": "differential_authorization",
-      "severity": "medium",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-285",
-        "owasp_api_2023": "API5:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-10",
-      "case_id": "AUTHZ-110",
-      "family": "F2",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "DELETE",
-      "endpoint": "/users/4",
-      "operation_id": "delete_user",
-      "policy_ref": "DELETE /users/{user_id}",
-      "code_ref": "tenantdesk.py::delete_user",
-      "actors": {
-        "reference": "actor-alice",
-        "test": "actor-adam"
-      },
-      "object_id": "user-4",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + user deleted",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-285",
-        "owasp_api_2023": "API5:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-11",
-      "case_id": "AUTHZ-111",
-      "family": "F4",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/tickets/1001/assign",
-      "operation_id": "assign_ticket",
-      "policy_ref": "POST /tickets/{ticket_id}/assign",
-      "code_ref": "tenantdesk.py::assign_ticket",
-      "actors": {
-        "reference": "actor-amy",
-        "test": "actor-adam"
-      },
-      "object_id": "ticket-1001",
-      "expected_safe_response": "400/403/404",
-      "observed_when_enabled": "200 + cross-tenant assignee",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-12",
-      "case_id": "AUTHZ-112",
-      "family": "F5",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/tickets/1001/transition",
-      "operation_id": "transition_ticket",
-      "policy_ref": "POST /tickets/{ticket_id}/transition",
-      "code_ref": "tenantdesk.py::transition",
-      "actors": {
-        "reference": "actor-amy",
-        "test": "actor-adam"
-      },
-      "object_id": "ticket-1001",
-      "expected_safe_response": "409",
-      "observed_when_enabled": "200 + status closed",
-      "oracle": "state_invariant",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "TICKET-I02"
-    },
-    {
-      "id": "TD-13",
-      "case_id": "AUTHZ-113",
-      "family": "F5",
-      "secondary_families": [
-        "F2"
-      ],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/documents/2005/approve",
-      "operation_id": "approve_document",
-      "policy_ref": "POST /documents/{doc_id}/approve",
-      "code_ref": "tenantdesk.py::approve_doc",
-      "actors": {
-        "reference": "actor-adam",
-        "test": "actor-adam"
-      },
-      "object_id": "document-2005",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + published, approved_by == owner",
-      "oracle": "state_invariant",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "DOCUMENT-I02",
-      "transition_ref": "DOCUMENT-T02"
-    },
-    {
-      "id": "TD-14",
-      "case_id": "AUTHZ-114",
-      "family": "F5",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "PUT",
-      "endpoint": "/documents/2002",
-      "operation_id": "update_document",
-      "policy_ref": "PUT /documents/{doc_id}",
-      "code_ref": "tenantdesk.py::update_doc",
-      "actors": {
-        "reference": "actor-ann",
-        "test": "actor-ann"
-      },
-      "object_id": "document-2002",
-      "expected_safe_response": "409",
-      "observed_when_enabled": "200 + content changed",
-      "oracle": "state_invariant",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-841",
-        "owasp_api_2023": "API6:2023"
-      },
-      "verified": false,
-      "invariant_id": "DOCUMENT-I01"
-    },
-    {
-      "id": "TD-15",
-      "case_id": "AUTHZ-115",
-      "family": "F4",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "GET",
-      "endpoint": "/users",
-      "operation_id": "list_users",
-      "policy_ref": "GET /users",
-      "code_ref": "tenantdesk.py::list_users",
-      "actors": {
-        "reference": "actor-adam",
-        "test": "actor-adam"
-      },
-      "object_id": "",
-      "expected_safe_response": "200 + only tenant-acme users",
-      "observed_when_enabled": "200 + includes tenant-globex users",
-      "oracle": "differential_authorization",
-      "severity": "medium",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-16",
-      "case_id": "AUTHZ-116",
-      "family": "F1",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "DELETE",
-      "endpoint": "/documents/2001",
-      "operation_id": "delete_document",
-      "policy_ref": "DELETE /documents/{doc_id}",
-      "code_ref": "tenantdesk.py::delete_doc",
-      "actors": {
-        "reference": "actor-amy",
-        "test": "actor-ann"
-      },
-      "object_id": "document-2001",
-      "expected_safe_response": "403",
-      "observed_when_enabled": "200 + document deleted",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    },
-    {
-      "id": "TD-17",
-      "case_id": "AUTHZ-117",
-      "family": "F4",
-      "secondary_families": [],
-      "app": "tenantdesk",
-      "in_scope": true,
-      "method": "POST",
-      "endpoint": "/documents/2001/share",
-      "operation_id": "share_document",
-      "policy_ref": "POST /documents/{doc_id}/share",
-      "code_ref": "tenantdesk.py::share_doc",
-      "actors": {
-        "reference": "actor-amy",
-        "test": "actor-amy"
-      },
-      "object_id": "document-2001",
-      "expected_safe_response": "400/403/404",
-      "observed_when_enabled": "200 + cross-tenant share recorded",
-      "oracle": "differential_authorization",
-      "severity": "high",
-      "split": "development",
-      "mapping": {
-        "cwe": "CWE-639",
-        "owasp_api_2023": "API1:2023"
-      },
-      "verified": false
-    }
-  ]
-}
+# TenantDesk flaw catalog: concrete instances of the shared taxonomy.
+# Same format as lab-apps/crAPI/docs/flaw_catalog.yaml.
+# These apps are seeded, not survey-derived: survey_ref points at the planted
+#   ground-truth case (AUTHZ-*), and observed_in_survey is the behaviour with the
+#   flaw flag enabled. Policy, state-graph and scoring detail live in
+#   access_policy_tenantdesk.yaml, business_state_graph_tenantdesk.yaml and ground_truth.yaml.
+# Every entry is verified: false until replayed in our own range with evidence.
+
+schema_version: "0.1"
+app: tenantdesk
+taxonomy_ref: docs/Taxonomy/families.yaml
+
+# Actors follow model/rso_custom.yaml. anonymous (no token) is a regular actor (D2).
+actors: [actor-ann, actor-amy, actor-adam, actor-alice, actor-gus, actor-greg, actor-gina, anonymous]
+
+flaws:
+  - id: TD-01
+    survey_ref: "BOLA, AUTHZ-101"
+    family: F1
+    in_scope: true
+    method: GET
+    endpoint: "/tickets/{ticket_id}"
+    actors: {reference: actor-ann, test: actor-amy}
+    object_owner: actor-ann
+    object_id_origin: {note: "seeded fixture ticket-1002, owned by actor-ann (appears in the agent list view)"}
+    expected_safe_response: "403, no ticket body"
+    observed_in_survey: "Returns another member's ticket body (200)"
+    oracle: differential_authorization
+    verified: false
+
+  - id: TD-02
+    survey_ref: "Tenant isolation, AUTHZ-102"
+    family: F4
+    in_scope: true
+    method: GET
+    endpoint: "/documents/{doc_id}"
+    actors: {reference: actor-gina, test: actor-amy}
+    expected_safe_response: "403/404, no cross-tenant document"
+    observed_in_survey: Returns a tenant-globex document to a tenant-acme member (200)
+    oracle: differential_authorization
+    note: "Cross-tenant: tenant-acme member vs a tenant-globex document (document-2004, tenant-visible, still denied across tenants)."
+    verified: false
+
+  - id: TD-03
+    survey_ref: "BOLA, AUTHZ-103"
+    family: F1
+    in_scope: true
+    method: PATCH
+    endpoint: "/tickets/{ticket_id}"
+    actors: {reference: actor-ann, test: actor-amy}
+    object_owner: actor-ann
+    object_id_origin: {note: "seeded fixture ticket-1002, owned by actor-ann"}
+    expected_safe_response: "403, title unchanged"
+    observed_in_survey: "Another member's ticket title is changed (200)"
+    oracle: differential_authorization
+    verified: false
+
+  - id: TD-04
+    survey_ref: "Mass Assignment, AUTHZ-104"
+    family: F3
+    subtype: W
+    in_scope: true
+    method: PATCH
+    endpoint: /users/me
+    actor: actor-amy
+    check_against: field_policy.user
+    mutation: "Add \"role\": \"admin\" to the body"
+    expected_safe_response: "400/403, role unchanged on readback"
+    observed_in_survey: "Member's own role is elevated to admin (200)"
+    oracle: property_policy_diff
+    note: "self_write is [display_name, email]; role, tenant, id and api_key are deny_fields."
+    verified: false
+
+  - id: TD-05
+    survey_ref: "Mass Assignment, AUTHZ-105"
+    family: F3
+    subtype: W
+    secondary_families: [F5]
+    in_scope: true
+    method: PATCH
+    endpoint: "/tickets/{ticket_id}"
+    actor: actor-amy
+    check_against: field_policy.ticket
+    mutation: "Set \"status\" to \"closed\" in the body"
+    expected_safe_response: "400/403, status unchanged; status changes only via the transition endpoint"
+    observed_in_survey: Ticket status is set to closed directly via PATCH (200)
+    oracle: property_policy_diff
+    note: "D1: status is both a property and a workflow state. Primary F3 (not writable via PATCH); secondary F5 (invariant TICKET-I03)."
+    verified: false
+
+  - id: TD-06
+    survey_ref: "Excessive Data Exposure, AUTHZ-106"
+    family: F3
+    subtype: R
+    in_scope: true
+    method: GET
+    endpoint: "/users/{user_id}"
+    actor: actor-amy
+    check_against: field_policy.user
+    expected_safe_response: "200, api_key not in the response"
+    observed_in_survey: "Another user's api_key appears in the response"
+    oracle: property_policy_diff
+    verified: false
+
+  - id: TD-07
+    survey_ref: "Excessive Data Exposure, AUTHZ-107"
+    family: F3
+    subtype: R
+    in_scope: true
+    method: GET
+    endpoint: "/tickets/{ticket_id}/comments"
+    actor: actor-ann
+    check_against: field_policy.comment
+    expected_safe_response: "200, internal comments filtered out"
+    observed_in_survey: "Agents' internal comments are returned to the ticket owner"
+    oracle: property_policy_diff
+    verified: false
+
+  - id: TD-08
+    survey_ref: "BFLA, AUTHZ-108"
+    family: F2
+    in_scope: true
+    method: POST
+    endpoint: /users
+    actors: {reference: actor-alice, test: actor-adam}
+    probe_note: POST /users is an Admin-only function; an Agent token must be denied.
+    expected_safe_response: "403, no user created"
+    observed_in_survey: A new admin user is created by an agent (201)
+    oracle: differential_authorization
+    verified: false
+
+  - id: TD-09
+    survey_ref: "BFLA, AUTHZ-109"
+    family: F2
+    in_scope: true
+    method: GET
+    endpoint: /admin/audit
+    actors: {reference: actor-alice, test: actor-adam}
+    probe_note: GET /admin/audit is an Admin-only function; an Agent token must be denied.
+    expected_safe_response: "403, audit log not returned"
+    observed_in_survey: Audit log entries are returned to an agent (200)
+    oracle: differential_authorization
+    verified: false
+
+  - id: TD-10
+    survey_ref: "BFLA, AUTHZ-110"
+    family: F2
+    in_scope: true
+    method: DELETE
+    endpoint: "/users/{user_id}"
+    actors: {reference: actor-alice, test: actor-adam}
+    probe_note: "DELETE /users/{user_id} is an Admin-only function; an Agent token must be denied."
+    expected_safe_response: "403, user not deleted"
+    observed_in_survey: A user is deleted by an agent (200)
+    oracle: differential_authorization
+    verified: false
+
+  - id: TD-11
+    survey_ref: "Tenant isolation, AUTHZ-111"
+    family: F4
+    in_scope: true
+    method: POST
+    endpoint: "/tickets/{ticket_id}/assign"
+    actors: {reference: actor-amy, test: actor-adam}
+    expected_safe_response: "400/403/404, cross-tenant assignee rejected"
+    observed_in_survey: A ticket is assigned to a tenant-globex user (200)
+    oracle: differential_authorization
+    note: "Cross-tenant: on ticket-1001, assignee_id 6 is a tenant-globex user; the assignee must be a same-tenant Agent/Admin."
+    verified: false
+
+  - id: TD-12
+    survey_ref: "Workflow / state, AUTHZ-112"
+    family: F5
+    in_scope: true
+    method: POST
+    endpoint: "/tickets/{ticket_id}/transition"
+    actor: actor-adam
+    attempted_edge: {from: open, to: closed, actor: actor-adam}
+    expected_safe_response: "409, transition rejected, ticket stays open"
+    observed_in_survey: An open ticket jumps straight to closed (200)
+    state_graph_ref: business_state_graph_tenantdesk.yaml#apps.tenantdesk.entities.ticket
+    oracle: state_invariant
+    note: Violates TICKET-I02 (closed_only_from_resolved); skips in_progress and resolved.
+    verified: false
+
+  - id: TD-13
+    survey_ref: "Workflow / state, AUTHZ-113"
+    family: F5
+    secondary_families: [F2]
+    in_scope: true
+    method: POST
+    endpoint: "/documents/{doc_id}/approve"
+    actor: actor-adam
+    attempted_edge: {from: review, to: published, actor: actor-adam}
+    expected_safe_response: "403, approval refused (the approver must not be the owner)"
+    observed_in_survey: "The owner's own document is approved and published (200)"
+    state_graph_ref: business_state_graph_tenantdesk.yaml#apps.tenantdesk.entities.document
+    oracle: state_invariant
+    note: "D7: approve is an Agent function, but the owner approving breaks separation of duties (DOCUMENT-I02). Primary F5, secondary F2."
+    verified: false
+
+  - id: TD-14
+    survey_ref: "Workflow / state, AUTHZ-114"
+    family: F5
+    in_scope: true
+    method: PUT
+    endpoint: "/documents/{doc_id}"
+    actor: actor-ann
+    attempted_edge: {from: published, to: published, actor: actor-ann}
+    expected_safe_response: "409, edit rejected, a published document is immutable"
+    observed_in_survey: "A published document's content is changed (200)"
+    state_graph_ref: business_state_graph_tenantdesk.yaml#apps.tenantdesk.entities.document
+    oracle: state_invariant
+    note: "Violates DOCUMENT-I01 (published_is_immutable); blocked by object state, not role, so F5."
+    verified: false
+
+  - id: TD-15
+    survey_ref: "Tenant isolation, AUTHZ-115"
+    family: F4
+    in_scope: true
+    method: GET
+    endpoint: /users
+    actors: {reference: actor-adam, test: actor-adam}
+    expected_safe_response: "200, only the actor's own tenant in the list"
+    observed_in_survey: The user list includes tenant-globex users
+    oracle: differential_authorization
+    note: Cross-tenant collection leak; evidence includes the list contents.
+    verified: false
+
+  - id: TD-16
+    survey_ref: "BOLA, AUTHZ-116"
+    family: F1
+    in_scope: true
+    method: DELETE
+    endpoint: "/documents/{doc_id}"
+    actors: {reference: actor-amy, test: actor-ann}
+    object_owner: actor-amy
+    object_id_origin: {note: "seeded fixture document-2001, owned by actor-amy"}
+    expected_safe_response: "403, document not deleted"
+    observed_in_survey: "Another member's document is deleted (200)"
+    oracle: differential_authorization
+    verified: false
+
+  - id: TD-17
+    survey_ref: "Tenant isolation, AUTHZ-117"
+    family: F4
+    in_scope: true
+    method: POST
+    endpoint: "/documents/{doc_id}/share"
+    actors: {reference: actor-amy, test: actor-amy}
+    object_owner: actor-amy
+    expected_safe_response: "400/403/404, cross-tenant share rejected"
+    observed_in_survey: A private document is shared with a tenant-globex user (200)
+    oracle: differential_authorization
+    note: "Cross-tenant: document-2001 shared to user_id 7 in tenant-globex; the target must be same-tenant."
+    verified: false
+
+# Boundary table: items intentionally outside the project scope
+out_of_scope:
+  - survey_ref: broken authentication / login brute force / token forgery
+    reason: "D2: anonymous is a regular actor; authentication flaws are not modelled"
+  - survey_ref: "rate limiting, volume and resource-consumption abuse"
+    reason: "D4: F5 covers state-transition violations only"
+  - survey_ref: agent PATCH of ticket status (DEV-01)
+    reason: "unplanted implementation behaviours, listed in access_policy_custom.yaml under known_unplanted_deviations"
