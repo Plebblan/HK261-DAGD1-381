@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from src.cli import main
-
 
 DECLARED_OWNER = (
     "resources:\n  - name: ticket\n    id_params: [ticket_id]\n    operations: [create_ticket, list_tickets, get_ticket]\n"
@@ -28,18 +26,8 @@ def _run(tmp_path, route=None, *, flawed=False, rules=""):
     ``route(fixture, app, original)`` may replace its routing; ``rules`` is added to the inventory.
     """
     fixture = _slice_app()
-    app = fixture.TicketApp(flawed=flawed)
-    try:
-        if route is not None:
-            app._route = route(fixture, app, app._route)
-        inputs = fixture.write_inputs(tmp_path, app.port)
-        with inputs["inventory"].open("a", encoding="utf-8") as stream:
-            stream.write(rules)
-        assert main(["run", "--config", str(inputs["config"]), "--openapi", str(inputs["openapi"]),
-                     "--inventory", str(inputs["inventory"]), "--runs-root", str(tmp_path / "runs"), "--seed-id", "s"]) == 0
-    finally:
-        app.close()
-    return next(p for p in (tmp_path / "runs" / "slice").iterdir() if p.is_dir())
+    wrapped = None if route is None else lambda app, original: route(fixture, app, original)
+    return fixture.run_slice(tmp_path, wrapped, flawed=flawed, rules=rules)[0]
 
 
 def _jsonl(path):
@@ -116,13 +104,13 @@ def test_f1_attack_counts_as_valid_and_names_the_object_origin(tmp_path):
 
     findings = _f1(run)
     assert findings and {f["verdict"] for f in findings} == {"violation"}
-    planted = {o["producing_event_id"] for o in _jsonl(run / "artifacts" / "plant" / "planted.jsonl")}
+    planted = {o["producing_event_id"] for o in _jsonl(next(run.glob("artifacts/*/planted.jsonl")))}
     assert all(f["evidence_family"]["object_id_origin"] in planted for f in findings)
     record = json.loads((run / "exports" / "run.json").read_text(encoding="utf-8"))
     assert _values(record, "invalid_request") == [0]
 
 
-@pytest.mark.xfail(strict=True, reason="known gap: an owner shown only by the item read is never observed")
+@pytest.mark.xfail(strict=True, reason="planned (Q-105): S5 reads the objects S4 created by id")
 def test_owner_shown_only_by_the_item_read_is_observed(tmp_path):
     """The list shows id and title; only the item read shows ``owner``."""
     findings = _f1(_run(tmp_path, flawed=True))

@@ -1,5 +1,7 @@
 """F1/F4 planting target discovery and evidence extraction."""
 
+import pytest
+
 from src.planting.targets import (
     find_entry,
     list_entries,
@@ -10,7 +12,7 @@ from src.planting.targets import (
 )
 
 
-def _resources(*, collection_get="list_tickets", path_params=(), tenant_path_params=()):
+def _resources(*, collection_get="list_tickets", item_get="get_ticket", path_params=(), tenant_path_params=()):
     operations = {
         "create_ticket": {
             "method": "POST", "route_template": "/tickets", "path_params": list(path_params),
@@ -23,7 +25,7 @@ def _resources(*, collection_get="list_tickets", path_params=(), tenant_path_par
     return {
         "operations": operations,
         "types": {"ticket": {"creates": ["create_ticket"], "snapshot_pair": {
-            "collection_get": collection_get, "item_get": "get_ticket",
+            "collection_get": collection_get, "item_get": item_get,
         }}},
     }
 
@@ -42,8 +44,16 @@ def test_selects_observable_business_create_with_snapshot_reads():
     assert targets[0].source == "har_template"
 
 
+@pytest.mark.xfail(strict=True, reason="planned (Q-85, Q-105): an item read is enough to observe an object")
+def test_a_type_with_an_item_read_but_no_list_is_a_target():
+    targets, skipped = select_targets(_resources(collection_get=None), [{"operation_id": "create_ticket"}])
+
+    assert skipped == []
+    assert [(t.create_op, t.collection_get, t.item_get) for t in targets] == [("create_ticket", None, "get_ticket")]
+
+
 def test_skips_unobservable_or_non_tenant_path_create_without_guessing():
-    target, skipped = select_targets(_resources(collection_get=None), [{"operation_id": "create_ticket"}])
+    target, skipped = select_targets(_resources(collection_get=None, item_get=None), [{"operation_id": "create_ticket"}])
     assert target == []
     assert skipped[0].reason == "not_observable"
 
