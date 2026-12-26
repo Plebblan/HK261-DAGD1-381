@@ -61,7 +61,7 @@ The following sources govern this draft in descending order for project-specific
 1. Owner-approved scope and decisions recorded in this protocol and its future changelog.
 2. Frozen project taxonomy: [`../Taxonomy/families.yaml`](../Taxonomy/families.yaml) governs families, verdict semantics, evidence and classification precedence.
 3. Frozen output contract: [`../Contracts/README.md`](../Contracts/README.md), schemas and examples govern run/event/finding exports. The inventory contract remains marked draft in [`../Contracts/INVENTORY.md`](../Contracts/INVENTORY.md).
-4. Project workflow and evaluation design: [`../Workflows/workflow.md`](../Workflows/workflow.md), [`../Normalized_Evaluation_Metrics_v2.md`](../Normalized_Evaluation_Metrics_v2.md), and target-specific reviewed policies, state graphs, flaw catalogs and seeds.
+4. Project workflow and offline evaluation: [`../Workflows/workflow.md`](../Workflows/workflow.md), [`../../evaluate/trace_run.py`](../../evaluate/trace_run.py), and target-specific reviewed policies, state graphs, flaw catalogs and seeds.
 5. External references used as mapping and method guidance:
    - [OWASP API Security Top 10, 2023 edition](https://api-security.owasp.org/editions/2023/en/0x00-header/) supplies risk taxonomy context. This protocol's five families are a project-specific subset and do not imply full OWASP coverage.
    - [NIST SP 800-115](https://csrc.nist.gov/pubs/sp/800/115/final) supplies guidance for designing and maintaining technical security testing processes. It is used as guidance, not as a certification claim or a complete acceptance checklist.
