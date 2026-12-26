@@ -1,0 +1,35 @@
+{
+  "masks": {
+    "get_invoice": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "address",
+        "customer_id",
+        "id",
+        "items[].product_id",
+        "items[].qty",
+        "order_id",
+        "tenant"
+      ],
+      "resource": "orders",
+      "unstable_paths": []
+    },
+    "get_order": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "address",
+        "customer_id",
+        "id",
+        "items[].product_id",
+        "items[].qty",
+        "tenant"
+      ],
+      "resource": "orders",
+      "unstable_paths": []
+    }
+  }
+}

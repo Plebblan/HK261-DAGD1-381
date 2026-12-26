@@ -1,0 +1,7 @@
+### baseline as actor-gina (s-150:0, event fdab93c9bcce42c390f3d1c1d088c93d)
+GET {{base_url}}/tickets/1019
+authorization: Bearer {{actor-gina_token}}
+
+### attack as actor-gus (s-150:1, event dd0f955d29804dc789b9216084c2029d)
+GET {{base_url}}/tickets/1019
+authorization: Bearer {{actor-gus_token}}

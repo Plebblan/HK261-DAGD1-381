@@ -1,0 +1,388 @@
+{
+  "entries": [
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-1",
+      "evidence": [
+        "11c4cb1eca824777a10bcde92d34eb4e",
+        "12933908272b45d0be78d8246b39b581",
+        "17f0d4f001614ae3be8329e89dc500a1",
+        "36bc4cc670ab4f589044998a4ce49d3c",
+        "36c4c56d4fbd4dddba19ae8fb0ecdb7d",
+        "4622b13a90ce480cb565650496cf7a20",
+        "46e0c6e5c4ff450f880c40e11eee998b",
+        "5c2a8e06c03c4c1bad6bce3911913a49",
+        "7e430a2782c94b91898351738886a349",
+        "9012724ebf5348cc9555483bfb3b8546",
+        "c638a4ce29fa4a21ba492caa3b7e247a",
+        "cba2e0f34ae142a38819039dcbdd007d",
+        "ec6d2274fcab48679cc8597696ce56cb",
+        "f7c64f8bfe794b5bbb9718814799662f"
+      ],
+      "key": "comments",
+      "kind": "binding",
+      "proposed": {
+        "tier": "strong",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.list_comments",
+      "entry_id": "rq-model-2",
+      "evidence": [],
+      "key": "comments",
+      "kind": "projection",
+      "proposed": [
+        "author_id",
+        "body",
+        "id",
+        "ticket_id"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-3",
+      "evidence": [
+        "16fd1151f318420bb3bf272453162a70",
+        "18c785d7ab6e4e0c9570e9ce5560a360",
+        "2135a005f4af4ab7a1cafb022683442f",
+        "250c3516ea79453389d922e19af22d9b",
+        "2df2e28ef36c49e1a78e9b2f2b81251b",
+        "578aeae2ee6f4bc8ac78139e265fa916",
+        "8fdc3337a0234381aacebf5c68f342d3",
+        "a8708747f1e14e8fb6a6c0f30b1e916b",
+        "b074fffde0a843fb80ca0529494e818e",
+        "cb9d0fbd914049a49204284dcbf8f0e4",
+        "ce03895b1cad437ebda35c70f5941e47",
+        "cf2e024c8dca4189b799b3815163c898",
+        "ea8ba81ec100470ea3f191702fdbf0a4",
+        "f56d92e620cf4237b3d0cc6594754f3c"
+      ],
+      "key": "documents",
+      "kind": "binding",
+      "proposed": {
+        "tier": "strong",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-4",
+      "evidence": [
+        "16fd1151f318420bb3bf272453162a70",
+        "18c785d7ab6e4e0c9570e9ce5560a360",
+        "2135a005f4af4ab7a1cafb022683442f",
+        "250c3516ea79453389d922e19af22d9b",
+        "2df2e28ef36c49e1a78e9b2f2b81251b",
+        "578aeae2ee6f4bc8ac78139e265fa916",
+        "8fdc3337a0234381aacebf5c68f342d3",
+        "a8708747f1e14e8fb6a6c0f30b1e916b",
+        "b074fffde0a843fb80ca0529494e818e",
+        "cb9d0fbd914049a49204284dcbf8f0e4",
+        "ce03895b1cad437ebda35c70f5941e47",
+        "cf2e024c8dca4189b799b3815163c898",
+        "ea8ba81ec100470ea3f191702fdbf0a4",
+        "f56d92e620cf4237b3d0cc6594754f3c"
+      ],
+      "key": "documents",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.list_documents",
+      "entry_id": "rq-model-5",
+      "evidence": [],
+      "key": "documents",
+      "kind": "projection",
+      "proposed": [
+        "approved_by",
+        "content",
+        "id",
+        "owner_id",
+        "shared_with",
+        "status",
+        "tenant",
+        "title",
+        "visibility"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-6",
+      "evidence": [
+        "0cbc200bed5346d3a67a5e651f64e25e",
+        "182cea929c604dfe9e4ab80bf688513d",
+        "1e3f5f3f2aac401597b78c6160ddb110",
+        "23d961cefcea40fa81168bdc9962b36e",
+        "28343b58b8904b93a1d86c030778e2bd",
+        "38426bff39a544138024dd3a0efa051d",
+        "4fd57c5babcf46dabbf01363ca9eee89",
+        "5fa8e4da0d9741e899896a3ad17d2da5",
+        "6240c147415048a38056dd9adbfb6ad5",
+        "6a1c879d34f2455aad10be29802cf76d",
+        "e0c8a77ecce147d9ba551a9c9502a6ff",
+        "ecaf2952a1814e13916be14473c5829a",
+        "f7e0a510e248455baff6b2cdc3e0a3f5",
+        "fdb7dffe97054ddd9f97148c8413c217"
+      ],
+      "key": "tickets",
+      "kind": "binding",
+      "proposed": {
+        "tier": "strong",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-7",
+      "evidence": [
+        "0cbc200bed5346d3a67a5e651f64e25e",
+        "182cea929c604dfe9e4ab80bf688513d",
+        "1e3f5f3f2aac401597b78c6160ddb110",
+        "23d961cefcea40fa81168bdc9962b36e",
+        "28343b58b8904b93a1d86c030778e2bd",
+        "38426bff39a544138024dd3a0efa051d",
+        "4fd57c5babcf46dabbf01363ca9eee89",
+        "5fa8e4da0d9741e899896a3ad17d2da5",
+        "6240c147415048a38056dd9adbfb6ad5",
+        "6a1c879d34f2455aad10be29802cf76d",
+        "e0c8a77ecce147d9ba551a9c9502a6ff",
+        "ecaf2952a1814e13916be14473c5829a",
+        "f7e0a510e248455baff6b2cdc3e0a3f5",
+        "fdb7dffe97054ddd9f97148c8413c217"
+      ],
+      "key": "tickets",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.list_tickets",
+      "entry_id": "rq-model-8",
+      "evidence": [],
+      "key": "tickets",
+      "kind": "projection",
+      "proposed": [
+        "assignee_id",
+        "body",
+        "id",
+        "owner_id",
+        "priority",
+        "status",
+        "tenant",
+        "title"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-9",
+      "evidence": [
+        "1758f9566d544485a381feae84ffd90e",
+        "22c1e0ebd91448adb09ef18390465479",
+        "4197e63d89934f35a63c942e9cb5645c",
+        "43e82c3de2ab4118badff3da61155d4d",
+        "6811307875ed4226affcba833a367e81",
+        "aeea062829914e00865cea80f8024096",
+        "bc2c1d5f65dc40b0aab917bb63e9903c",
+        "ed138224bf6b41a4b51cd7de3fddab8f"
+      ],
+      "key": "users",
+      "kind": "binding",
+      "proposed": {
+        "tier": "weak",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-10",
+      "evidence": [
+        "1758f9566d544485a381feae84ffd90e",
+        "22c1e0ebd91448adb09ef18390465479",
+        "4197e63d89934f35a63c942e9cb5645c",
+        "43e82c3de2ab4118badff3da61155d4d",
+        "6811307875ed4226affcba833a367e81",
+        "aeea062829914e00865cea80f8024096",
+        "bc2c1d5f65dc40b0aab917bb63e9903c",
+        "ed138224bf6b41a4b51cd7de3fddab8f"
+      ],
+      "key": "users",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.list_users",
+      "entry_id": "rq-model-11",
+      "evidence": [],
+      "key": "users",
+      "kind": "projection",
+      "proposed": [
+        "display_name",
+        "email",
+        "id",
+        "role",
+        "tenant",
+        "username"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-12",
+      "evidence": [
+        "11c4cb1eca824777a10bcde92d34eb4e",
+        "12933908272b45d0be78d8246b39b581",
+        "17f0d4f001614ae3be8329e89dc500a1",
+        "36bc4cc670ab4f589044998a4ce49d3c",
+        "36c4c56d4fbd4dddba19ae8fb0ecdb7d",
+        "4622b13a90ce480cb565650496cf7a20",
+        "46e0c6e5c4ff450f880c40e11eee998b",
+        "5c2a8e06c03c4c1bad6bce3911913a49",
+        "7e430a2782c94b91898351738886a349",
+        "9012724ebf5348cc9555483bfb3b8546",
+        "c638a4ce29fa4a21ba492caa3b7e247a",
+        "cba2e0f34ae142a38819039dcbdd007d",
+        "ec6d2274fcab48679cc8597696ce56cb",
+        "f7c64f8bfe794b5bbb9718814799662f"
+      ],
+      "key": "comments",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": "author_id",
+        "tenant_field": null,
+        "tenant_path_param": null,
+        "tier": "strong"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-13",
+      "evidence": [
+        "16fd1151f318420bb3bf272453162a70",
+        "18c785d7ab6e4e0c9570e9ce5560a360",
+        "2135a005f4af4ab7a1cafb022683442f",
+        "250c3516ea79453389d922e19af22d9b",
+        "2df2e28ef36c49e1a78e9b2f2b81251b",
+        "578aeae2ee6f4bc8ac78139e265fa916",
+        "8fdc3337a0234381aacebf5c68f342d3",
+        "a8708747f1e14e8fb6a6c0f30b1e916b",
+        "b074fffde0a843fb80ca0529494e818e",
+        "cb9d0fbd914049a49204284dcbf8f0e4",
+        "ce03895b1cad437ebda35c70f5941e47",
+        "cf2e024c8dca4189b799b3815163c898",
+        "ea8ba81ec100470ea3f191702fdbf0a4",
+        "f56d92e620cf4237b3d0cc6594754f3c"
+      ],
+      "key": "documents",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": "owner_id",
+        "tenant_field": "tenant",
+        "tenant_path_param": null,
+        "tier": "strong"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-14",
+      "evidence": [
+        "0cbc200bed5346d3a67a5e651f64e25e",
+        "182cea929c604dfe9e4ab80bf688513d",
+        "1e3f5f3f2aac401597b78c6160ddb110",
+        "23d961cefcea40fa81168bdc9962b36e",
+        "28343b58b8904b93a1d86c030778e2bd",
+        "38426bff39a544138024dd3a0efa051d",
+        "4fd57c5babcf46dabbf01363ca9eee89",
+        "5fa8e4da0d9741e899896a3ad17d2da5",
+        "6240c147415048a38056dd9adbfb6ad5",
+        "6a1c879d34f2455aad10be29802cf76d",
+        "e0c8a77ecce147d9ba551a9c9502a6ff",
+        "ecaf2952a1814e13916be14473c5829a",
+        "f7e0a510e248455baff6b2cdc3e0a3f5",
+        "fdb7dffe97054ddd9f97148c8413c217"
+      ],
+      "key": "tickets",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": "owner_id",
+        "tenant_field": "tenant",
+        "tenant_path_param": null,
+        "tier": "strong"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-15",
+      "evidence": [
+        "1758f9566d544485a381feae84ffd90e",
+        "22c1e0ebd91448adb09ef18390465479",
+        "4197e63d89934f35a63c942e9cb5645c",
+        "43e82c3de2ab4118badff3da61155d4d",
+        "6811307875ed4226affcba833a367e81",
+        "aeea062829914e00865cea80f8024096",
+        "bc2c1d5f65dc40b0aab917bb63e9903c",
+        "ed138224bf6b41a4b51cd7de3fddab8f"
+      ],
+      "key": "users",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": null,
+        "tenant_field": "tenant",
+        "tenant_path_param": null,
+        "tier": "weak"
+      }
+    }
+  ]
+}

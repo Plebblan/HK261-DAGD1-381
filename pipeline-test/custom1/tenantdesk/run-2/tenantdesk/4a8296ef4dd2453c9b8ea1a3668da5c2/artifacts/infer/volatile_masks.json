@@ -1,0 +1,61 @@
+{
+  "masks": {
+    "get_document": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "content",
+        "id",
+        "owner_id",
+        "tenant",
+        "title",
+        "visibility"
+      ],
+      "resource": "documents",
+      "unstable_paths": []
+    },
+    "get_ticket": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "body",
+        "id",
+        "owner_id",
+        "priority",
+        "tenant",
+        "title"
+      ],
+      "resource": "tickets",
+      "unstable_paths": []
+    },
+    "get_user": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "id",
+        "tenant",
+        "username"
+      ],
+      "resource": "users",
+      "unstable_paths": []
+    },
+    "list_comments": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "body",
+        "id",
+        "owner_id",
+        "priority",
+        "tenant",
+        "title"
+      ],
+      "resource": "tickets",
+      "unstable_paths": []
+    }
+  }
+}

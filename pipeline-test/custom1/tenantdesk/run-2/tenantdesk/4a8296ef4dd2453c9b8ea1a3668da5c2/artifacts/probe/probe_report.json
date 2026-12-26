@@ -1,0 +1,37 @@
+{
+  "coverage": {
+    "deferred": [
+      "F1.write",
+      "F2.write",
+      "F3",
+      "F4",
+      "F5"
+    ],
+    "implemented": [
+      "F1.read",
+      "F2.read"
+    ]
+  },
+  "intents_enumerated": 374,
+  "outcomes": {
+    "deferred_write_probe": 239,
+    "no_planted_object": 21,
+    "sent": 68,
+    "unsupported_route": 46
+  },
+  "planned": 374,
+  "ready_check": {
+    "live": [
+      "actor-adam/actor-adam-1",
+      "actor-alice/actor-alice-1",
+      "actor-amy/actor-amy-1",
+      "actor-ann/actor-ann-1",
+      "actor-gina/actor-gina-1",
+      "actor-greg/actor-greg-1",
+      "actor-gus/actor-gus-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "sent": 68
+}

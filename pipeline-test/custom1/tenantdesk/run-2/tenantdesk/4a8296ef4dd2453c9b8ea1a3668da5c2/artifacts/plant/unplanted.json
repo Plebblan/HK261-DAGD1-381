@@ -1,0 +1,14 @@
+{
+  "unplanted": [
+    {
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "resource": "login"
+    },
+    {
+      "operation_id": "logout",
+      "reason": "auth_operation",
+      "resource": "logout"
+    }
+  ]
+}

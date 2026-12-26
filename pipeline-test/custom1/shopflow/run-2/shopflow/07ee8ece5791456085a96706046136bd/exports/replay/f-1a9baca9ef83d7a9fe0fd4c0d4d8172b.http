@@ -1,0 +1,7 @@
+### baseline as actor-chris (s-99:0, event 624d99e249cf49fcbf68db7052ad8140)
+GET {{base_url}}/orders/7016
+authorization: Bearer {{actor-chris_token}}
+
+### attack as actor-steve (s-99:1, event 961f7fed73a74ad9a03c8c4042eeabd0)
+GET {{base_url}}/orders/7016
+authorization: Bearer {{actor-steve_token}}

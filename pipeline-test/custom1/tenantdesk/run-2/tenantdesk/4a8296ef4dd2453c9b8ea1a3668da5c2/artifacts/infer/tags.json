@@ -1,0 +1,100 @@
+{
+  "conflicts": [],
+  "tags": {
+    "get_audit": {
+      "evidence": [
+        "f4299e858e0a4872ba15187b26ef1ba9"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_document": {
+      "evidence": [
+        "6667ca7d9a824e50857241f42a583d50",
+        "8b50fc7cdf31400cb0d41221ac24f61f",
+        "a511542ff3c34680aa0af0124a2b4e17"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_me": {
+      "evidence": [
+        "ad2feb11f5ad487faeca904bc59754a4"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_ticket": {
+      "evidence": [
+        "58bf1b8f0c494a85a85754d6af871587",
+        "bb0cf348a1874628b455e26659415fb7",
+        "e538ba2e27d74ce6b8bdf40bb796c49c"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "get_user": {
+      "evidence": [
+        "3817e2d4c8c441fab093430ac3858edb",
+        "8340cbdf96b147d4bde0811a86fa1eb4",
+        "b9d8f88a60dd489db2e0c27c99ddf1ec"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_comments": {
+      "evidence": [
+        "58bf1b8f0c494a85a85754d6af871587",
+        "cf2e04aad63c4175babe43fa398111d2",
+        "80fb3bd0c065444487dda503bc8d9429"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_documents": {
+      "evidence": [
+        "fafe9562d15148c4819ff13b587ab8f5"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_tickets": {
+      "evidence": [
+        "89deb48047dd4b6b839a439de8ab2f41"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "list_users": {
+      "evidence": [
+        "bbbacdfde0c140458e913df3f2783e5e"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    }
+  },
+  "tags_hash": "7ef4d53a878a04fad05522cbb6e42a448ee096f7a37e160afc9c25709876e975",
+  "version": "0.1.0"
+}

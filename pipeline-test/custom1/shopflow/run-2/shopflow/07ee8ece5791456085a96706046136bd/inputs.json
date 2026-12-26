@@ -1,0 +1,16 @@
+{
+  "openapi": {
+    "path": "lab-apps/custom_1/docs/shopflow/openapi_shopflow.json",
+    "sha256": "073ebe92525f75ae7199681914ae5a411ca7b2b0cb824eefd567545a564ab5d7"
+  },
+  "har": [
+    {
+      "path": "pipeline-test/custom1/shopflow/burp_http.har",
+      "sha256": "2b33667d559036921bc71f882e7d3bb3737faec0b2e056e030ffbbb190a2a0d9"
+    }
+  ],
+  "inventory": {
+    "path": "inventory/shopflow/inventory.yaml",
+    "sha256": "383b94b176eaee2f61c6a386e2733658294ab34ed8e0c2de03fd817962c3636f"
+  }
+}
