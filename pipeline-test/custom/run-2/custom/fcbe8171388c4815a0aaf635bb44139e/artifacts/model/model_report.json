@@ -1,0 +1,24 @@
+{
+  "conflicts": 0,
+  "permission_cells": {
+    "allow:inferred_runtime": 34,
+    "allow:openapi": 38,
+    "deny:openapi": 49,
+    "unknown:None": 227
+  },
+  "review_entries": 52,
+  "sha256": "15f3ccfc4022f4ee169e9160a0f3cf10d1028a701c351a7da4913fe5f4cf06ce",
+  "tenant_bound": [],
+  "tiers": {
+    "strong": 1,
+    "weak": 5
+  },
+  "types_bound": [
+    "billing-addresses",
+    "customers",
+    "customers-orders",
+    "payment-options",
+    "products",
+    "supplier-companies"
+  ]
+}

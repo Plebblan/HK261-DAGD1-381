@@ -1,11 +1,22 @@
 schema_version: "1.0.0"
 target_id: custom
+
 hosts:
   - {base_url: "http://127.0.0.1:8000"}
+
+roles:
+  - {name: customer}
+  - {name: support}
+  - {name: supplier}
+  - {name: admin}
+tenants: [tenant-a, tenant-b]
+
 auth:
-  login_operation: "POST /__lab/auth/token"
+  login_operation: POST /__lab/auth/token
   body: {Email: "{identifier.email}", Password: "{secret}"}
   token_from: $.Token
+  inject: bearer
+
 actors:
   - label: actor-customer-a
     role: customer
@@ -70,3 +81,58 @@ actors:
     identifiers:
       email: supplier-b@lab.test
       id: actor-supplier-b
+
+resources:
+  - {name: document, id_params: [ID]}
+  - {name: order, id_params: [ID, OrderID]}
+  - {name: ticket, id_params: [ID]}
+  - {name: attachment, id_params: [ID]}
+  - {name: invoice, id_params: [ID]}
+  - {name: payout, id_params: [ID]}
+  - {name: review, id_params: [ID]}
+
+seed_objects:
+  - {resource: document, id: doc-a-001, owner: actor-customer-a, tenant: tenant-a, state: private}
+  - {resource: document, id: doc-a-002, owner: actor-customer-a2, tenant: tenant-a, state: private}
+  - {resource: document, id: doc-b-001, owner: actor-customer-b, tenant: tenant-b, state: private}
+  - {resource: order, id: order-a-001, owner: actor-customer-a, tenant: tenant-a, state: delivered}
+  - {resource: order, id: order-heldout-001, owner: actor-customer-a, tenant: tenant-a, state: delivered}
+  - {resource: order, id: order-b-001, owner: actor-customer-b, tenant: tenant-b, state: created}
+  - {resource: ticket, id: ticket-a-001, owner: actor-customer-a, tenant: tenant-a, state: open}
+  - {resource: ticket, id: ticket-b-001, owner: actor-customer-b, tenant: tenant-b, state: escalated}
+  - {resource: attachment, id: attachment-b-001, owner: actor-customer-b, tenant: tenant-b, state: private}
+  - {resource: invoice, id: invoice-a-001, owner: actor-supplier-a, tenant: tenant-a, state: draft}
+  - {resource: invoice, id: invoice-a-002, owner: actor-supplier-a, tenant: tenant-a, state: submitted}
+  - {resource: invoice, id: invoice-b-001, owner: actor-supplier-b, tenant: tenant-b, state: approved}
+  - {resource: payout, id: payout-a-001, owner: actor-supplier-a, tenant: tenant-a, state: pending}
+  - {resource: payout, id: payout-b-001, owner: actor-supplier-b, tenant: tenant-b, state: approved}
+  - {resource: review, id: review-a-001, owner: actor-customer-a, tenant: tenant-a}
+
+business_rules:
+  # Object bindings (INVENTORY.md §4.2): ownership model for F1 (owner) and F4 (tenant).
+  # Fields are OwnerID/TenantID (access_policy.yaml, seed/objects.json). The generic
+  # resource types (document/order/ticket/attachment) and invoice are user-owned and
+  # tenant-scoped; review is user-owned; payout is tenant-scoped (no owner gate in policy).
+  object_bindings:
+    - {resource: document, bound_to: user, owner_field: OwnerID, tenant_field: TenantID}
+    - {resource: order, bound_to: user, owner_field: OwnerID, tenant_field: TenantID}
+    - {resource: ticket, bound_to: user, owner_field: OwnerID, tenant_field: TenantID}
+    - {resource: attachment, bound_to: user, owner_field: OwnerID, tenant_field: TenantID}
+    - {resource: invoice, bound_to: user, owner_field: OwnerID, tenant_field: TenantID}
+    - {resource: review, bound_to: user, owner_field: OwnerID}
+    - {resource: payout, bound_to: tenant, tenant_field: TenantID}
+  # Role operations (INVENTORY.md §4.3): allow-only, function-level permissions (F2),
+  # taken verbatim from rso.yaml actions[].roles; exhaustive makes unlisted ops a deny.
+  role_operations:
+    - role: customer
+      exhaustive: true
+      operations: [get_resource, update_resource, delete_resource, transition_resource, list_invoices, get_invoice, get_payout, create_review, list_reviews, update_review, delete_review, invoice_history, payout_history, resource_history, list_resources, search_resources]
+    - role: support
+      exhaustive: true
+      operations: [get_resource, update_resource, delete_resource, transition_resource, list_invoices, get_invoice, get_payout, escalate_ticket, list_reviews, invoice_history, payout_history, resource_history, list_resources, search_resources]
+    - role: supplier
+      exhaustive: true
+      operations: [list_invoices, create_invoice, get_invoice, update_invoice, delete_invoice, submit_invoice, void_invoice, get_payout, list_reviews, invoice_history, payout_history]
+    - role: admin
+      exhaustive: true
+      operations: [get_resource, update_resource, delete_resource, transition_resource, admin_action, list_invoices, create_invoice, get_invoice, update_invoice, delete_invoice, submit_invoice, approve_invoice, pay_invoice, void_invoice, list_payouts, get_payout, approve_payout, release_payout, escalate_ticket, resolve_ticket, list_reviews, update_review, delete_review, invoice_history, payout_history, resource_history, list_resources, search_resources]

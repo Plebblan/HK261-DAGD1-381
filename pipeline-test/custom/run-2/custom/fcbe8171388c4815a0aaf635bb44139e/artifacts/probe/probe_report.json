@@ -1,0 +1,35 @@
+{
+  "coverage": {
+    "deferred": [
+      "F1.write",
+      "F2.write",
+      "F3",
+      "F4",
+      "F5"
+    ],
+    "implemented": [
+      "F1.read",
+      "F2.read"
+    ]
+  },
+  "intents_enumerated": 103,
+  "outcomes": {
+    "deferred_write_probe": 30,
+    "no_planted_object": 16,
+    "sent": 36,
+    "unsupported_route": 21
+  },
+  "planned": 103,
+  "ready_check": {
+    "live": [
+      "actor-customer-a/actor-customer-a-1",
+      "actor-customer-a/actor-customer-a-2",
+      "actor-customer-b/actor-customer-b-1",
+      "actor-customer-b/actor-customer-b-2",
+      "actor-supplier-a/actor-supplier-a-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "sent": 36
+}

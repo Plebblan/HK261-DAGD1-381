@@ -1,0 +1,379 @@
+{
+  "conflicts": [],
+  "tags": {
+    "API_AttacksFeaturesCustomerBillingAddressesGetAllEndpoint": {
+      "evidence": [
+        "9577cd3d88e84954a990ea0f5b0771e0"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerBillingAddressesGetByCurrentUserEndpoint": {
+      "evidence": [
+        "8f0621d0a44a4815a5534f259f509c55"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDEndpoint": {
+      "evidence": [
+        "5c43af053f9f44bfa760b0d125dc29e9",
+        "21f5dc1732724918a35cbd862b7d5cb9",
+        "a7fbb7039c744449b3dac01b5bbb4588"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerOrdersGetAllEndpoint": {
+      "evidence": [
+        "560109dcd9bd49d7bf4d0282214511e1"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerOrdersGetByCurrentUserEndpoint": {
+      "evidence": [
+        "c82c198cb58242559f0381721ff81306"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerOrdersGetByCustomerIDEndpoint": {
+      "evidence": [
+        "5c43af053f9f44bfa760b0d125dc29e9",
+        "42c7f608351d47b7b95a84e7223babe1",
+        "aa287495e3174de4b2445e08c151af70"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerOrdersGetEndpoint": {
+      "evidence": [
+        "cbec1f7c997b41f3bf922d0e5e47115c",
+        "b6f37ce7585541969d59b49b99732ccd",
+        "4c84e5a3202d40319bcfad7bc0bf7718"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerOrdersGetOrderItemsEndpoint": {
+      "evidence": [
+        "cbec1f7c997b41f3bf922d0e5e47115c",
+        "6ca16511dfc540deaa36617382723b9f",
+        "9a4ab142b2b54fbabb80c98c7bcda04b"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerPaymentOptionsGetAllEndpoint": {
+      "evidence": [
+        "2bea2d4d065946589c4f13de474b7714"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerPaymentOptionsGetByCurrentUserGetCustomerPaymentOptionsCurrentUserEndpoint": {
+      "evidence": [
+        "d8cc4bf00d8d4a97acf795e69d28cf77"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomerPaymentOptionsGetEndpoint": {
+      "evidence": [
+        "5c43af053f9f44bfa760b0d125dc29e9",
+        "13bc1e3195954f6998c21150876f2a8a",
+        "1e95153862f6436c8f62528f54fb52b6"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomersGetAllEndpoint": {
+      "evidence": [
+        "c88fd30ef5bc4aa9b0c048fb0f651a7d"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomersGetByCurrentUserEndpoint": {
+      "evidence": [
+        "3b5eeccaaa2a48eab7f831285625ec51"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesCustomersGetCustomerEndpoint": {
+      "evidence": [
+        "5c43af053f9f44bfa760b0d125dc29e9",
+        "86ed136bfc314fcaa0f54679b91d850e",
+        "aa57489cd2924ece92f48e6dcbff1d57"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesProductDiscountsGetAllEndpoint": {
+      "evidence": [
+        "d1c2417454a842818d9ef94c1cbc581b"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesProductDiscountsGetEndpoint": {
+      "evidence": [
+        "79c01130038f48bba295eb6b404a4291",
+        "cbe8ff8d8d8d4ba5a9883e4aa666d380",
+        "1e7d117c62c94de2a039378142f8ab4e"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesProductsGetAllByCurrentSupplierCompanyEndpoint": {
+      "evidence": [
+        "14a8d77d93d64c799fe2cb47bc53f7f5"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesProductsGetAllEndpoint": {
+      "evidence": [
+        "d9dc8c728a924f1c993c7085f3f00d56"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesProductsGetEndpoint": {
+      "evidence": [
+        "79c01130038f48bba295eb6b404a4291",
+        "6bfd29310a084d63847df1321dd556e5",
+        "21eec3b5fb314a75a4597b4a8098ab28"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesProductsGetPhotoEndpoint": {
+      "evidence": [
+        "79c01130038f48bba295eb6b404a4291",
+        "2fe8c3a0206a4aa285d87a3632b1573b",
+        "72b6f59eb21d4a809010a582bda23402"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesRolesGetByCurrentUserEndpoint": {
+      "evidence": [
+        "164fc746c2c94f8da84dd9839978aa8b"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetAllEndpoint": {
+      "evidence": [
+        "9e957e1f90fc4c88bddb4bbcb5521e70"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetAllYearlyReportsEndpoint": {
+      "evidence": [
+        "520219cbf9aa43a8bdc5da11d30c9b91"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetByCurrentUserEndpoint": {
+      "evidence": [
+        "afa4b81517c644659b01cb2fd3f0b85f",
+        "cbb180e7f9bd47eda8797b04c707b6e3",
+        "be12479a88ba4043af9f688716721981",
+        "89fbd96784294e4f8f7887359de6e50b",
+        "94996834a149414dbf76301c4516c4f2"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetCertificateOfIncorporationBase64Endpoint": {
+      "evidence": [
+        "0467342c9596448cbaf03d3669d79fba",
+        "1bc7f7f0f86e469894d6d43822ea1847",
+        "8e059ce7a4ff458cb9b872f2518fab2a"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetEndpoint": {
+      "evidence": [
+        "0467342c9596448cbaf03d3669d79fba",
+        "44492e77d84548928118f372beb509b7",
+        "3c40e437218f4337bb3a797efa33fbcf"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": true,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSuppliersGetAllEndpoint": {
+      "evidence": [
+        "b778485417ed4b02989375980bce7db2"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSuppliersGetAllQuarterlyReportsEndpoint": {
+      "evidence": [
+        "6c9fb427534f4fe599b3d857bbd75f09"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSuppliersGetByCurrentUserEndpoint": {
+      "evidence": [
+        "d4531138d6db4c28b5dfc975c79f231e",
+        "7ab0fabab1d04062a134ef967e650a38",
+        "5071e215bed343869088d9e83034e867",
+        "d259d34e3fe44c94938c6d37215633c1",
+        "a5192310a5354cbf861929885a183a4b"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "API_AttacksFeaturesSuppliersGetProductsTotalCountByNameSubstringEndpoint": {
+      "evidence": [
+        "79c01130038f48bba295eb6b404a4291",
+        "5269c68096aa4071905932bf25db2e10",
+        "576888d44bc848d289cd844be9fb3f67"
+      ],
+      "reason": "two_reads_stable",
+      "shows_object": false,
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "health": {
+      "evidence": [
+        "a1d901b9df6749988ce09c479b5ec5e4"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "lab_list_invoices": {
+      "evidence": [
+        "1014e2a7151942349dfd93f66542a1b3"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "lab_list_payouts": {
+      "evidence": [
+        "d2f406f5ee3f479ea2ea02d7a49fbe38",
+        "00414cb2638c4deb829f764fdc544347",
+        "bf77b74bcf4640ef9c480f30bdae236e",
+        "67e96d91590c4c049c2d3a2e0761f331",
+        "fef393dfae6e4ee3b3e6aea9749b381d"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "lab_list_resources": {
+      "evidence": [
+        "046711bb48834346b51bc91d44f54e83"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "lab_status": {
+      "evidence": [
+        "d94ae880677b4492b8354330a9b18676"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    },
+    "openapi_source": {
+      "evidence": [
+        "a816a57c4ce546ef80f0e50e8cc3eb4d"
+      ],
+      "reason": "no_change",
+      "source": "learned",
+      "tag": "read",
+      "trust_level": "medium"
+    }
+  },
+  "tags_hash": "34db328fc24164c3725ff0f516fdb23017a7d42ea895e29ed8aac47b3d483e95",
+  "version": "0.1.0"
+}

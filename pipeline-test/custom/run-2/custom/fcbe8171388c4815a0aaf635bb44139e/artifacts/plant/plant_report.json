@@ -1,0 +1,61 @@
+{
+  "budget_exhausted": false,
+  "created_objects": 36,
+  "created_types": [
+    "billing-addresses",
+    "customers",
+    "customers-orders",
+    "payment-options",
+    "products",
+    "supplier-companies"
+  ],
+  "failures": {
+    "invoices": [
+      {
+        "actor": "actor-customer-a",
+        "operation_id": "lab_create_invoice",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-customer-a",
+        "operation_id": "lab_create_invoice",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-customer-b",
+        "operation_id": "lab_create_invoice",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-customer-b",
+        "operation_id": "lab_create_invoice",
+        "reason": "create_denied"
+      },
+      {
+        "actor": "actor-supplier-a",
+        "operation_id": "lab_create_invoice",
+        "reason": "precondition_unmet"
+      },
+      {
+        "actor": "actor-supplier-a",
+        "operation_id": "lab_create_invoice",
+        "reason": "precondition_unmet"
+      }
+    ]
+  },
+  "ready_check": {
+    "live": [
+      "actor-customer-a/actor-customer-a-1",
+      "actor-customer-a/actor-customer-a-2",
+      "actor-customer-b/actor-customer-b-1",
+      "actor-customer-b/actor-customer-b-2",
+      "actor-supplier-a/actor-supplier-a-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "stopped": false,
+  "targets": 7,
+  "unplanted": 13,
+  "unverified_liveness": []
+}

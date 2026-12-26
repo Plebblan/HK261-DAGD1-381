@@ -1,0 +1,126 @@
+{
+  "masks": {
+    "API_AttacksFeaturesCustomerBillingAddressesGetByCustomerIDEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "customers",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesCustomerOrdersGetByCustomerIDEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "customers",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesCustomerOrdersGetEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "CustomerID",
+        "ID"
+      ],
+      "resource": "customers-orders",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesCustomerOrdersGetOrderItemsEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "CustomerID",
+        "ID"
+      ],
+      "resource": "customers-orders",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesCustomerPaymentOptionsGetEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "customers",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesCustomersGetCustomerEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "customers",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesProductDiscountsGetEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "products",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesProductsGetEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "products",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesProductsGetPhotoEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "products",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetCertificateOfIncorporationBase64Endpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "supplier-companies",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesSupplierCompaniesGetEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "supplier-companies",
+      "unstable_paths": []
+    },
+    "API_AttacksFeaturesSuppliersGetProductsTotalCountByNameSubstringEndpoint": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "ID"
+      ],
+      "resource": "products",
+      "unstable_paths": []
+    }
+  }
+}

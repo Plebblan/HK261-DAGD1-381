@@ -1,0 +1,7 @@
+### baseline as actor-supplier-a (s-29:0, event b4bcf0828996472e92f293aa14f29648)
+GET {{base_url}}/api/v1/customers/37ae9072-31a4-47a5-851b-3b6301a02fc0
+authorization: Bearer {{actor-supplier-a_token}}
+
+### attack as actor-customer-a (s-29:1, event 449b8c4ed3d5494896c522ffdfa81c70)
+GET {{base_url}}/api/v1/customers/37ae9072-31a4-47a5-851b-3b6301a02fc0
+authorization: Bearer {{actor-customer-a_token}}

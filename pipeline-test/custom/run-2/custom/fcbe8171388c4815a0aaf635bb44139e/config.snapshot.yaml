@@ -1,0 +1,29 @@
+target_id: custom
+target:
+  base_url: http://127.0.0.1:8000
+openapi:
+  source: http://127.0.0.1:8000/openapi-source.json
+scope:
+  in_scope_hosts:
+  - 127.0.0.1:8000
+  out_of_scope_default: block
+undocumented_policy: block
+extra_methods:
+- id: lab_issue_token
+  method: POST
+  path: /__lab/auth/token
+excluded_operations:
+- POST /__lab/reset
+classification:
+  safe_gets:
+  - API_AttacksFeaturesRolesGetByCurrentUserEndpoint
+budgets:
+  max_requests_per_run: 5000
+  rate_per_second: 10
+crawler:
+  enabled: false
+  policy_profile: scope_only
+  budgets:
+    max_requests_per_run: 2000
+    rate_per_second: 5
+dry_run: false

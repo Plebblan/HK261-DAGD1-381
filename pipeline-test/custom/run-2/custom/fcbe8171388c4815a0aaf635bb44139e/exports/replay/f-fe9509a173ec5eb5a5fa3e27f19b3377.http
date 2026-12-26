@@ -1,0 +1,7 @@
+### baseline as actor-supplier-a (s-47:0, event 5e0fa0231a6a4669b62c862ab1a34c19)
+GET {{base_url}}/api/v1/supplier-companies/7f4c31f4-8fcf-45fd-b626-628b6830efa7/certificates-of-incorporation
+authorization: Bearer {{actor-supplier-a_token}}
+
+### attack as actor-customer-a (s-47:1, event b23f8c95224f419d8b00fb6e684b91c2)
+GET {{base_url}}/api/v1/supplier-companies/7f4c31f4-8fcf-45fd-b626-628b6830efa7/certificates-of-incorporation
+authorization: Bearer {{actor-customer-a_token}}

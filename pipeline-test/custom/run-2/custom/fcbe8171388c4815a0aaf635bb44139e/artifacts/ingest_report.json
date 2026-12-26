@@ -1,0 +1,70 @@
+{
+  "files": [
+    {
+      "file": "pipeline-test/custom/burp_http.har",
+      "total_entries": 40,
+      "imported_count": 40,
+      "rejected_count": 0,
+      "unattributed_count": 33,
+      "operations_observed": [
+        "lab_admin_action",
+        "lab_create_invoice",
+        "lab_get_invoice",
+        "lab_get_payout",
+        "lab_get_resource",
+        "lab_invoice_approve",
+        "lab_invoice_history",
+        "lab_invoice_pay",
+        "lab_invoice_submit",
+        "lab_issue_token",
+        "lab_list_invoices",
+        "lab_list_payouts",
+        "lab_list_resources",
+        "lab_list_reviews",
+        "lab_payout_history",
+        "lab_resource_history",
+        "lab_transition",
+        "lab_update_invoice",
+        "lab_update_resource",
+        "lab_update_review"
+      ],
+      "actors_observed": [
+        "anonymous",
+        "unknown"
+      ],
+      "errors": [],
+      "operation_counts": {
+        "lab_admin_action": 2,
+        "lab_create_invoice": 1,
+        "lab_get_invoice": 1,
+        "lab_get_payout": 1,
+        "lab_get_resource": 7,
+        "lab_invoice_approve": 1,
+        "lab_invoice_history": 1,
+        "lab_invoice_pay": 1,
+        "lab_invoice_submit": 1,
+        "lab_issue_token": 7,
+        "lab_list_invoices": 2,
+        "lab_list_payouts": 1,
+        "lab_list_resources": 4,
+        "lab_list_reviews": 1,
+        "lab_payout_history": 1,
+        "lab_resource_history": 1,
+        "lab_transition": 4,
+        "lab_update_invoice": 1,
+        "lab_update_resource": 1,
+        "lab_update_review": 1
+      },
+      "actor_counts": {
+        "anonymous": 7,
+        "unknown": 33
+      }
+    }
+  ],
+  "totals": {
+    "total_entries": 40,
+    "imported_count": 40,
+    "rejected_count": 0,
+    "unattributed_count": 33
+  }
+}
