@@ -1,0 +1,216 @@
+{
+  "schema_version": "offline-flaw-evaluation/2.0",
+  "evaluation_mode": "offline_saved_evidence_only",
+  "run_id": "mock-shopflow-tenant-run-001",
+  "app": "shopflow",
+  "enabled_flags": "ALL",
+  "summary": {
+    "correct": 2,
+    "incorrect": 1,
+    "inconclusive": 0
+  },
+  "metrics": {
+    "precision": {
+      "record_type": "offline_metric",
+      "metric": "precision",
+      "value": 0.6666666666666666,
+      "numerator": 2,
+      "denominator": 3,
+      "run_id": "mock-shopflow-tenant-run-001",
+      "recorded_at": "2026-12-26T15:51:02.003318+00:00",
+      "app": "shopflow",
+      "enabled_flags": "ALL",
+      "finding_occurrences": 3,
+      "inconclusive_excluded": 0
+    },
+    "recall": {
+      "record_type": "offline_metric",
+      "metric": "recall",
+      "value": 1.0,
+      "numerator": 1,
+      "denominator": 1,
+      "run_id": "mock-shopflow-tenant-run-001",
+      "recorded_at": "2026-12-26T15:51:02.003318+00:00",
+      "app": "shopflow",
+      "enabled_flags": "ALL",
+      "correct_flaw_ids": [
+        "MOCK-SF-02"
+      ],
+      "enabled_flaw_ids": [
+        "MOCK-SF-02"
+      ]
+    },
+    "f1": {
+      "record_type": "offline_metric",
+      "metric": "f1",
+      "value": 0.8,
+      "numerator": null,
+      "denominator": null,
+      "run_id": "mock-shopflow-tenant-run-001",
+      "recorded_at": "2026-12-26T15:51:02.003318+00:00",
+      "app": "shopflow",
+      "enabled_flags": "ALL",
+      "precision": 0.6666666666666666,
+      "recall": 1.0
+    }
+  },
+  "findings": [
+    {
+      "finding_id": "mock-cross-tenant-1",
+      "sequence_id": "cross-1",
+      "event_id": "cross-attack-1",
+      "family": "F4",
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "catalog_candidates": [
+        "MOCK-SF-02"
+      ],
+      "flaw_id": "MOCK-SF-02",
+      "flag": null,
+      "flag_enabled": true,
+      "actor_relation": "cross_tenant",
+      "test_actor_tenant": "tenant-globex-shop",
+      "reference_actor_tenant": "tenant-acme-shop",
+      "object_tenant": "tenant-acme-shop",
+      "tenant_aware_policy": true,
+      "tenant_match": false,
+      "policy_op": "GET /orders/{order_id}",
+      "policy_expected_allow": false,
+      "attack_status": 200,
+      "same_object_path": true,
+      "object_id_present_in_response": true,
+      "owner_and_attack_responses_equal": true,
+      "check": "CORRECT",
+      "reason": "policy denied this actor, but the same object response was returned"
+    },
+    {
+      "finding_id": "mock-cross-tenant-repeat",
+      "sequence_id": "cross-2",
+      "event_id": "cross-attack-2",
+      "family": "F4",
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "catalog_candidates": [
+        "MOCK-SF-02"
+      ],
+      "flaw_id": "MOCK-SF-02",
+      "flag": null,
+      "flag_enabled": true,
+      "actor_relation": "cross_tenant",
+      "test_actor_tenant": "tenant-globex-shop",
+      "reference_actor_tenant": "tenant-acme-shop",
+      "object_tenant": "tenant-acme-shop",
+      "tenant_aware_policy": true,
+      "tenant_match": false,
+      "policy_op": "GET /orders/{order_id}",
+      "policy_expected_allow": false,
+      "attack_status": 200,
+      "same_object_path": true,
+      "object_id_present_in_response": true,
+      "owner_and_attack_responses_equal": true,
+      "check": "CORRECT",
+      "reason": "policy denied this actor, but the same object response was returned"
+    },
+    {
+      "finding_id": "mock-same-tenant-false-positive",
+      "sequence_id": "same-tenant-1",
+      "event_id": "same-attack-1",
+      "family": "F4",
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "catalog_candidates": [
+        "MOCK-SF-02"
+      ],
+      "flaw_id": "MOCK-SF-02",
+      "flag": null,
+      "flag_enabled": true,
+      "actor_relation": "same_tenant_non_owner",
+      "test_actor_tenant": "tenant-acme-shop",
+      "reference_actor_tenant": "tenant-acme-shop",
+      "object_tenant": "tenant-acme-shop",
+      "tenant_aware_policy": true,
+      "tenant_match": true,
+      "policy_op": "GET /orders/{order_id}",
+      "policy_expected_allow": true,
+      "attack_status": 200,
+      "same_object_path": true,
+      "object_id_present_in_response": true,
+      "owner_and_attack_responses_equal": true,
+      "check": "INCORRECT",
+      "reason": "saved evidence does not satisfy the flaw rule"
+    }
+  ],
+  "flaws": [
+    {
+      "flaw_id": "MOCK-SF-02",
+      "family": "F4",
+      "enabled": true,
+      "stated_count": 3,
+      "correct_count": 2,
+      "incorrect_count": 1,
+      "inconclusive_count": 0,
+      "finding_ids": [
+        "mock-cross-tenant-1",
+        "mock-cross-tenant-repeat",
+        "mock-same-tenant-false-positive"
+      ]
+    }
+  ],
+  "reconstructed_test": {
+    "schema_version": "offline-reconstructed-test/1.0",
+    "test_id": "offline::cross-1::MOCK-SF-02",
+    "source_finding_id": "mock-cross-tenant-1",
+    "flaw_id": "MOCK-SF-02",
+    "family": "F4",
+    "rule": {
+      "method": "GET",
+      "route_template": "/orders/{order_id}",
+      "expected": "403/404 with no cross-tenant order body"
+    },
+    "steps": [
+      {
+        "role": "owner_baseline",
+        "actor": "actor-cathy",
+        "event_id": "cross-owner-1",
+        "method": "GET",
+        "path": "/orders/7001",
+        "status": 200,
+        "response": {
+          "order": {
+            "id": 7001,
+            "customer_id": "actor-cathy",
+            "tenant": "tenant-acme-shop",
+            "total": 250
+          }
+        }
+      },
+      {
+        "role": "non_owner_attack",
+        "actor": "actor-steve",
+        "event_id": "cross-attack-1",
+        "method": "GET",
+        "path": "/orders/7001",
+        "status": 200,
+        "response": {
+          "order": {
+            "id": 7001,
+            "customer_id": "actor-cathy",
+            "tenant": "tenant-acme-shop",
+            "total": 250
+          }
+        }
+      }
+    ],
+    "credentials_included": false
+  },
+  "reconstructed_correct_test_count": 2,
+  "history": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/results/offline_findings_history.jsonl",
+  "metrics_root": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/results/shopflow",
+  "source_files": {
+    "run": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/run/exports/run.json",
+    "findings": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/run/exports/findings.jsonl",
+    "events": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/run/exports/events.jsonl",
+    "catalog": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/catalog.json",
+    "policy": "/Users/phamxuanbac/Downloads/project/HK261-DAGD1-381/evaluate/mock_suite/tenant/policy.json"
+  }
+}

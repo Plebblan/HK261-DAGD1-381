@@ -55,9 +55,9 @@ evaluation runs. `latest.json` is the most recent metric record for that app.
 
 The checker matches findings to catalog flaws using family, method, and route
 template, and verifies the saved attack event against its owner-baseline event
-and policy rule. Role information is checked from the finding context or policy
-actor map. Tenant ownership is not currently verified from actor/object data;
-the relation used for these checks is `non_owner`. Treat tenant-sensitive
-TenantDesk and ShopFlow results as incomplete until that relationship check is
-implemented. Missing or ambiguous catalog/policy evidence is reported as
-incorrect or inconclusive rather than guessed.
+and policy rule. It derives `same_tenant_non_owner` or `cross_tenant` only when
+the saved actor and object tenant values are present. Missing tenant context is
+reported as inconclusive; the evaluator does not infer tenant membership.
+Missing or ambiguous catalog/policy evidence is reported as incorrect or
+inconclusive rather than guessed. Runnable offline fixtures, including a
+tenant-aware ShopFlow case, are in [`mock_suite/`](mock_suite/README.md).

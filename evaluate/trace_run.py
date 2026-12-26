@@ -134,6 +134,55 @@ def policy_allows(policy: dict[str, Any], app: str, rule: dict[str, Any], actor:
     return None if conditional else False
 
 
+def actor_tenant(actor_context: dict[str, Any] | None, event: dict[str, Any] | None) -> str | None:
+    context = actor_context or {}
+    metadata = (event or {}).get("metadata") or {}
+    value = (context.get("tenant_id") or context.get("tenant")
+             or (event or {}).get("actor_tenant") or (event or {}).get("tenant_id")
+             or metadata.get("actor_tenant") or metadata.get("tenant_id"))
+    return str(value) if value not in (None, "") else None
+
+
+def object_tenant(target: dict[str, Any], baseline_event: dict[str, Any]) -> str | None:
+    context = target.get("object_context") or {}
+    metadata = baseline_event.get("metadata") or {}
+    value = (context.get("tenant_id") or context.get("tenant")
+             or target.get("object_tenant") or baseline_event.get("object_tenant")
+             or metadata.get("object_tenant"))
+    return str(value) if value not in (None, "") else None
+
+
+def actor_relation(app: str, policy: dict[str, Any], target: dict[str, Any],
+                   owner_event: dict[str, Any], attack_event: dict[str, Any],
+                   reference_actor: str, attack_actor: str) -> tuple[str | None, dict[str, Any]]:
+    if reference_actor and attack_actor == reference_actor:
+        return "owner", {"owner_actor_match": True}
+    test_context = target.get("test_actor_context") or {}
+    reference_context = target.get("reference_actor_context") or {}
+    test_tenant = actor_tenant(test_context, attack_event)
+    reference_tenant = actor_tenant(reference_context, owner_event)
+    obj_tenant = object_tenant(target, owner_event) or reference_tenant
+    app_doc = (policy.get("apps") or {}).get(app) or {}
+    tenants = app_doc.get("tenants") or policy.get("tenants") or []
+    tenant_relations = {"same_tenant_non_owner", "cross_tenant"}
+    tenant_aware = bool(tenants)
+    if not tenant_aware:
+        rules = app_doc.get("rules") or policy.get("rules") or []
+        tenant_aware = any(
+            (entry.get("relation") in tenant_relations)
+            for rule in rules
+            for entry in (rule.get("allow") or []) + (rule.get("deny") or [])
+        )
+    details = {"test_actor_tenant": test_tenant, "reference_actor_tenant": reference_tenant,
+               "object_tenant": obj_tenant, "tenant_aware_policy": tenant_aware}
+    if not tenant_aware:
+        return "non_owner", details
+    if not test_tenant or not obj_tenant:
+        return None, details
+    details["tenant_match"] = test_tenant == obj_tenant
+    return ("same_tenant_non_owner" if test_tenant == obj_tenant else "cross_tenant"), details
+
+
 def enabled(flaw: dict[str, Any], flags: set[str] | None, app: str) -> bool:
     if flaw.get("in_scope", True) is False:
         return False
@@ -220,10 +269,15 @@ def check_one(finding: dict[str, Any], events: dict[str, dict[str, Any]], app: s
     elif rule is None:
         result.update(check="INCONCLUSIVE", reason="catalog flaw matched, but no exact access-policy rule exists")
     else:
-        # The baseline actor is the reference owner in this probe; attack actor
-        # is a different principal attempting the same object.
+        relation, relation_details = actor_relation(app, policy, target, owner_event,
+                                                     attack_event, reference_actor, attack_actor)
+        result["actor_relation"] = relation
+        result.update(relation_details)
+        if relation is None:
+            result.update(check="INCONCLUSIVE", reason="tenant context is missing; cannot verify actor/object relation")
+            return result, None
         role_hint = str((target.get("test_actor_context") or {}).get("role") or "") or None
-        allowed = policy_allows(policy, app, rule, attack_actor, role_hint, "non_owner")
+        allowed = policy_allows(policy, app, rule, attack_actor, role_hint, relation)
         response_exposes_object = (
             isinstance(attack_event.get("status"), int)
             and 200 <= attack_event["status"] < 300
