@@ -69,3 +69,30 @@ business_rules:
     - {resource: refund,  bound_to: user,   owner_field: customer_id, tenant_field: tenant}
     - {resource: product, bound_to: tenant, tenant_field: tenant}
     - {resource: coupon,  bound_to: tenant, tenant_field: tenant}
+
+  # Role operations (INVENTORY.md §4.3): allow-only, function-level permissions (F2).
+  # Each entry lists what the role is meant to use; exhaustive: true makes every
+  # unlisted operation a deny. Derived from access_policy_shopflow.yaml allow rules
+  # (default: deny), so e.g. a Customer may not ship, a Staff may not approve refunds.
+  role_operations:
+    - role: anonymous
+      exhaustive: true
+      operations: [shopflow_login]
+    - role: customer
+      exhaustive: true
+      operations: [shopflow_login, shopflow_logout, shopflow_get_me, list_products,
+                   create_order, list_orders, get_order, patch_order, apply_coupon,
+                   pay_order, cancel_order, get_invoice, request_refund, get_refund]
+    - role: staff
+      exhaustive: true
+      operations: [shopflow_login, shopflow_logout, shopflow_get_me, list_products,
+                   create_product, list_orders, get_order, patch_order, apply_coupon,
+                   ship_order, deliver_order, cancel_order, get_invoice, request_refund,
+                   get_refund]
+    - role: merchant_admin
+      exhaustive: true
+      operations: [shopflow_login, shopflow_logout, shopflow_get_me, list_products,
+                   create_product, patch_product, list_orders, get_order, patch_order,
+                   apply_coupon, ship_order, deliver_order, cancel_order, get_invoice,
+                   request_refund, get_refund, approve_refund, list_coupons,
+                   create_coupon, sales_report]
