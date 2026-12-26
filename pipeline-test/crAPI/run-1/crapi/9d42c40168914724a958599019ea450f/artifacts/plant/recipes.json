@@ -2,7 +2,7 @@
   "recipes": {
     "products": {
       "body_template": {
-        "image_url": "r0e683c2e-owner_a-1-image_url",
+        "image_url": "r9d42c401-owner_a-1-image_url",
         "name": "{run_tag}",
         "price": "123.45"
       },
@@ -17,10 +17,10 @@
       "id_param": null,
       "item_get": null,
       "proven_by": [
-        "32bfe432734444fb833c947f4c3cd0d4",
-        "1900242a6a634c408f1a12f980b04083",
-        "78fffaffd23b4d0a8f275daea95a8f35",
-        "b6cbd1337a414bbeac345cd3102b0f7e"
+        "73f0dc3363ab480e93136d3c37c3f555",
+        "d6f7e0d4488b466e9f9c6872d845f7db",
+        "440f0565ec8248e3bab38f21fedd1051",
+        "f6ce68a54a434ce2bb1adf0dc35b4e91"
       ],
       "resource": "products",
       "source": "schema",

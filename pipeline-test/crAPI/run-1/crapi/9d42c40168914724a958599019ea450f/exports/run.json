@@ -1,12 +1,12 @@
 {
   "schema": "run",
   "schema_version": "1.1.1",
-  "run_id": "0e683c2e8b744fb3bb551d7c71054e0d",
+  "run_id": "9d42c40168914724a958599019ea450f",
   "target": "crapi",
-  "started_at": "2026-12-20T05:26:37.819Z",
-  "finished_at": "2026-12-20T05:26:45.252Z",
+  "started_at": "2026-12-26T07:42:12.137Z",
+  "finished_at": "2026-12-26T07:42:18.085Z",
   "status": "ok",
-  "seed_id": "unlabeled-2026-12-20T05:26:37Z",
+  "seed_id": "unlabeled-2026-12-26T07:42:12Z",
   "isolation_mode": "fresh_objects",
   "policy_source": "inferred",
   "crawler": {
