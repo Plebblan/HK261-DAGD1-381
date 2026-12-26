@@ -1,0 +1,32 @@
+{
+  "coverage": {
+    "deferred": [
+      "F1.write",
+      "F2.write",
+      "F3",
+      "F4",
+      "F5"
+    ],
+    "implemented": [
+      "F1.read",
+      "F2.read"
+    ]
+  },
+  "intents_enumerated": 50,
+  "outcomes": {
+    "deferred_write_probe": 30,
+    "no_planted_object": 11,
+    "sent": 6,
+    "unsupported_route": 3
+  },
+  "planned": 50,
+  "ready_check": {
+    "live": [
+      "owner_a/owner-a-1",
+      "user_b/user-b-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "sent": 6
+}

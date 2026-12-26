@@ -5,9 +5,9 @@ and the probe stage's ``registry.jsonl`` / ``sequences.jsonl`` (both
 optional), and writes Findings through the store plus
 ``artifacts/oracle/oracle_report.json``. Build-phase sequences (``b-*``) are
 never judged. A step is left unjudged, with its reason counted, when its
-sequence's prefix or baseline failed, it was not forwarded, it is not a valid
-request, it was planned from another model version, or its family is
-deferred.
+sequence's prefix or baseline failed, it was not forwarded, its actor had no
+live session, it is not a valid request, it was planned from another model
+version, or its family is deferred.
 """
 
 from __future__ import annotations
@@ -36,11 +36,13 @@ def _ok(event: Mapping[str, Any] | None) -> bool:
 
 
 def _sequences(events: Iterable[Mapping[str, Any]]) -> dict[str, list[Mapping[str, Any]]]:
-    """Probe-phase events grouped by sequence, in step order."""
+    """Probe-phase events grouped by sequence, in step order; a throttled attempt that was sent again is left out."""
     grouped: dict[str, list[Mapping[str, Any]]] = {}
     for event in events:
         sequence = event.get("sequence_id")
         if not sequence or str(sequence).startswith(BUILD_PREFIX) or event.get("step_role") is None:
+            continue
+        if (event.get("metadata") or {}).get("resent_as"):
             continue
         grouped.setdefault(str(sequence), []).append(event)
     for steps in grouped.values():
@@ -52,6 +54,15 @@ def _public_keys(model: Mapping[str, Any], resource: str | None) -> set[str]:
     """Every key of the type's public projection, over all its list reads."""
     binding = ((model.get("access_policy") or {}).get("object_bindings") or {}).get(resource) or {}
     return {key for keys in (binding.get("public_projection") or {}).values() for key in keys}
+
+
+def _registries(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Mapping[str, Any]]]:
+    """Registry rows by resource type, then object id: two types may use the same id."""
+    by_type: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for row in rows:
+        if row.get("object_id") is not None:
+            by_type.setdefault(str(row.get("resource")), {})[str(row["object_id"])] = row
+    return by_type
 
 
 class _Others:
@@ -91,9 +102,9 @@ def stage_oracle(ctx: RunContext) -> StageResult:
         write_json(out / "oracle_report.json", {"judged": 0, "reason": "no_model"})
         return StageResult("oracle", status="skipped", metrics={"reason": "no_model"})
     masks = (read_json(artifacts / "infer" / "volatile_masks.json", {}) or {}).get("masks") or {}
-    registry = {str(r["object_id"]): r for r in read_jsonl(artifacts / "probe" / "registry.jsonl") if r.get("object_id") is not None}
+    registries = _registries(read_jsonl(artifacts / "probe" / "registry.jsonl"))
     plans = {str(s["sequence_id"]): s for s in read_jsonl(artifacts / "probe" / "sequences.jsonl") if s.get("sequence_id")}
-    planted = read_jsonl(artifacts / "plant" / "planted.jsonl")
+    planted = read_jsonl(artifacts / "infer" / "planted.jsonl")
     types = (model.get("resources") or {}).get("types") or {}
     records = (model.get("resources") or {}).get("operations") or {}
     overrides = (model.get("access_policy") or {}).get("safe_status_overrides") or {}
@@ -106,11 +117,14 @@ def stage_oracle(ctx: RunContext) -> StageResult:
     unjudged: Counter[str] = Counter()
     for sequence_id in sorted(sequences):
         steps = sequences[sequence_id]
+        plan = plans.get(sequence_id) or {}
+        unavailable = frozenset(plan.get("actor_unavailable_events") or ())
         by_role: dict[str, list[Mapping[str, Any]]] = {}
         for event in steps:
+            if event["event_id"] in unavailable and event["step_role"] != "attack":
+                continue
             by_role.setdefault(str(event["step_role"]), []).append(event)
         for attack in by_role.get("attack", []):
-            plan = plans.get(sequence_id) or {}
             baseline = (by_role.get("baseline") or [None])[0]
             if any(not _ok(p) for p in by_role.get("prefix", [])):
                 unjudged["prefix_failed"] += 1
@@ -121,22 +135,27 @@ def stage_oracle(ctx: RunContext) -> StageResult:
             if attack.get("gateway_verdict") != "forwarded" or attack.get("status") is None:
                 unjudged["not_forwarded"] += 1
                 continue
+            if attack["event_id"] in unavailable:
+                unjudged["actor_unavailable"] += 1
+                continue
             if attack.get("valid_request") is False:
                 unjudged["invalid_request"] += 1
                 continue
             if attack.get("model_version") not in (None, facts.model_version):
                 unjudged["model_version_mismatch"] += 1
                 continue
+            operation_type = (records.get(str(attack.get("operation_id"))) or {}).get("type")
+            registry = registries.get(str(plan.get("resource") or operation_type), {})
             context = {"attack": {**attack, "object_id": plan.get("object_id")}, "registry": registry}
             decision = family_classification.classify(context, model)
             if decision.family is None:
                 unjudged[decision.deferred or "deferred"] += 1
                 continue
             if decision.resource is None:
-                record = records.get(str(attack.get("operation_id"))) or {}
-                decision = family_classification.FamilyDecision(**{**decision.__dict__, "resource": record.get("type")})
+                decision = family_classification.FamilyDecision(**{**decision.__dict__, "resource": operation_type})
             baselines.setdefault(decision.resource or "", []).append((decision.object_id, baseline.get("response_redacted")))
-            staged.append((sequence_id, attack, {"plan": plan, "by_role": by_role, "baseline": baseline}, decision))
+            staged.append((sequence_id, attack, {"plan": plan, "by_role": by_role, "baseline": baseline,
+                                                 "target": registry.get(decision.object_id or "") or {}}, decision))
 
     others = _Others(baselines, planted, ctx.run_key)
     verdicts: Counter[str] = Counter()
@@ -144,7 +163,7 @@ def stage_oracle(ctx: RunContext) -> StageResult:
     missing = 0
     for n, (sequence_id, attack, parts, decision) in enumerate(staged, start=1):
         ctx.progress.update(done=n, total=len(staged), label="attack steps")
-        plan, by_role, baseline = parts["plan"], parts["by_role"], parts["baseline"]
+        plan, by_role, baseline, target = parts["plan"], parts["by_role"], parts["baseline"], parts["target"]
         operation_id = str(attack.get("operation_id"))
         mask = masks.get(operation_id) or {}
         nonexistent = (by_role.get("nonexistent_id") or [None])[0]
@@ -153,17 +172,16 @@ def stage_oracle(ctx: RunContext) -> StageResult:
             e1 = evaluate(baseline_body=baseline.get("response_redacted"), response_body=attack.get("response_redacted"),
                           masked_paths=mask.get("masked_paths") or (), public_keys=_public_keys(model, decision.resource),
                           enum_fields=(types.get(decision.resource) or {}).get("enum_fields") or (),
-                          run_tag=plan.get("run_tag") or (registry.get(decision.object_id or "") or {}).get("run_tag"),
+                          run_tag=plan.get("run_tag") or target.get("run_tag"),
                           object_id=decision.object_id, shared_with_others=others.check(decision.resource, decision.object_id))
         expectation = expectation_for(decision, model)
-        unavailable = attack["event_id"] in set(plan.get("actor_unavailable_events") or ())
         verdict = judge(decision=decision, expectation=expectation, status=int(attack["status"]), e1=e1,
-                        actor=str(attack.get("actor")), actor_unavailable=unavailable,
+                        actor=str(attack.get("actor")),
                         nonexistent_status=(nonexistent or {}).get("status"),
                         baseline_unstable=bool(mask.get("baseline_unstable")), safe_overrides=overrides.get(operation_id) or ())
         expectation_missing = bool((plan.get("lint") or {}).get("expectation_missing"))
         missing += expectation_missing
-        origin = (registry.get(decision.object_id or "") or {}).get("origin_event_id") or (by_role.get("prefix") or [{}])[-1].get("event_id")
+        origin = target.get("producing_event_id") or (by_role.get("prefix") or [{}])[-1].get("event_id")
         findings = build_findings(facts=facts, decision=decision, expectation=expectation, verdict=verdict, e1=e1,
                                   events=StepEvents(attack, baseline, nonexistent, origin), model=model,
                                   expectation_missing=expectation_missing)
@@ -171,6 +189,8 @@ def stage_oracle(ctx: RunContext) -> StageResult:
             ctx.store.put_finding(finding)
         verdicts[f"{decision.family}:{verdict.verdict}"] += 1
         secondaries.update(verdict.secondaries)
+    if unjudged["actor_unavailable"] and ctx.store is not None:
+        ctx.store.add_run_counters(run_id=ctx.run_id, counters={"actor_unavailable": unjudged["actor_unavailable"]})
     if missing and ctx.store is not None:
         ctx.store.add_run_counters(run_id=ctx.run_id, counters={f"expectation_missing_by_oracle.{ORACLE_TYPE}": missing})
     report = {"judged": len(staged), "verdicts": dict(sorted(verdicts.items())), "secondaries": dict(sorted(secondaries.items())),

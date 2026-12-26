@@ -1,0 +1,21 @@
+{
+  "conflicts": 0,
+  "permission_cells": {
+    "allow:inferred_runtime": 7,
+    "allow:openapi": 10,
+    "deny:openapi": 34,
+    "unknown:None": 37
+  },
+  "review_entries": 17,
+  "sha256": "7a7cf75a46d5b4eea11079e9c447c385721c00f66a1282058284b148e94c3a42",
+  "tenant_bound": [],
+  "tiers": {
+    "strong": 2,
+    "weak": 1
+  },
+  "types_bound": [
+    "orders",
+    "posts",
+    "products"
+  ]
+}

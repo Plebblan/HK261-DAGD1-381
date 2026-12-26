@@ -1,0 +1,327 @@
+{
+  "schema_version": 2,
+  "target_id": "crapi",
+  "target": {
+    "base_url": "https://127.0.0.1:8443"
+  },
+  "scope": {
+    "in_scope_hosts": [
+      "127.0.0.1:8443"
+    ],
+    "out_of_scope_default": "block"
+  },
+  "undocumented_policy": "block",
+  "extra_methods": [],
+  "excluded_operations": [],
+  "entries": [
+    {
+      "id": "create_post",
+      "operation_id": "create_post",
+      "method": "POST",
+      "path": "/community/api/v2/community/posts",
+      "source": "spec"
+    },
+    {
+      "id": "get_recent_posts",
+      "operation_id": "get_recent_posts",
+      "method": "GET",
+      "path": "/community/api/v2/community/posts/recent",
+      "source": "spec"
+    },
+    {
+      "id": "get_post",
+      "operation_id": "get_post",
+      "method": "GET",
+      "path": "/community/api/v2/community/posts/{postId}",
+      "source": "spec"
+    },
+    {
+      "id": "post_comment",
+      "operation_id": "post_comment",
+      "method": "POST",
+      "path": "/community/api/v2/community/posts/{postId}/comment",
+      "source": "spec"
+    },
+    {
+      "id": "add_new_coupon",
+      "operation_id": "add_new_coupon",
+      "method": "POST",
+      "path": "/community/api/v2/coupon/new-coupon",
+      "source": "spec"
+    },
+    {
+      "id": "validate_coupon",
+      "operation_id": "validate_coupon",
+      "method": "POST",
+      "path": "/community/api/v2/coupon/validate-coupon",
+      "source": "spec"
+    },
+    {
+      "id": "forgot_password",
+      "operation_id": "forgot_password",
+      "method": "POST",
+      "path": "/identity/api/auth/forget-password",
+      "source": "spec"
+    },
+    {
+      "id": "login",
+      "operation_id": "login",
+      "method": "POST",
+      "path": "/identity/api/auth/login",
+      "source": "spec"
+    },
+    {
+      "id": "signup",
+      "operation_id": "signup",
+      "method": "POST",
+      "path": "/identity/api/auth/signup",
+      "source": "spec"
+    },
+    {
+      "id": "login_with_token_v2_7",
+      "operation_id": "login_with_token_v2_7",
+      "method": "POST",
+      "path": "/identity/api/auth/v2.7/user/login-with-token",
+      "source": "spec"
+    },
+    {
+      "id": "check_otp_v2",
+      "operation_id": "check_otp_v2",
+      "method": "POST",
+      "path": "/identity/api/auth/v2/check-otp",
+      "source": "spec"
+    },
+    {
+      "id": "check_otp_v3",
+      "operation_id": "check_otp_v3",
+      "method": "POST",
+      "path": "/identity/api/auth/v3/check-otp",
+      "source": "spec"
+    },
+    {
+      "id": "login_with_token",
+      "operation_id": "login_with_token",
+      "method": "POST",
+      "path": "/identity/api/auth/v4.0/user/login-with-token",
+      "source": "spec"
+    },
+    {
+      "id": "admin_delete_profile_video",
+      "operation_id": "admin_delete_profile_video",
+      "method": "DELETE",
+      "path": "/identity/api/v2/admin/videos/{video_id}",
+      "source": "spec"
+    },
+    {
+      "id": "change_email",
+      "operation_id": "change_email",
+      "method": "POST",
+      "path": "/identity/api/v2/user/change-email",
+      "source": "spec"
+    },
+    {
+      "id": "get_dashboard",
+      "operation_id": "get_dashboard",
+      "method": "GET",
+      "path": "/identity/api/v2/user/dashboard",
+      "source": "spec"
+    },
+    {
+      "id": "update_profile_pic",
+      "operation_id": "update_profile_pic",
+      "method": "POST",
+      "path": "/identity/api/v2/user/pictures",
+      "source": "spec"
+    },
+    {
+      "id": "reset_password",
+      "operation_id": "reset_password",
+      "method": "POST",
+      "path": "/identity/api/v2/user/reset-password",
+      "source": "spec"
+    },
+    {
+      "id": "verify_email_token",
+      "operation_id": "verify_email_token",
+      "method": "POST",
+      "path": "/identity/api/v2/user/verify-email-token",
+      "source": "spec"
+    },
+    {
+      "id": "upload_profile_video",
+      "operation_id": "upload_profile_video",
+      "method": "POST",
+      "path": "/identity/api/v2/user/videos",
+      "source": "spec"
+    },
+    {
+      "id": "convert_profile_video",
+      "operation_id": "convert_profile_video",
+      "method": "GET",
+      "path": "/identity/api/v2/user/videos/convert_video",
+      "source": "spec"
+    },
+    {
+      "id": "delete_profile_video",
+      "operation_id": "delete_profile_video",
+      "method": "DELETE",
+      "path": "/identity/api/v2/user/videos/{video_id}",
+      "source": "spec"
+    },
+    {
+      "id": "get_profile_video",
+      "operation_id": "get_profile_video",
+      "method": "GET",
+      "path": "/identity/api/v2/user/videos/{video_id}",
+      "source": "spec"
+    },
+    {
+      "id": "update_profile_video",
+      "operation_id": "update_profile_video",
+      "method": "PUT",
+      "path": "/identity/api/v2/user/videos/{video_id}",
+      "source": "spec"
+    },
+    {
+      "id": "add_vehicle",
+      "operation_id": "add_vehicle",
+      "method": "POST",
+      "path": "/identity/api/v2/vehicle/add_vehicle",
+      "source": "spec"
+    },
+    {
+      "id": "vehicle_resend_email",
+      "operation_id": "vehicle_resend_email",
+      "method": "POST",
+      "path": "/identity/api/v2/vehicle/resend_email",
+      "source": "spec"
+    },
+    {
+      "id": "get_vehicles",
+      "operation_id": "get_vehicles",
+      "method": "GET",
+      "path": "/identity/api/v2/vehicle/vehicles",
+      "source": "spec"
+    },
+    {
+      "id": "get_location",
+      "operation_id": "get_location",
+      "method": "GET",
+      "path": "/identity/api/v2/vehicle/{vehicleId}/location",
+      "source": "spec"
+    },
+    {
+      "id": "get_workshop_users_all",
+      "operation_id": "get_workshop_users_all",
+      "method": "GET",
+      "path": "/workshop/api/management/users/all",
+      "source": "spec"
+    },
+    {
+      "id": "get_mechanics",
+      "operation_id": "get_mechanics",
+      "method": "GET",
+      "path": "/workshop/api/mechanic/",
+      "source": "spec"
+    },
+    {
+      "id": "get_report_byID",
+      "operation_id": "get_report_byID",
+      "method": "GET",
+      "path": "/workshop/api/mechanic/mechanic_report",
+      "source": "spec"
+    },
+    {
+      "id": "create_service_report",
+      "operation_id": "create_service_report",
+      "method": "GET",
+      "path": "/workshop/api/mechanic/receive_report",
+      "source": "spec"
+    },
+    {
+      "id": "get_service_requests_for_mechanic",
+      "operation_id": "get_service_requests_for_mechanic",
+      "method": "GET",
+      "path": "/workshop/api/mechanic/service_requests",
+      "source": "spec"
+    },
+    {
+      "id": "mechanic_signup",
+      "operation_id": "mechanic_signup",
+      "method": "POST",
+      "path": "/workshop/api/mechanic/signup",
+      "source": "spec"
+    },
+    {
+      "id": "contact_mechanic",
+      "operation_id": "contact_mechanic",
+      "method": "POST",
+      "path": "/workshop/api/merchant/contact_mechanic",
+      "source": "spec"
+    },
+    {
+      "id": "apply_coupon",
+      "operation_id": "apply_coupon",
+      "method": "POST",
+      "path": "/workshop/api/shop/apply_coupon",
+      "source": "spec"
+    },
+    {
+      "id": "create_order",
+      "operation_id": "create_order",
+      "method": "POST",
+      "path": "/workshop/api/shop/orders",
+      "source": "spec"
+    },
+    {
+      "id": "get_orders",
+      "operation_id": "get_orders",
+      "method": "GET",
+      "path": "/workshop/api/shop/orders/all",
+      "source": "spec"
+    },
+    {
+      "id": "return_order",
+      "operation_id": "return_order",
+      "method": "POST",
+      "path": "/workshop/api/shop/orders/return_order",
+      "source": "spec"
+    },
+    {
+      "id": "get_order_byID",
+      "operation_id": "get_order_byID",
+      "method": "GET",
+      "path": "/workshop/api/shop/orders/{order_id}",
+      "source": "spec"
+    },
+    {
+      "id": "update_order",
+      "operation_id": "update_order",
+      "method": "PUT",
+      "path": "/workshop/api/shop/orders/{order_id}",
+      "source": "spec"
+    },
+    {
+      "id": "get_products",
+      "operation_id": "get_products",
+      "method": "GET",
+      "path": "/workshop/api/shop/products",
+      "source": "spec"
+    },
+    {
+      "id": "add_new_product",
+      "operation_id": "add_new_product",
+      "method": "POST",
+      "path": "/workshop/api/shop/products",
+      "source": "spec"
+    },
+    {
+      "id": "get_workshop_qr_code",
+      "operation_id": "get_workshop_qr_code",
+      "method": "GET",
+      "path": "/workshop/api/shop/return_qr_code",
+      "source": "spec"
+    }
+  ],
+  "allowlist_hash": "fe2e948bf151cb076dadf891790f20f6fb28f757bc945c26b043f50256aab985"
+}

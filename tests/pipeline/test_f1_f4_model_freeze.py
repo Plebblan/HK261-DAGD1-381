@@ -33,7 +33,7 @@ business_rules:
 def test_pipeline_freezes_f1_ownership_and_f4_tenant_expectations(tmp_path):
     run_dir = tmp_path / "runs" / "slice" / "r-f1-f4"
     artifacts = run_dir / "artifacts"
-    plant = artifacts / "plant"
+    plant = artifacts / "infer"
     plant.mkdir(parents=True)
     inventory = tmp_path / "slice" / "inventory.yaml"   # the folder must be named after target_id
     inventory.parent.mkdir()

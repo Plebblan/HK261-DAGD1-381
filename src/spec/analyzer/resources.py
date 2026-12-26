@@ -3,7 +3,9 @@
 Groups operations into resource types by collection path, gives every
 operation its kind, target type and object reference (where the target
 object's id travels: path, query, body or header), the snapshot pair (item
-GET + collection GET) of each type and the candidate identity reads. Inventory ``resources``
+GET + collection GET) of each type and the candidate identity reads. A nested
+collection is a type with a ``parent``. Ids in a query, header or body are
+linked to the type they point to (``id_refs``). Inventory ``resources``
 entries win for the operations they name. Operations that fit no rule are
 listed as unmapped, never guessed. Deterministic: same spec and events give
 the same bytes.
@@ -14,27 +16,16 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable, Mapping, Sequence
 
+from src.spec.analyzer.id_refs import link_ids, words
+from src.spec.analyzer.routes import TENANT_PARAM, classify_kind, is_param as _is_param, nested_collections, segments as _segments
 from src.spec.loader import NormalizedOperation, NormalizedSpec
 
 # Path segments that mark a read of the caller's own identity.
 IDENTITY_SEGMENTS = frozenset({"me", "whoami", "self", "current-user", "current_user", "profile", "dashboard"})
-# Parameter names that scope a path to a tenant.
-TENANT_PARAM = re.compile(r"(?i)^(tenant|org|organization|organisation|company|workspace|account)(_?id)?$")
-_PARAM = re.compile(r"^\{[^}]+\}$")
 # Names that carry an object id: id, uuid, *_id, *-id, camelCase *Id, *ID.
 ID_NAME = re.compile(r"^(id|Id|ID|uuid|guid)$|[_-](id|ID|uuid|guid)$|[a-z0-9](Id|ID)$")
 # Kind of an operation whose object id travels outside the path, by method.
 OFF_PATH_KINDS = {"GET": "item_read", "PUT": "item_write", "PATCH": "item_write", "DELETE": "item_delete", "POST": "action"}
-
-
-def _segments(route: str) -> list[str]:
-    """Non-empty path segments of a route template."""
-    return [part for part in route.split("/") if part]
-
-
-def _is_param(segment: str) -> bool:
-    """True for a ``{name}`` template segment."""
-    return bool(_PARAM.match(segment))
 
 
 def _secured(op: NormalizedOperation, spec: NormalizedSpec) -> bool:
@@ -66,38 +57,6 @@ def _enum_fields(schema: Mapping[str, Any]) -> list[str]:
     props = _object_schema(schema).get("properties") or {}
     return sorted(name for name, node in props.items()
                   if isinstance(node, Mapping) and (node.get("enum") or node.get("type") == "boolean"))
-
-
-def classify_kind(method: str, route: str) -> tuple[str, str | None, str | None]:
-    """(kind, collection path, item parameter) of one operation from its method and route.
-
-    A path ending in a parameter addresses an item; a static segment after an
-    item parameter is an action on that item; anything else is the collection.
-    """
-    method = method.upper()
-    parts = _segments(route)
-    if not parts:
-        return "action", None, None
-    if _is_param(parts[-1]):
-        collection = "/" + "/".join(parts[:-1])
-        param = parts[-1][1:-1]
-        kind = {"GET": "item_read", "PUT": "item_write", "PATCH": "item_write", "DELETE": "item_delete"}.get(method, "action")
-        return kind, collection, param
-    params = [index for index, part in enumerate(parts) if _is_param(part)]
-    if params and params[-1] < len(parts) - 1:
-        last = params[-1]
-        while last > 0 and _is_param(parts[last - 1]):
-            last -= 1
-        collection = "/" + "/".join(parts[:last])
-        if method == "GET":
-            return "action_read", collection, parts[last][1:-1]
-        return "action", collection, parts[last][1:-1]
-    collection = "/" + "/".join(parts)
-    if method == "GET":
-        return "collection_read", collection, None
-    if method == "POST":
-        return "create", collection, None
-    return "action", collection, None
 
 
 def _id_name(name: str) -> bool:
@@ -182,6 +141,18 @@ def _type_names(collections: Iterable[str]) -> dict[str, str]:
             return result
 
 
+def _nested_names(nested: Iterable[str], taken: set[str]) -> dict[str, str]:
+    """Type name per nested collection: its last static segment, widened until no other type has it."""
+    names: dict[str, str] = {}
+    for route in sorted(nested):
+        static = [part for part in _segments(route) if not _is_param(part)]
+        options = ["-".join(static[-width:]) for width in range(1, len(static) + 1)]
+        options += [f"{options[-1]}-{n}" for n in range(2, len(taken) + 3)]
+        names[route] = next(option for option in options if option not in taken)
+        taken = taken | {names[route]}
+    return names
+
+
 def _consumed(edges: Iterable[Any]) -> dict[str, dict[str, set[str]]]:
     """consumer op -> consumer param -> producer fields, over the edges that are not refuted."""
     out: dict[str, dict[str, set[str]]] = {}
@@ -193,8 +164,38 @@ def _consumed(edges: Iterable[Any]) -> dict[str, dict[str, set[str]]]:
     return out
 
 
+def _nested(spec: NormalizedSpec, declared: Mapping[str, str], inventory: Any) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
+    """(nested collections by route, declared type name by nested route, declared type name by collection).
+
+    A path the tester assigned to a type other than its parent's counts as a
+    nested collection too. A tenant parameter is a scope only when an actor
+    has a tenant to fill it with.
+    """
+    actors = getattr(inventory, "actors", None)
+    scopes = actors is None or any(getattr(a, "tenant", None) for a in actors.values())
+    owners = {str(classify_kind(o.method, o.route_template)[1]): declared[o.operation_id] for o in spec.operations
+              if o.operation_id in declared and classify_kind(o.method, o.route_template)[0] in ("create", "collection_read", "item_read")}
+    named: dict[str, str] = {}
+    for op in sorted(spec.operations, key=lambda o: o.operation_id):
+        kind, collection, param = classify_kind(op.method, op.route_template)
+        name = declared.get(op.operation_id)
+        if name is None or param is None:
+            continue
+        if kind in ("action", "action_read"):
+            parent = [part for part in _segments(collection or "") if not _is_param(part)][-1:]
+            if op.method.upper() not in ("GET", "POST") or name == owners.get(str(collection)) or words(name) == words("".join(parent)):
+                continue
+            named.setdefault(op.route_template, name)
+        elif collection and any(map(_is_param, _segments(collection))):
+            named.setdefault(collection, name)
+    routes = [(o.method, o.route_template) for o in spec.operations]
+    found = nested_collections(routes, (r for r in named if not _is_param(_segments(r)[-1])), tenant_scopes=scopes)
+    return found, {route: name for route, name in named.items() if route in found}, owners
+
+
 def build_resources(spec: NormalizedSpec, events: Sequence[Any] = (), inventory: Any = None, edges: Iterable[Any] = ()) -> dict[str, Any]:
     """Build the ``resources.json`` artifact from the spec, imported events, inventory ``resources`` and ``deps.json`` edges."""
+    edges = [edge if isinstance(edge, Mapping) else vars(edge) for edge in edges]
     consumed = _consumed(edges)
     declared_ids: dict[str, set[str]] = {}
     for decl in (getattr(inventory, "resources", None) or {}).values():
@@ -206,24 +207,40 @@ def build_resources(spec: NormalizedSpec, events: Sequence[Any] = (), inventory:
         for operation_id in decl.operations:
             declared.setdefault(operation_id, decl.name)
 
+    nested, nested_names, owners = _nested(spec, declared, inventory)
     rows = []
     refs: dict[str, tuple[dict[str, Any] | None, list[str], list[str]]] = {}
     for op in sorted(spec.operations, key=lambda o: (o.route_template, o.method.upper(), o.operation_id)):
-        kind, collection, item_param = classify_kind(op.method, op.route_template)
+        kind, collection, item_param = classify_kind(op.method, op.route_template, nested)
         if item_param is None:
             refs[op.operation_id] = object_reference(op, consumed.get(op.operation_id, {}), declared_ids.get(op.operation_id, ()))
-            if refs[op.operation_id][0] is not None:
+            if refs[op.operation_id][0] is not None and op.route_template not in nested:
                 kind = OFF_PATH_KINDS.get(op.method.upper(), "action")
         rows.append((op, kind, collection, item_param))
-    type_of_collection = _type_names(c for _, _, c, _ in rows if c)
+    type_of_collection = _type_names(c for _, _, c, _ in rows if c and c not in nested)
+    type_of_collection.update(_nested_names(nested, set(type_of_collection.values())))
+    type_of_collection.update(nested_names)
 
     types: dict[str, dict[str, Any]] = {}
     operations: dict[str, dict[str, Any]] = {}
     unmapped: list[str] = []
     identity_reads: list[str] = []
     unmapped_refs: list[dict[str, Any]] = []
+
+    def entry_of(name: str, collection: str | None) -> dict[str, Any]:
+        """The record of a type, created with its parent when its collection is nested."""
+        own = nested.get(collection or "")
+        above = own.parent_collection if own is not None else None
+        parent = owners.get(above) or type_of_collection.get(above) if above else None
+        return types.setdefault(name, {
+            "collection_path": collection, "parent": parent, "parent_param": own.parent_param if parent else None,
+            "creates": [], "item_reads": [], "collection_reads": [], "item_writes": [], "item_deletes": [],
+            "actions": [], "fields": [], "enum_fields": [], "tenant_path_params": []})
+
     for op, kind, collection, item_param in rows:
-        name = declared.get(op.operation_id) or (type_of_collection.get(collection) if collection else None)
+        nested_read = op.route_template in nested and kind == "action_read"
+        assigned = owners.get(str(collection)) if nested_read else declared.get(op.operation_id)
+        name = assigned or (type_of_collection.get(collection) if collection else None)
         source = "inventory" if op.operation_id in declared else ("har" if op.operation_id in observed else "spec")
         parts = _segments(op.route_template)
         path_params = [part[1:-1] for part in parts if _is_param(part)]
@@ -256,12 +273,12 @@ def build_resources(spec: NormalizedSpec, events: Sequence[Any] = (), inventory:
             "source": source,
         }
         operations[op.operation_id] = record
-        entry = types.setdefault(name, {"collection_path": collection, "creates": [], "item_reads": [],
-                                        "collection_reads": [], "item_writes": [], "item_deletes": [],
-                                        "actions": [], "fields": [], "enum_fields": [], "tenant_path_params": []})
+        entry = entry_of(name, collection)
         bucket = {"create": "creates", "item_read": "item_reads", "collection_read": "collection_reads",
                   "item_write": "item_writes", "item_delete": "item_deletes"}.get(kind, "actions")
         entry[bucket].append(op.operation_id)
+        if nested_read:
+            entry_of(type_of_collection[op.route_template], op.route_template)["collection_reads"].append(op.operation_id)
         entry["tenant_path_params"] = sorted(set(entry["tenant_path_params"]) | set(tenant_params))
         if kind == "item_read":
             schema = _object_schema(_success_schema(op))
@@ -274,10 +291,15 @@ def build_resources(spec: NormalizedSpec, events: Sequence[Any] = (), inventory:
         entry["snapshot_pair"] = {"item_get": item_get, "collection_get": list_get}
         for key in ("creates", "item_reads", "collection_reads", "item_writes", "item_deletes", "actions"):
             entry[key] = sorted(entry[key])
+    id_params = {decl.name: tuple(getattr(decl, "id_params", ()) or ()) for decl in (getattr(inventory, "resources", None) or {}).values()}
+    linked, unlinked = link_ids(spec.operations, operations, types, id_params, edges)
+    for operation_id, record in operations.items():
+        record["id_refs"] = linked.get(operation_id, [])
     return {
         "types": dict(sorted(types.items())),
         "operations": dict(sorted(operations.items())),
         "identity_reads": sorted(identity_reads),
         "unmapped": sorted(unmapped),
         "unmapped_object_refs": sorted(unmapped_refs, key=lambda r: r["operation_id"]),
+        "unlinked_ids": unlinked,
     }

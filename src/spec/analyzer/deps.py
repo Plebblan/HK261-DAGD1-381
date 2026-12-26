@@ -2,8 +2,8 @@
 
 The sole special name heuristic is deliberately narrow: a response ``id`` from
 an operation whose id contains ``create_<noun>`` feeds a ``<noun>_id`` route
-parameter on a route containing that same noun. General id-to-id matches are
-never inferred.
+parameter on a route containing that same noun. A bare ``id`` is matched by
+name only between operations on the same collection; elsewhere it says nothing.
 """
 
 from __future__ import annotations
@@ -14,9 +14,11 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Sequence
 from urllib.parse import parse_qsl
 
+from src.spec.analyzer.routes import classify_kind
 from src.spec.loader import NormalizedSpec
 
 _MAX_DEPTH = 32   # deepest schema or body nesting walked
+_BARE_IDS = frozenset({"id", "Id", "ID", "uuid", "guid"})   # id names that do not say of what
 _TIER_RANK = {"confirmed": 0, "har": 1, "spec": 2, "refuted": 3}   # edge tier -> sort rank, strongest first
 
 
@@ -81,7 +83,7 @@ def _response_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
     return values
 
 
-def _request_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
+def request_fields(operation: Any) -> list[tuple[str, dict[str, Any]]]:
     """Fields of every request body schema of an operation."""
     values = []
     body = operation.request_body or {}
@@ -160,6 +162,7 @@ def _spec_edges(spec: NormalizedSpec) -> dict[tuple[str, str, str, str], str]:
     by_id = {op.operation_id: op for op in spec.operations}
     for producer in spec.operations:
         responses = _response_fields(producer)
+        collection = classify_kind(producer.method, producer.route_template)[1]
         for consumer in spec.operations:
             if producer.operation_id == consumer.operation_id:
                 continue
@@ -167,11 +170,12 @@ def _spec_edges(spec: NormalizedSpec) -> dict[tuple[str, str, str, str], str]:
             for param in consumer.parameters:
                 if param.get("in") in {"path", "query"}:
                     targets.append((str(param.get("name")), param.get("schema", {})))
-            targets.extend(_request_fields(consumer))
+            targets.extend(request_fields(consumer))
+            same_collection = classify_kind(consumer.method, consumer.route_template)[1] == collection
             for field_path, schema in responses:
                 leaf = field_path.rsplit(".", 1)[-1]
                 for target_name, target_schema in targets:
-                    if leaf == target_name or (target_name.endswith("_id") and leaf == "id" and _resource_heuristic(producer, consumer, target_name)):
+                    if (leaf == target_name and (same_collection or leaf not in _BARE_IDS)) or (target_name.endswith("_id") and leaf == "id" and _resource_heuristic(producer, consumer, target_name)):
                         if _compatible(schema, target_schema):
                             edge = (producer.operation_id, field_path, consumer.operation_id, target_name)
                             result.setdefault(edge, "name_type")

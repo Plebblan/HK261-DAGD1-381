@@ -1,0 +1,29 @@
+{
+  "masks": {
+    "get_order_byID": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "id",
+        "product_id",
+        "quantity",
+        "user.email"
+      ],
+      "resource": "orders",
+      "unstable_paths": []
+    },
+    "get_post": {
+      "baseline_unstable": false,
+      "created_value_differs": [],
+      "masked_paths": [],
+      "protected_fields": [
+        "author.email",
+        "content",
+        "id"
+      ],
+      "resource": "posts",
+      "unstable_paths": []
+    }
+  }
+}

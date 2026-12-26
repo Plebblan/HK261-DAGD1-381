@@ -1,16 +1,20 @@
 """F1/F4 planting target discovery and evidence extraction."""
 
+import pytest
+
 from src.planting.targets import (
     find_entry,
     list_entries,
+    locate,
     object_id,
     owner_field,
+    owner_fields,
     select_targets,
     tenant_field,
 )
 
 
-def _resources(*, collection_get="list_tickets", path_params=(), tenant_path_params=()):
+def _resources(*, collection_get="list_tickets", item_get="get_ticket", path_params=(), tenant_path_params=()):
     operations = {
         "create_ticket": {
             "method": "POST", "route_template": "/tickets", "path_params": list(path_params),
@@ -23,7 +27,7 @@ def _resources(*, collection_get="list_tickets", path_params=(), tenant_path_par
     return {
         "operations": operations,
         "types": {"ticket": {"creates": ["create_ticket"], "snapshot_pair": {
-            "collection_get": collection_get, "item_get": "get_ticket",
+            "collection_get": collection_get, "item_get": item_get,
         }}},
     }
 
@@ -42,8 +46,15 @@ def test_selects_observable_business_create_with_snapshot_reads():
     assert targets[0].source == "har_template"
 
 
+def test_a_type_with_an_item_read_but_no_list_is_a_target():
+    targets, skipped = select_targets(_resources(collection_get=None), [{"operation_id": "create_ticket"}])
+
+    assert skipped == []
+    assert [(t.create_op, t.collection_get, t.item_get) for t in targets] == [("create_ticket", None, "get_ticket")]
+
+
 def test_skips_unobservable_or_non_tenant_path_create_without_guessing():
-    target, skipped = select_targets(_resources(collection_get=None), [{"operation_id": "create_ticket"}])
+    target, skipped = select_targets(_resources(collection_get=None, item_get=None), [{"operation_id": "create_ticket"}])
     assert target == []
     assert skipped[0].reason == "not_observable"
 
@@ -77,3 +88,23 @@ def test_detects_owner_and_tenant_fields_from_readback():
     assert tenant_field(entry, "acme") == ("tenant_id", "acme")
     assert tenant_field({"workspace": "globex"}, "globex") == ("workspace", "globex")
 
+
+
+def test_tenant_named_key_equal_to_the_creators_tenant_wins_over_earlier_names():
+    assert tenant_field({"account_id": 7, "tenant_id": "acme"}, "acme") == ("tenant_id", "acme")
+    # No key equals the creator's tenant: the mismatch is reported, not hidden.
+    assert tenant_field({"tenant_id": "globex", "title": "acme"}, "acme") == ("tenant_id", "globex")
+
+
+def test_the_shallowest_id_names_the_object_in_a_nested_reply():
+    body = {"order": {"id": 9, "product": {"id": 3}, "user": {"email": "a@example.test"}}}
+
+    assert object_id(body, "order_id") == "9"
+    assert locate(body, "9", "order_id")[0] == "order"
+    assert locate(body, "4", "order_id") is None
+    assert owner_fields(body["order"], ["a@example.test"]) == ["user.email"]
+
+
+def test_an_id_the_client_chose_is_used_when_the_reply_does_not_show_it():
+    assert object_id({"message": "saved"}, "slug", sent={"slug": "s-1", "title": "x"}) == "s-1"
+    assert object_id({"slug": "s-2"}, "slug", sent={"slug": "s-1"}) == "s-2"

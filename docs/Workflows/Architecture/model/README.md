@@ -27,7 +27,7 @@ def freeze(draft, run) -> FrozenModel         # canonical JSON, hash, version; r
 def stage_assemble_freeze(ctx) -> StageResult
 ```
 
-**Inputs.** `operations.json`, `fields.json`, `deps.json` (with `dep_feedback.jsonl` applied), `flows.json`, `resources.json` + `resource_feedback.jsonl`, `traces.json` ([§8](../spec/analyzer.md) f); S4 `planted.jsonl`, `tenant_checks.json`, create runtime feedback; S5 `tags.json`, `volatile_masks.json`, `projections.jsonl`, `state_observations.jsonl`, footprints with their collection snapshots; crawler `field_access.json` and crawler events (if any); the inventory; the actors' identity reads.
+**Inputs.** `operations.json`, `fields.json`, `deps.json` (with `dep_feedback.jsonl` applied), `flows.json`, `resources.json` + `resource_feedback.jsonl`, `traces.json` ([§8](../spec/analyzer.md) f); S4 `tenant_checks.json`, create runtime feedback; S5 `planted.jsonl`, `tags.json`, `volatile_masks.json`, `projections.jsonl`, `state_observations.jsonl`, footprints with their collection snapshots; crawler `field_access.json` and crawler events (if any); the inventory; the actors' identity reads.
 
 **Sections.**
 
@@ -36,7 +36,7 @@ def stage_assemble_freeze(ctx) -> StageResult
 | `actors` | inventory, identity read | labels, session ids (never secrets), role, tenant, each with its source: inventory first, else the identity read (`inferred_runtime`; a role string, or `admin` / `non_admin` from a boolean flag). **Actor context** = (role, tenant); the actor label when no role is known (Q-73) | all |
 | `resources` | `resources.json`, `resource_feedback.jsonl`, inventory `resources` | types, operation kinds and target types, snapshot pairs, identity read; inventory entries win (Q-72) | S7, S8 |
 | `access_policy.operation_permissions` | inventory `role_operations`, OpenAPI `security`, HAR, S4/S5 successes, crawler (DR40) | (actor context, operation) → `allow / deny / unknown`; deny only from inventory (exhaustive) or OpenAPI `security` for anonymous; inferred cells are allow-only and need ≥ 2 sessions in the context | `differential_authorization`; D7 |
-| `access_policy.object_bindings` | inventory `object_bindings`, S4 binding observations, S4 tenant checks, S5 projections | per type: `user`, `tenant` flags, `unknown`; tenant rule (DR33); `public_projection` per (type, list operation) (DR39); label-fallback default = weak `user` binding (Q-74) | F1, F4 |
+| `access_policy.object_bindings` | inventory `object_bindings`, S5 binding observations (Q-105), S4 tenant checks, S5 projections | per type: `user`, `tenant` flags, `unknown`; tenant rule (DR33); `public_projection` per (type, list operation) (DR39); label-fallback default = weak `user` binding (Q-74) | F1, F4 |
 | `access_policy.ownership_rules` | as above, plus list snapshots | per type: owner field, tenant field or path parameter, and **tier**: **strong** = the owner field equals the creator on every planted object, *or* the list is scoped to its creator (Q-87, below); **weak** = otherwise, with `visible_to` = the actor contexts whose lists showed the object. `medium` is never emitted (kept in the frozen enum) | F1, F4 |
 | `access_policy.safe_status_overrides` | inventory only | per operation | D3 |
 | `allowed_field_set` | inventory `field_policy`, crawler trace, OpenAPI | (operation, actor context, R/W) → field set + `allowed_field_source`; D8 order; frozen sensitive-pattern list | `property_policy_diff` |

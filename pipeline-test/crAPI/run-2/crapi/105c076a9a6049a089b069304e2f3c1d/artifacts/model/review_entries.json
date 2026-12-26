@@ -1,0 +1,333 @@
+{
+  "entries": [
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-1",
+      "evidence": [
+        "62b42644ff044d7294fc23ac94d81ade",
+        "843e576267764fb39a38f3a8a5d320eb",
+        "8bf9de78642e448ebb1cbf70e16a2a48",
+        "dc8249548c964916b2de7eff8abbd8e8"
+      ],
+      "key": "orders",
+      "kind": "binding",
+      "proposed": {
+        "tier": "strong",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-2",
+      "evidence": [
+        "62b42644ff044d7294fc23ac94d81ade",
+        "843e576267764fb39a38f3a8a5d320eb",
+        "8bf9de78642e448ebb1cbf70e16a2a48",
+        "dc8249548c964916b2de7eff8abbd8e8"
+      ],
+      "key": "orders",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": false
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-3",
+      "evidence": [
+        "27eae2f28ce34a1a9360dc74fd8d13da",
+        "4a96305c63344a299ad968ebfdf18d44",
+        "ad13e6138fda4c29b967a625084f4542",
+        "cd96a481ac7e47fb81a31ecb086920bb"
+      ],
+      "key": "posts",
+      "kind": "binding",
+      "proposed": {
+        "tier": "strong",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-4",
+      "evidence": [
+        "27eae2f28ce34a1a9360dc74fd8d13da",
+        "4a96305c63344a299ad968ebfdf18d44",
+        "ad13e6138fda4c29b967a625084f4542",
+        "cd96a481ac7e47fb81a31ecb086920bb"
+      ],
+      "key": "posts",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": false
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.user",
+      "entry_id": "rq-model-5",
+      "evidence": [
+        "4e2911ae80a14b528c6d9ad901f69305",
+        "5965c725638d491cbe541b9a622eac18",
+        "9d98932b4ebe4367ac25c5090082411e",
+        "e2e0b578c2f74476ac99edd575c55763"
+      ],
+      "key": "products",
+      "kind": "binding",
+      "proposed": {
+        "tier": "weak",
+        "value": true
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "object_bindings.tenant",
+      "entry_id": "rq-model-6",
+      "evidence": [
+        "4e2911ae80a14b528c6d9ad901f69305",
+        "5965c725638d491cbe541b9a622eac18",
+        "9d98932b4ebe4367ac25c5090082411e",
+        "e2e0b578c2f74476ac99edd575c55763"
+      ],
+      "key": "products",
+      "kind": "binding",
+      "proposed": {
+        "tier": null,
+        "value": false
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "public_projection.get_products",
+      "entry_id": "rq-model-7",
+      "evidence": [],
+      "key": "products",
+      "kind": "projection",
+      "proposed": [
+        "id",
+        "image_url",
+        "name",
+        "price"
+      ]
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-8",
+      "evidence": [
+        "62b42644ff044d7294fc23ac94d81ade",
+        "843e576267764fb39a38f3a8a5d320eb",
+        "8bf9de78642e448ebb1cbf70e16a2a48",
+        "dc8249548c964916b2de7eff8abbd8e8"
+      ],
+      "key": "orders",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": "user.email",
+        "tenant_field": null,
+        "tenant_path_param": null,
+        "tier": "strong"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-9",
+      "evidence": [
+        "27eae2f28ce34a1a9360dc74fd8d13da",
+        "4a96305c63344a299ad968ebfdf18d44",
+        "ad13e6138fda4c29b967a625084f4542",
+        "cd96a481ac7e47fb81a31ecb086920bb"
+      ],
+      "key": "posts",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": "author.email",
+        "tenant_field": null,
+        "tenant_path_param": null,
+        "tier": "strong"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "ownership_rules",
+      "entry_id": "rq-model-10",
+      "evidence": [
+        "4e2911ae80a14b528c6d9ad901f69305",
+        "5965c725638d491cbe541b9a622eac18",
+        "9d98932b4ebe4367ac25c5090082411e",
+        "e2e0b578c2f74476ac99edd575c55763"
+      ],
+      "key": "products",
+      "kind": "ownership_tier",
+      "proposed": {
+        "owner_field": null,
+        "tenant_field": null,
+        "tenant_path_param": null,
+        "tier": "weak"
+      }
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-11",
+      "evidence": [
+        "4e2911ae80a14b528c6d9ad901f69305",
+        "5965c725638d491cbe541b9a622eac18",
+        "9d98932b4ebe4367ac25c5090082411e",
+        "e2e0b578c2f74476ac99edd575c55763"
+      ],
+      "key": "add_new_product",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-12",
+      "evidence": [
+        "22dcf4c32df143b8ac546bf430e68219",
+        "62b42644ff044d7294fc23ac94d81ade",
+        "843e576267764fb39a38f3a8a5d320eb",
+        "8bf9de78642e448ebb1cbf70e16a2a48",
+        "dc8249548c964916b2de7eff8abbd8e8"
+      ],
+      "key": "create_order",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-13",
+      "evidence": [
+        "27eae2f28ce34a1a9360dc74fd8d13da",
+        "4a96305c63344a299ad968ebfdf18d44",
+        "ad13e6138fda4c29b967a625084f4542",
+        "cd96a481ac7e47fb81a31ecb086920bb",
+        "e41bdb7b842d478f997c384fddbf64ea"
+      ],
+      "key": "create_post",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-14",
+      "evidence": [
+        "20731ed09ec34d94b6875813b08e0d5d",
+        "6e166fc24fa24b35a9f3d5779f3abfce",
+        "b530c4733d804f79b8ab9c50f0299f9d",
+        "dc2ccbc74d924a6cbe8c91c3aa26ff4b",
+        "ef6e52a9cf6e49f28575352915c3b719"
+      ],
+      "key": "get_dashboard",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-15",
+      "evidence": [
+        "2ae43445af88405db25c7ba8f34d49a2",
+        "5eb24043dc74402794f982deb8bcf930",
+        "80f2124d173b4320bb7ed2196c92aaeb",
+        "be26e4f984b54119a14dc91469fe9e9d",
+        "bf70ac1e36b0463c8e4c02f8ac6ecf84",
+        "c9dca72e06b34384ac01bc61972eb2ff"
+      ],
+      "key": "get_order_byID",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-16",
+      "evidence": [
+        "00deca619ab145589eb8656f86cb94d3",
+        "29c536ddbeec4d10a70894993afe0205",
+        "3d90a484665d42bc91f74c619379c6b0",
+        "418ed35bd4e94c41aee116d4c5b0ffe3",
+        "7b51e1c7a4454c35aaf7db99c9b183e9",
+        "da7b8871bcdb40f8aa854a5840339f15"
+      ],
+      "key": "get_post",
+      "kind": "permission",
+      "proposed": "allow"
+    },
+    {
+      "decided_at": null,
+      "decided_by": null,
+      "decision": null,
+      "element": "operation_permissions.user|-",
+      "entry_id": "rq-model-17",
+      "evidence": [
+        "0c7235db062549f684f07af8564811fc",
+        "14dc1233971747aa814c0261235e146a",
+        "28439ac3dd904714ba3953df39080373",
+        "3680993c00614bb79f890f4a1a0e6689",
+        "3a1840ac1b7b46c191417054b271e041",
+        "4b8e86898fee41fa9d4d8370bb339a8c",
+        "598436211cb34b63b71a3d706c55cb23",
+        "6b17a860726046819f38a56cb540e3ba",
+        "7c0b3454c4f94c1784cbd91879438bb4",
+        "7cf1764c8cbf49feac9762b3e3e8151f",
+        "7e051908482644e4b47f250e31e2e521",
+        "9c747e16e63d492a8f8d440f99d63f72",
+        "ab9775cfbef544688328dc61cb09df1d",
+        "b413009d45344b499743f1c104e8f661",
+        "b628a27f60d24b518e1b51011ea60e06",
+        "ba6b239d1451472183227430d1e5b6dd",
+        "d4e366faad664f00bcffeaef029c8e71",
+        "e547cf24ac204c47baf86f6e1903cad5",
+        "e6dcd9248b4f43a3ab23804bc180d2ba",
+        "f14fd6909cdb427692f6cf86c0a4179a",
+        "f4a6ea5fd9594fb886d4d5cf40043a3d"
+      ],
+      "key": "get_products",
+      "kind": "permission",
+      "proposed": "allow"
+    }
+  ]
+}

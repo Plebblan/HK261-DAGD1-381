@@ -41,20 +41,23 @@
 | `tenant` | no | omitted or `null` = no tenant |
 | `identifiers` | no | claim or field name → value or list of values (`username`, `user_id`, `sub`, `email`, ...): how HAR traffic and tokens are attributed to this actor |
 | `sessions` | for any actor that logs in | `[{session_id, password \| token \| credential}]`, exactly one of the three: `password` (literal; logs in with `auth`, filling `{secret}`), `token` (literal; injected as is, no login), `credential` (reference `env:NAME`, `dotenv:NAME` or `login_flow`). Several sessions per actor are allowed and needed for inferred allow cells (≥ 2 sessions, `workflow.md` §5.1) |
+| `login_operation` | no | `operationId` or `"METHOD /template"` this actor logs in with, for a target with a login operation per role or tenant; omitted = `auth.login_operation`. Needs the `auth` block, whose other keys still apply (§3.1) |
 
-- **`anonymous`** always exists: the loader adds it when absent (D2). Declared, it may not have `sessions`, `role` or `tenant`.
+- **`anonymous`** always exists: the loader adds it when absent (D2). Declared, it may not have `sessions`, `role`, `tenant` or `login_operation`.
 - Two actors may not share an identifier value for the same claim (the loader rejects it).
 
 ### 3.1 `auth` (how sessions log in)
 
 | Key | Required | Content |
 |---|---|---|
-| `login_operation` | yes | `operationId` or `"METHOD /template"` of the login operation |
+| `login_operation` | yes | `operationId` or `"METHOD /template"` of the login operation, for every actor that names none of its own (§3) |
 | `body` | no | request body template; placeholders `{secret}` (the session's `password`, or the value its `credential` resolves to) and `{identifier.<claim>}` (the actor's identifier for that claim, e.g. the username); a secret-named key must hold a placeholder, never a literal |
 | `token_from` | yes | JSON path in the login response (e.g. `$.auth_token`), or `set-cookie:<name>` |
 | `inject` | no | `bearer`, `cookie:<name>` or `header:<name>`; omitted = from the OpenAPI `securitySchemes` of the operations |
 | `refresh_operation` | no | operation that refreshes a token; omitted = log in again |
 | `refresh_interval_s` | no | seconds between refreshes; omitted = from the token's `exp` when it is a JWT |
+
+**Several login operations.** An actor is only ever logged in at its own operation; its credentials are never tried at another one. All login operations of a target share `body`, `token_from` and `inject`. A target whose logins differ in those needs a `token` for the other actors.
 
 Used only by the tool's `session` module (`architecture_indepth.md` §5.5, DR47). Login and refresh are sent through the safety path and are never test steps (`families.yaml` D2). `auth` is not a business rule: it changes `inventory_hash`, not `hints_hash` or `policy_source`.
 
@@ -66,7 +69,7 @@ How each key enters the frozen model (`model_vN`, S6): every element becomes `so
 `{name, id_params, schemas?, operations?}`. `id_params` are the path or query parameters that identify one instance (e.g. `book_title`, `ticket_id`). `schemas` and `operations` are optional hints for the analyzer. All resource names used in `business_rules` and `seed_objects` must be declared here.
 
 ### 4.2 `object_bindings` → `access_policy` (F1, F4)
-`{resource, bound_to: user | tenant | public, owner_field | tenant_field}`. `user` needs `owner_field`; `tenant` needs `tenant_field`. A resource with no binding is unknown, and its ownership is inferred (`workflow.md` §5.1).
+`{resource, bound_to: user | tenant | public, owner_field | tenant_field}`. `user` needs `owner_field`; `tenant` needs `tenant_field`. `bound_to: user` declares only the user binding: whether the type is also tenant-bound is still inferred (Q-104). A resource with no binding is unknown, and its ownership is inferred (`workflow.md` §5.1).
 
 ### 4.3 `role_operations` → `access_policy` (F2)
 A list of entries `{role, tenants?, exhaustive?, operations?, paths?}`; at least one of `operations` and `paths`.
@@ -105,7 +108,7 @@ Checks that need the spec (operation references, `paths` globs, field names) run
 |---|---|
 | JSON Schema | error, refuse to load |
 | Secret scan (a secret-named key anywhere but a session's `password` or `token`) | error |
-| Duplicate actor label; shared identifier value; `anonymous` with sessions, role or tenant | error |
+| Duplicate actor label; shared identifier value; `anonymous` with sessions, role, tenant or `login_operation`; an actor's `login_operation` without `auth` | error |
 | Role or tenant not in `roles`/`tenants` (when those registries are present) | error |
 | Operation reference not in the spec; `paths` glob matching nothing | warning; element ignored, counted in the ingest report |
 | Resource not in `resources`; `owner_field`/`tenant_field`/`state_field` not in the resource's schema | warning; element ignored, counted |

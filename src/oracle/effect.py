@@ -3,7 +3,8 @@
 Tier 1: after masking volatile paths, the response equals the owner's
 baseline. Tier 2: the response holds a distinctive leaf of the baseline: one
 outside the type's public projection, not volatile, not redacted, and not
-shared with the other planted objects of the type. A boolean or an enum
+shared with the other planted objects of the type. A tier 1 match that holds
+nothing but public fields is flagged ``public_only``. A boolean or an enum
 value never counts alone, nor does the requested object id echoed back; the
 run tag counts first when it qualifies.
 """
@@ -26,6 +27,7 @@ class E1Result:
     tier: int | None = None                             # 1 masked equality, 2 distinctive leaf
     leaves: tuple[str, ...] = ()                        # leaf paths that carried the data
     run_tag_hit: bool = False                           # the run tag was one of them
+    public_only: bool = False                           # tier 1 match in which every field is public
     diff: dict[str, Any] = field(default_factory=dict)  # leaf paths only in the baseline / only in the response / differing
 
 
@@ -64,9 +66,10 @@ def evaluate(*, baseline_body: Any, response_body: Any, masked_paths: Iterable[s
     base = masked_leaves(baseline_body, masked)
     resp = masked_leaves(response_body, masked)
     diff = body_diff(base, resp)
-    if base and base == resp:
-        return E1Result(True, 1, tuple(sorted(base)), run_tag is not None and any(run_tag in map(str, v) for v in base.values()), diff)
     public = set(public_keys)
+    if base and base == resp:
+        return E1Result(True, 1, tuple(sorted(base)), run_tag is not None and any(run_tag in map(str, v) for v in base.values()),
+                        public_only=all(_root(path) in public for path in base), diff=diff)
     enums = set(enum_fields)
     hits: list[str] = []
     tag_hit = False
@@ -87,4 +90,4 @@ def evaluate(*, baseline_body: Any, response_body: Any, masked_paths: Iterable[s
         return E1Result(False, diff=diff)
     if tag_hit:
         hits.sort(key=lambda p: run_tag not in "".join(map(str, resp[p])))
-    return E1Result(True, 2, tuple(hits), tag_hit, diff)
+    return E1Result(True, 2, tuple(hits), tag_hit, diff=diff)

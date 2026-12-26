@@ -24,7 +24,12 @@ def _session_id(session: Any, actor: str) -> str | None:
 
 
 async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted: list[dict]) -> tuple[list[dict], list[dict], Counter]:
-    """Execute supported read-only cases and return registry, sequence records, and counters."""
+    """Execute supported read-only cases and return registry, sequence records, and counters.
+
+    A sequence ends at the first step whose actor turns out to have no live
+    session. That request's event, and a 401 that was followed by a new login and
+    a second attempt, are listed so that their answers are never judged.
+    """
     registry: list[dict] = []
     sequences: list[dict] = []
     counts: Counter = Counter()
@@ -66,9 +71,15 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
         if not item_param:
             counts["unsupported_route"] += 1
             continue
-        path_values = {item_param: str(target["object_id"])}
+        tenant = target.get("creator_tenant")
+        path_values = {**{p: tenant for p in op.get("tenant_path_params") or () if tenant is not None},
+                       **(target.get("parent_ids") or {}), item_param: str(target["object_id"])}
+        if set(op.get("path_params") or ()) - set(path_values):
+            counts["unsupported_route"] += 1
+            continue
         sequence_id = f"s-{index[case.probe_id]}"
         step_ids: list[str | None] = []
+        unavailable_events: list[str] = []
         # F1 begins with the owner's legitimate baseline. F2 has no owner
         # object semantics in this slice; its attack alone remains a candidate.
         steps = []
@@ -79,7 +90,7 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
                 counts["owner_unavailable"] += 1
                 continue
             steps.append((owner, owner_sid, "baseline", path_values, True))
-        steps.append((actor, sid, "attack", path_values, case.family == "F2"))
+        steps.append((actor, sid, "attack", path_values, True))
         outcome = "sent"
         for step_idx, (step_actor, step_sid, role, values, valid) in enumerate(steps):
             result = await session.send(stage="probe", operation_id=case.operation_id, actor=step_actor,
@@ -88,6 +99,13 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
                       "probe_template": str(case.metadata.get("template")), "valid_request": valid,
                       "model_version": str(model.get("model_version"))})
             step_ids.append(result.event_id)
+            if result.unjudged_event:
+                unavailable_events.append(result.unjudged_event)
+            if result.actor_unavailable:
+                outcome = "actor_unavailable"
+                if result.event_id:
+                    unavailable_events.append(result.event_id)
+                break
             if not result.allowed:
                 counts["refused_by_send_policy"] += 1
                 outcome = "refused_by_send_policy"
@@ -101,6 +119,7 @@ async def _run(ctx: RunContext, session: Any, model: dict, cases: list, planted:
                           "template": case.metadata.get("template"), "family_hypothesis": case.family,
                           "operation_id": case.operation_id, "resource": resource, "object_id": target.get("object_id"),
                           "step_event_ids": step_ids, "outcome": outcome,
+                          "actor_unavailable_events": unavailable_events,
                           "lint": {"expectation_missing": False}})
     return registry, sequences, counts
 
@@ -117,7 +136,7 @@ def stage_probe(ctx: RunContext) -> StageResult:
     ready = run_async(ctx, inventory.ready_check(stage="probe"))
     inventory.announce(ready, ctx.progress)
     cases = generate_probes(model=model, families=("F1", "F2"))
-    planted = read_jsonl(artifacts / "plant" / "planted.jsonl")
+    planted = read_jsonl(artifacts / "infer" / "planted.jsonl")
     registry, sequences, counts = run_async(ctx, _run(ctx, inventory, model, cases, planted))
     out = artifacts_dir(ctx.run_dir, "probe")
     write_jsonl(out / "registry.jsonl", registry)

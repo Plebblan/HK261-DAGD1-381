@@ -1,0 +1,301 @@
+{
+  "findings": {
+    "F1:violation": 4
+  },
+  "held_back": [
+    {
+      "method": "POST",
+      "operation_id": "add_new_coupon",
+      "reason": "writes_not_classified",
+      "route": "/community/api/v2/coupon/new-coupon"
+    },
+    {
+      "method": "POST",
+      "operation_id": "add_new_product",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/shop/products"
+    },
+    {
+      "method": "POST",
+      "operation_id": "add_vehicle",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/vehicle/add_vehicle"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "admin_delete_profile_video",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/admin/videos/{video_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "apply_coupon",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/shop/apply_coupon"
+    },
+    {
+      "method": "POST",
+      "operation_id": "change_email",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/change-email"
+    },
+    {
+      "method": "POST",
+      "operation_id": "check_otp_v2",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/auth/v2/check-otp"
+    },
+    {
+      "method": "POST",
+      "operation_id": "check_otp_v3",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/auth/v3/check-otp"
+    },
+    {
+      "method": "POST",
+      "operation_id": "contact_mechanic",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/merchant/contact_mechanic"
+    },
+    {
+      "method": "GET",
+      "operation_id": "convert_profile_video",
+      "reason": "object_ref_not_fillable",
+      "route": "/identity/api/v2/user/videos/convert_video"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_order",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/shop/orders"
+    },
+    {
+      "method": "POST",
+      "operation_id": "create_post",
+      "reason": "writes_not_classified",
+      "route": "/community/api/v2/community/posts"
+    },
+    {
+      "method": "GET",
+      "operation_id": "create_service_report",
+      "reason": "object_ref_not_fillable",
+      "route": "/workshop/api/mechanic/receive_report"
+    },
+    {
+      "method": "DELETE",
+      "operation_id": "delete_profile_video",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/videos/{video_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "forgot_password",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/auth/forget-password"
+    },
+    {
+      "method": "GET",
+      "operation_id": "get_location",
+      "reason": "no_own_object",
+      "route": "/identity/api/v2/vehicle/{vehicleId}/location"
+    },
+    {
+      "method": "GET",
+      "operation_id": "get_profile_video",
+      "reason": "no_own_object",
+      "route": "/identity/api/v2/user/videos/{video_id}"
+    },
+    {
+      "method": "GET",
+      "operation_id": "get_report_byID",
+      "reason": "object_ref_not_fillable",
+      "route": "/workshop/api/mechanic/mechanic_report"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login",
+      "reason": "auth_operation",
+      "route": "/identity/api/auth/login"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login_with_token",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/auth/v4.0/user/login-with-token"
+    },
+    {
+      "method": "POST",
+      "operation_id": "login_with_token_v2_7",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/auth/v2.7/user/login-with-token"
+    },
+    {
+      "method": "POST",
+      "operation_id": "mechanic_signup",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/mechanic/signup"
+    },
+    {
+      "method": "POST",
+      "operation_id": "post_comment",
+      "reason": "writes_not_classified",
+      "route": "/community/api/v2/community/posts/{postId}/comment"
+    },
+    {
+      "method": "POST",
+      "operation_id": "reset_password",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/reset-password"
+    },
+    {
+      "method": "POST",
+      "operation_id": "return_order",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/shop/orders/return_order"
+    },
+    {
+      "method": "POST",
+      "operation_id": "signup",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/auth/signup"
+    },
+    {
+      "method": "PUT",
+      "operation_id": "update_order",
+      "reason": "writes_not_classified",
+      "route": "/workshop/api/shop/orders/{order_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "update_profile_pic",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/pictures"
+    },
+    {
+      "method": "PUT",
+      "operation_id": "update_profile_video",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/videos/{video_id}"
+    },
+    {
+      "method": "POST",
+      "operation_id": "upload_profile_video",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/videos"
+    },
+    {
+      "method": "POST",
+      "operation_id": "validate_coupon",
+      "reason": "writes_not_classified",
+      "route": "/community/api/v2/coupon/validate-coupon"
+    },
+    {
+      "method": "POST",
+      "operation_id": "vehicle_resend_email",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/vehicle/resend_email"
+    },
+    {
+      "method": "POST",
+      "operation_id": "verify_email_token",
+      "reason": "writes_not_classified",
+      "route": "/identity/api/v2/user/verify-email-token"
+    }
+  ],
+  "held_back_by_reason": {
+    "auth_operation": 1,
+    "no_own_object": 2,
+    "object_ref_not_fillable": 3,
+    "writes_not_classified": 27
+  },
+  "refusals": {
+    "plant:server_error": 4
+  },
+  "replay_files": 4,
+  "review_entries": 0,
+  "run_id": "105c076a9a6049a089b069304e2f3c1d",
+  "secondary_findings": {},
+  "unavailable_sessions": {},
+  "unjudged": {
+    "baseline_failed": 2
+  },
+  "unplanted": [
+    [
+      "add_new_coupon",
+      "not_observable"
+    ],
+    [
+      "add_vehicle",
+      "not_observable"
+    ],
+    [
+      "apply_coupon",
+      "not_observable"
+    ],
+    [
+      "change_email",
+      "not_observable"
+    ],
+    [
+      "check_otp_v2",
+      "not_observable"
+    ],
+    [
+      "check_otp_v3",
+      "not_observable"
+    ],
+    [
+      "contact_mechanic",
+      "not_observable"
+    ],
+    [
+      "forgot_password",
+      "auth_operation"
+    ],
+    [
+      "login",
+      "auth_operation"
+    ],
+    [
+      "login_with_token",
+      "auth_operation"
+    ],
+    [
+      "login_with_token_v2_7",
+      "auth_operation"
+    ],
+    [
+      "mechanic_signup",
+      "not_observable"
+    ],
+    [
+      "reset_password",
+      "not_observable"
+    ],
+    [
+      "signup",
+      "not_observable"
+    ],
+    [
+      "update_profile_pic",
+      "not_observable"
+    ],
+    [
+      "upload_profile_video",
+      "server_error"
+    ],
+    [
+      "validate_coupon",
+      "not_observable"
+    ],
+    [
+      "vehicle_resend_email",
+      "not_observable"
+    ],
+    [
+      "verify_email_token",
+      "auth_operation"
+    ]
+  ],
+  "unverified_liveness": []
+}

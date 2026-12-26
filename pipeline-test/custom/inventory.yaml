@@ -32,14 +32,13 @@ actors:
     sessions:
       - {session_id: actor-customer-b-1, password: demo123}
       - {session_id: actor-customer-b-2, password: demo123}
-  # The single login operation above is customer-only. This local mock token
-  # comes from POST /api/v1/authentication/suppliers/sign-in.
   - label: actor-supplier-a
+    login_operation: POST /api/v1/authentication/suppliers/sign-in
     role: supplier
     tenant: tenant-a
     identifiers: {email: supplier@example.test, id: 33333333-3333-4333-8333-333333333333}
     sessions:
-      - {session_id: actor-supplier-a-1, token: 'local:supplier:supplier@example.test'}
+      - {session_id: actor-supplier-a-1, password: demo123}
 
 resources:
   - {name: customer, id_params: [ID, CustomerID]}

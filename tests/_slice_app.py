@@ -164,3 +164,30 @@ def write_inputs(folder: Path, port: int) -> dict[str, Path]:
         encoding="utf-8",
     )
     return {"openapi": spec, "config": config, "inventory": inventory}
+
+
+def run_slice(folder: Path, route=None, *, flawed: bool = False, rules: str = "", spec: dict | None = None,
+              config: str = "") -> tuple[Path, TicketApp]:
+    """Run the whole pipeline on the ticket app; returns the run folder and the closed app.
+
+    ``route(app, original)`` may replace the app's routing, ``spec`` its OpenAPI
+    document; ``rules`` and ``config`` are appended to the inventory and config.
+    """
+    from src.cli import main
+
+    app = TicketApp(flawed=flawed)
+    try:
+        if route is not None:
+            app._route = route(app, app._route)
+        inputs = write_inputs(folder, app.port)
+        if spec is not None:
+            inputs["openapi"].write_text(json.dumps(spec), encoding="utf-8")
+        for name, text in (("inventory", rules), ("config", config)):
+            with inputs[name].open("a", encoding="utf-8") as stream:
+                stream.write(text)
+        code = main(["run", "--config", str(inputs["config"]), "--openapi", str(inputs["openapi"]),
+                     "--inventory", str(inputs["inventory"]), "--runs-root", str(folder / "runs"), "--seed-id", "s"])
+        assert code == 0
+    finally:
+        app.close()
+    return next(p for p in (folder / "runs" / "slice").iterdir() if p.is_dir()), app

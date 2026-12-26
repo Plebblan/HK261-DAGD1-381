@@ -11,6 +11,7 @@ actors:
     role: customer            # optional, may be unknown
     tenant: tenant_a          # optional
     identifiers: [alice@lab, u-101]                     # for HAR attribution
+    login_operation: null     # optional; this actor's own login operation, else auth.login_operation (Q-78)
     sessions:                 # sessions available for this actor (several allowed)
       - {session_id: alice-1, password: Lab-Alice-1}      # lab only (DR51); logs in with `auth` below (§5.5)
       - {session_id: alice-2, token: <lab token>}         # injected as is, no login

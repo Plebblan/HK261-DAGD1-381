@@ -202,7 +202,7 @@ def build_bindings(planted: list[Mapping[str, Any]], projections: list[Mapping[s
         evidence = [o["producing_event_id"] for o in objects]
         field, how = _owner_rule(objects)
         enough = len(objects) >= MIN_OBJECTS and sessions >= MIN_SESSIONS
-        if field and enough:
+        if how == "identifier_match" and enough:
             tier, rule = "strong", how
         elif enough and views and _scoped_list(objects, views):
             tier, rule = "strong", "scoped_list"
@@ -235,6 +235,8 @@ def build_bindings(planted: list[Mapping[str, Any]], projections: list[Mapping[s
         inferred = entry.get("user")
         user = element(declared.bound_to == "user", "inventory", "human_confirmed", tier="strong", rule="declared")
         tenant = element(declared.bound_to == "tenant", "inventory", "human_confirmed", rule="declared")
+        if declared.bound_to == "user":
+            tenant = entry.get("tenant") or element("unknown", None, None)
         if inferred is not None and inferred["value"] != user["value"]:
             conflicts.append({"section": "object_bindings", "resource": declared.resource, "field": "user",
                               "declared": user["value"], "inferred": inferred["value"], "used": "declared"})

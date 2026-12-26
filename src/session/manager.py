@@ -4,6 +4,9 @@
 first, then the actor's credential, then ``client``. A 401 to an actor
 believed live triggers a liveness check; if that fails the actor is logged in
 again once and the step is reported ``actor_unavailable`` instead of a deny.
+In an app with no identity read the 401 cannot be explained, so the actor is
+logged in again and the step is sent a second time; only that answer counts.
+A session that expired between two stages is logged in again by the ready check.
 Credentials live in memory only and every secret value is registered for
 redaction before it is used.
 """
@@ -11,7 +14,7 @@ redaction before it is used.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Mapping
 
 from src.client.gateway_client import ClientResponse, StepContext
@@ -20,6 +23,8 @@ from src.inference.send_policy import may_send
 from src.synth.body import fill_path
 
 ANONYMOUS = "anonymous"
+# Liveness failures in which the target answered but did not accept the session.
+_REJECTED_SESSION = frozenset({"identity_read_failed", "identity_mismatch"})
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,7 @@ class SendResult:
     tag: str                                   # effective tag the decision used
     response: ClientResponse | None = None     # None when nothing was sent
     actor_unavailable: bool = False            # no live session for the actor
+    unjudged_event: str | None = None          # first attempt, a 401 before the new login; never judged
 
     @property
     def status(self) -> int | None:
@@ -198,12 +204,11 @@ class SessionManager:
             return Credential(actor, session_id, "Cookie", f"{scheme.split(':', 1)[1]}={token}")
         return Credential(actor, session_id, "Authorization", f"Bearer {token}")
 
-    def _login_route(self) -> tuple[str, str, str] | None:
-        """(operation_id, method, route) of the login operation, from the spec or the config's extra methods."""
-        auth = self.inventory.auth
-        if auth is None:
+    def _login_route(self, actor: str) -> tuple[str, str, str] | None:
+        """(operation_id, method, route) of the actor's login operation, from the spec or the config's extra methods."""
+        key = self.inventory.login_operation(actor)
+        if key is None:
             return None
-        key = auth.login_operation
         for op in self.spec.operations:
             if key in (op.operation_id, f"{op.method.upper()} {op.route_template}"):
                 return op.operation_id, op.method.upper(), op.route_template
@@ -211,6 +216,11 @@ class SessionManager:
             if key in (extra.get("id"), f"{str(extra.get('method')).upper()} {extra.get('path')}"):
                 return str(extra.get("id") or key), str(extra["method"]).upper(), str(extra["path"])
         return None
+
+    def _has_fixed_token(self, actor: str, session_id: str) -> bool:
+        """True when the inventory gives the session its token, so there is no login to repeat."""
+        kind = self.inventory.get_session(actor, session_id).kind
+        return kind == "token" or (kind == "reference" and self.inventory.auth is None)
 
     async def acquire(self, actor: str, session_id: str) -> Credential | None:
         """Log a session in (or take its token as is); None when that fails."""
@@ -220,22 +230,21 @@ class SessionManager:
             secret = self.inventory.get_credentials(actor, session_id)
         except Exception as exc:
             return self._fail(actor, session_id, "credential_unresolved", type(exc).__name__)
-        session = self.inventory.get_session(actor, session_id)
         auth = self.inventory.auth
-        if session.kind == "token" or (session.kind == "reference" and auth is None):
+        if self._has_fixed_token(actor, session_id):
             token = next(iter(secret.values()), None)
             if not token:
                 return self._fail(actor, session_id, "credential_empty")
             credential = self._credential(actor, session_id, token)
             self._credentials[(actor, session_id)] = credential
             return credential
-        route = self._login_route()
+        route = self._login_route(actor)
         if route is None:
-            return self._fail(actor, session_id, "login_operation_not_found", str(auth.login_operation))
+            return self._fail(actor, session_id, "login_operation_not_found", str(self.inventory.login_operation(actor)))
         operation_id, method, path = route
         value = next(iter(secret.values()), "") if secret else ""
         body = _substitute(auth.body, value, self.inventory.actors[actor].identifier_claims)
-        auth_operations = set(self.inventory.auth_operations()) | {operation_id}   # the resolved id of the inventory's login operation
+        auth_operations = set(self.inventory.auth_operations()) | {operation_id}   # the resolved id of the actor's login operation
         decision = may_send(method, "unknown", stage="auth", operation_id=operation_id, auth_operations=auth_operations)
         if not decision.allowed:
             return self._fail(actor, session_id, "refused_by_send_policy", decision.reason)
@@ -277,6 +286,10 @@ class SessionManager:
         wanted = {str(v) for v in self.inventory.actors[actor].identifiers}
         return any(str(value) in wanted for _, value in leaves(body) if value is not None)
 
+    def _identity_candidates(self) -> list[str]:
+        """Identity reads the spec offers; empty when liveness cannot be proved."""
+        return [op for op in self.identity_reads if op in self.tagbook.operations]
+
     async def liveness(self, actor: str, session_id: str, *, stage: str) -> bool:
         """Prove a session is live with an identity read carrying the actor's identifier.
 
@@ -291,7 +304,7 @@ class SessionManager:
             if credential is None:
                 self._unavailable.add((actor, session_id))
                 return False
-        candidates = [op for op in self.identity_reads if op in self.tagbook.operations]
+        candidates = self._identity_candidates()
         if not candidates:
             self.unverified_liveness.add(actor)
             self._unavailable.discard((actor, session_id))
@@ -318,8 +331,20 @@ class SessionManager:
             self._fail(actor, session_id, "identity_read_failed" if code == "login_refused" else code, detail)
         return False
 
+    async def _live_or_renewed(self, actor: str, session_id: str, *, stage: str) -> bool:
+        """Liveness, with one new login when the target no longer accepts the credential held so far."""
+        key = (actor, session_id)
+        held = key in self._credentials
+        if await self.liveness(actor, session_id, stage=stage):
+            return True
+        code = (self.unavailable_reasons.get(f"{actor}/{session_id}") or {}).get("code")
+        if not held or code not in _REJECTED_SESSION or self._has_fixed_token(actor, session_id):
+            return False
+        self._credentials.pop(key, None)
+        return await self.acquire(actor, session_id) is not None and await self.liveness(actor, session_id, stage=stage)
+
     async def ready_check(self, *, stage: str) -> dict[str, Any]:
-        """Liveness of every session at the start of a traffic stage.
+        """Liveness of every session at the start of a traffic stage, renewing those that expired.
 
         First one connection to the target (skipped in a dry run); when it
         fails, no login is tried and every session is ``target_unreachable``.
@@ -336,7 +361,7 @@ class SessionManager:
                     self._fail(actor, session_id, "target_unreachable", failure)
                     unavailable.append(f"{actor}/{session_id}")
                     continue
-                (live if await self.liveness(actor, session_id, stage=stage) else unavailable).append(f"{actor}/{session_id}")
+                (live if await self._live_or_renewed(actor, session_id, stage=stage) else unavailable).append(f"{actor}/{session_id}")
         return {"live": live, "unavailable": unavailable,
                 "reasons": {key: dict(self.unavailable_reasons.get(key) or {"code": "unknown", "detail": ""}) for key in unavailable}}
 
@@ -379,7 +404,12 @@ class SessionManager:
     async def send(self, *, stage: str, operation_id: str, actor: str, session_id: str | None = None,
                    step: Mapping[str, Any] | None = None, path_values: Mapping[str, Any] | None = None,
                    query: str = "", body: Any = None, same_sequence_object: bool = False) -> SendResult:
-        """Send one planned request as an actor; ``step`` holds the sequence fields (build-phase when omitted)."""
+        """Send one planned request as an actor; ``step`` holds the sequence fields (build-phase when omitted).
+
+        After a 401: with an identity read, a live session keeps the 401 as its
+        answer and a dead one is logged in again for later steps. Without one,
+        a new login is followed by one more attempt, whose answer is returned.
+        """
         step = dict(step) if step is not None else self._build_step(stage)
         if actor == ANONYMOUS:
             return await self._raw_send(stage=stage, operation_id=operation_id, actor=actor, session_id=None,
@@ -387,15 +417,31 @@ class SessionManager:
                                         same_sequence_object=same_sequence_object)
         if not self.is_available(actor, session_id):
             return SendResult(False, "actor_unavailable", "unknown", actor_unavailable=True)
-        credential = self._credentials[(actor, session_id)]
-        result = await self._raw_send(stage=stage, operation_id=operation_id, actor=actor, session_id=session_id,
-                                      credential=credential, step=step, path_values=path_values, query=query, body=body,
-                                      same_sequence_object=same_sequence_object)
-        if result.status == 401 and not await self.liveness(actor, session_id, stage=stage):
-            self._credentials.pop((actor, session_id), None)
-            if await self.acquire(actor, session_id) is None:
-                self._retired.add((actor, session_id))
-            else:
-                await self.liveness(actor, session_id, stage=stage)
-            return SendResult(True, "actor_unavailable", result.tag, result.response, actor_unavailable=True)
-        return result
+
+        async def attempt() -> SendResult:
+            """The planned request with the session's current credential."""
+            return await self._raw_send(stage=stage, operation_id=operation_id, actor=actor, session_id=session_id,
+                                        credential=self._credentials[(actor, session_id)], step=step, path_values=path_values,
+                                        query=query, body=body, same_sequence_object=same_sequence_object)
+
+        result = await attempt()
+        if result.status != 401:
+            return result
+        no_verdict = replace(result, reason="actor_unavailable", actor_unavailable=True)
+        if not self._identity_candidates():
+            if self._has_fixed_token(actor, session_id) or not await self._log_in_again(actor, session_id):
+                return no_verdict
+            return replace(await attempt(), unjudged_event=result.event_id)
+        if await self.liveness(actor, session_id, stage=stage):
+            return result
+        if await self._log_in_again(actor, session_id):
+            await self.liveness(actor, session_id, stage=stage)
+        return no_verdict
+
+    async def _log_in_again(self, actor: str, session_id: str) -> bool:
+        """Replace the session's credential with a new login; a session that cannot log in is retired."""
+        self._credentials.pop((actor, session_id), None)
+        if await self.acquire(actor, session_id) is not None:
+            return True
+        self._retired.add((actor, session_id))
+        return False
