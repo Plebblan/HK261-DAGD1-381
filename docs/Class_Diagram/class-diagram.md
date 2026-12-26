@@ -37,6 +37,7 @@ namespace Inputs {
     +role
     +tenant
     +identifiers
+    +login_operation: optional
     +sessions: SessionRef[]
   }
   class SessionRef {
