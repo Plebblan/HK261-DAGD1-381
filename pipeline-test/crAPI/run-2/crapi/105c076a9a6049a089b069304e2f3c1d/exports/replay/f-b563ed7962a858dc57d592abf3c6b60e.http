@@ -1,0 +1,7 @@
+### baseline as owner_a (s-8:0, event e98234c8baa645f5a746c3b0a84ded6d)
+GET {{base_url}}/workshop/api/shop/orders/7
+authorization: Bearer {{owner_a_token}}
+
+### attack as user_b (s-8:1, event da28a5d8115f4a45a88ea6768c6c730c)
+GET {{base_url}}/workshop/api/shop/orders/7
+authorization: Bearer {{user_b_token}}

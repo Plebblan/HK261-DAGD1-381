@@ -1,0 +1,7 @@
+### baseline as user_b (s-9:0, event d26b0ea334c849719d7de9b99e55926a)
+GET {{base_url}}/community/api/v2/community/posts/YPvXdiS9u8Wq3pAJ62KZrZ
+authorization: Bearer {{user_b_token}}
+
+### attack as owner_a (s-9:1, event 48ab2970400d48e098a071af0fcb8c97)
+GET {{base_url}}/community/api/v2/community/posts/YPvXdiS9u8Wq3pAJ62KZrZ
+authorization: Bearer {{owner_a_token}}

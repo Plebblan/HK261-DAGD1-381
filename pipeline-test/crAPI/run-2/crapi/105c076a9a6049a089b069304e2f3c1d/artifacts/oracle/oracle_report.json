@@ -1,0 +1,12 @@
+{
+  "judged": 4,
+  "model_version": "model_v1",
+  "secondaries": {},
+  "sequences": 6,
+  "unjudged": {
+    "baseline_failed": 2
+  },
+  "verdicts": {
+    "F1:violation": 4
+  }
+}

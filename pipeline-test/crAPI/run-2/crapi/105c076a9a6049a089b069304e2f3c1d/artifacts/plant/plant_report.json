@@ -1,0 +1,45 @@
+{
+  "budget_exhausted": false,
+  "created_objects": 12,
+  "created_types": [
+    "orders",
+    "posts",
+    "products"
+  ],
+  "failures": {
+    "user-videos": [
+      {
+        "actor": "owner_a",
+        "operation_id": "upload_profile_video",
+        "reason": "server_error"
+      },
+      {
+        "actor": "owner_a",
+        "operation_id": "upload_profile_video",
+        "reason": "server_error"
+      },
+      {
+        "actor": "user_b",
+        "operation_id": "upload_profile_video",
+        "reason": "server_error"
+      },
+      {
+        "actor": "user_b",
+        "operation_id": "upload_profile_video",
+        "reason": "server_error"
+      }
+    ]
+  },
+  "ready_check": {
+    "live": [
+      "owner_a/owner-a-1",
+      "user_b/user-b-1"
+    ],
+    "reasons": {},
+    "unavailable": []
+  },
+  "stopped": false,
+  "targets": 4,
+  "unplanted": 19,
+  "unverified_liveness": []
+}

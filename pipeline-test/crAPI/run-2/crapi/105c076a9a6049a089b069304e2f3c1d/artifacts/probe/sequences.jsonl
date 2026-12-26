@@ -1,0 +1,47 @@
+{"outcome": "deferred_write_probe", "probe_id": "F1:add_new_product:user_b:owner_a", "sequence_id": "s-1", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:add_new_product:owner_a:user_b", "sequence_id": "s-2", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:create_order:user_b:owner_a", "sequence_id": "s-3", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:create_order:owner_a:user_b", "sequence_id": "s-4", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:create_post:user_b:owner_a", "sequence_id": "s-5", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:create_post:owner_a:user_b", "sequence_id": "s-6", "template": "F1.non_owner_same_tenant"}
+{"actor_unavailable_events": [], "family_hypothesis": "F1", "lint": {"expectation_missing": false}, "object_id": "10", "operation_id": "get_order_byID", "outcome": "sent", "probe_id": "F1:get_order_byID:user_b:owner_a", "resource": "orders", "sequence_id": "s-7", "step_event_ids": ["f2fba102a5c84352be1525550dfe68bd", "80f9081d04e14e1fb1fdb863439a17d6"], "template": "F1.non_owner_same_tenant"}
+{"actor_unavailable_events": [], "family_hypothesis": "F1", "lint": {"expectation_missing": false}, "object_id": "7", "operation_id": "get_order_byID", "outcome": "sent", "probe_id": "F1:get_order_byID:owner_a:user_b", "resource": "orders", "sequence_id": "s-8", "step_event_ids": ["e98234c8baa645f5a746c3b0a84ded6d", "da28a5d8115f4a45a88ea6768c6c730c"], "template": "F1.non_owner_same_tenant"}
+{"actor_unavailable_events": [], "family_hypothesis": "F1", "lint": {"expectation_missing": false}, "object_id": "YPvXdiS9u8Wq3pAJ62KZrZ", "operation_id": "get_post", "outcome": "sent", "probe_id": "F1:get_post:user_b:owner_a", "resource": "posts", "sequence_id": "s-9", "step_event_ids": ["d26b0ea334c849719d7de9b99e55926a", "48ab2970400d48e098a071af0fcb8c97"], "template": "F1.non_owner_same_tenant"}
+{"actor_unavailable_events": [], "family_hypothesis": "F1", "lint": {"expectation_missing": false}, "object_id": "a9BGqkuvrhzz5pJtqH2kD7", "operation_id": "get_post", "outcome": "sent", "probe_id": "F1:get_post:owner_a:user_b", "resource": "posts", "sequence_id": "s-10", "step_event_ids": ["1553f5edd4134a2a8fc0a088c9f00dd9", "bebe0da5955e48e1b033c76b10c7f864"], "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:post_comment:user_b:owner_a", "sequence_id": "s-13", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:post_comment:owner_a:user_b", "sequence_id": "s-14", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:update_order:user_b:owner_a", "sequence_id": "s-15", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F1:update_order:owner_a:user_b", "sequence_id": "s-16", "template": "F1.non_owner_same_tenant"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:add_new_coupon:anonymous", "sequence_id": "s-17", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:add_new_product:anonymous", "sequence_id": "s-18", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:add_vehicle:anonymous", "sequence_id": "s-19", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:admin_delete_profile_video:anonymous", "sequence_id": "s-20", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:apply_coupon:anonymous", "sequence_id": "s-21", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:change_email:anonymous", "sequence_id": "s-22", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:contact_mechanic:anonymous", "sequence_id": "s-23", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:convert_profile_video:anonymous", "sequence_id": "s-24", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:create_order:anonymous", "sequence_id": "s-25", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:create_post:anonymous", "sequence_id": "s-26", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:delete_profile_video:anonymous", "sequence_id": "s-27", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_dashboard:anonymous", "sequence_id": "s-28", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_location:anonymous", "sequence_id": "s-29", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_mechanics:anonymous", "sequence_id": "s-30", "template": "F2.deny_cell"}
+{"actor_unavailable_events": [], "family_hypothesis": "F2", "lint": {"expectation_missing": false}, "object_id": "10", "operation_id": "get_order_byID", "outcome": "sent", "probe_id": "F2:get_order_byID:anonymous", "resource": "orders", "sequence_id": "s-31", "step_event_ids": ["07dcb0589318472d9f93327ef7c565f7"], "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_orders:anonymous", "sequence_id": "s-32", "template": "F2.deny_cell"}
+{"actor_unavailable_events": [], "family_hypothesis": "F2", "lint": {"expectation_missing": false}, "object_id": "YPvXdiS9u8Wq3pAJ62KZrZ", "operation_id": "get_post", "outcome": "sent", "probe_id": "F2:get_post:anonymous", "resource": "posts", "sequence_id": "s-33", "step_event_ids": ["feebb3ea7c674345aa01d0b4d3f27633"], "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_profile_video:anonymous", "sequence_id": "s-35", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_recent_posts:anonymous", "sequence_id": "s-36", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_report_byID:anonymous", "sequence_id": "s-37", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_service_requests_for_mechanic:anonymous", "sequence_id": "s-38", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_vehicles:anonymous", "sequence_id": "s-39", "template": "F2.deny_cell"}
+{"outcome": "no_planted_object", "probe_id": "F2:get_workshop_users_all:anonymous", "sequence_id": "s-40", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:post_comment:anonymous", "sequence_id": "s-41", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:reset_password:anonymous", "sequence_id": "s-42", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:return_order:anonymous", "sequence_id": "s-43", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:update_order:anonymous", "sequence_id": "s-44", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:update_profile_pic:anonymous", "sequence_id": "s-45", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:update_profile_video:anonymous", "sequence_id": "s-46", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:upload_profile_video:anonymous", "sequence_id": "s-47", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:validate_coupon:anonymous", "sequence_id": "s-48", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:vehicle_resend_email:anonymous", "sequence_id": "s-49", "template": "F2.deny_cell"}
+{"outcome": "deferred_write_probe", "probe_id": "F2:verify_email_token:anonymous", "sequence_id": "s-50", "template": "F2.deny_cell"}

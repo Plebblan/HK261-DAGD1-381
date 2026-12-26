@@ -1,0 +1,88 @@
+{
+  "recipes": {
+    "orders": {
+      "body_template": {
+        "product_id": 1,
+        "quantity": 1
+      },
+      "chain": [],
+      "collection_get": null,
+      "create_op": "create_order",
+      "filled_from": {
+        "product_id": "example",
+        "quantity": "example"
+      },
+      "id_param": "order_id",
+      "item_get": "get_order_byID",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "843e576267764fb39a38f3a8a5d320eb",
+        "dc8249548c964916b2de7eff8abbd8e8",
+        "8bf9de78642e448ebb1cbf70e16a2a48",
+        "62b42644ff044d7294fc23ac94d81ade"
+      ],
+      "resource": "orders",
+      "source": "schema",
+      "tag_path": null,
+      "tenant_path_params": []
+    },
+    "posts": {
+      "body_template": {
+        "content": "{run_tag}"
+      },
+      "chain": [],
+      "collection_get": null,
+      "create_op": "create_post",
+      "filled_from": {
+        "content": "run_tag"
+      },
+      "id_param": "postId",
+      "item_get": "get_post",
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "ad13e6138fda4c29b967a625084f4542",
+        "cd96a481ac7e47fb81a31ecb086920bb",
+        "27eae2f28ce34a1a9360dc74fd8d13da",
+        "4a96305c63344a299ad968ebfdf18d44"
+      ],
+      "resource": "posts",
+      "source": "schema",
+      "tag_path": "content",
+      "tenant_path_params": []
+    },
+    "products": {
+      "body_template": {
+        "image_url": "r105c076a-owner_a-5-image_url",
+        "name": "{run_tag}",
+        "price": "123.45"
+      },
+      "chain": [],
+      "collection_get": "get_products",
+      "create_op": "add_new_product",
+      "filled_from": {
+        "image_url": "type",
+        "name": "run_tag",
+        "price": "pattern"
+      },
+      "id_param": null,
+      "item_get": null,
+      "parent": null,
+      "parent_param": null,
+      "parent_params": [],
+      "proven_by": [
+        "5965c725638d491cbe541b9a622eac18",
+        "9d98932b4ebe4367ac25c5090082411e",
+        "4e2911ae80a14b528c6d9ad901f69305",
+        "e2e0b578c2f74476ac99edd575c55763"
+      ],
+      "resource": "products",
+      "source": "schema",
+      "tag_path": "name",
+      "tenant_path_params": []
+    }
+  }
+}
