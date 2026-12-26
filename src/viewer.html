@@ -164,8 +164,8 @@ const stages = [
   ['S1  Ingestion','ingest_report.json'],
   ['S2  Analysis','operations.json','fields.json','deps.json','flows.json','resources.json'],
   ['S3  Allowlist','/allowlist.generated.json'],
-  ['S4  Planting','plant/planted.jsonl','plant/unplanted.json','plant/plant_report.json','plant/recipes.json','plant/resource_feedback.jsonl'],
-  ['S5  Inference','infer/infer_report.json','infer/tags.json','infer/volatile_masks.json','infer/projections.jsonl','infer/resource_feedback.jsonl'],
+  ['S4  Planting','plant/created.jsonl','plant/planted.jsonl','plant/unplanted.json','plant/plant_report.json','plant/recipes.json','plant/resource_feedback.jsonl'],
+  ['S5  Inference','infer/infer_report.json','infer/planted.jsonl','infer/unplanted.json','infer/tags.json','infer/volatile_masks.json','infer/projections.jsonl','infer/resource_feedback.jsonl'],
   ['S6  Frozen model','model/model_v1.json','model/model_report.json','model/review_entries.json'],
   ['S7  Sequences','probe/sequences.jsonl','probe/probe_report.json','probe/registry.jsonl'],
   ['S8  Oracle','oracle/oracle_report.json','/exports/findings.jsonl'],
@@ -174,12 +174,20 @@ const stages = [
   ['Run files','/exports/run.json','/inputs.json']
 ].map(([label,...paths]) => [label,paths.map(p=>p.startsWith('/')?p.slice(1):'artifacts/'+p)]);
 const paths = stages.flatMap(s=>s[1]);
+// Older runs confirmed planted objects in S4, current runs do it in S5. Each layout has files the other never writes.
+const oldOnly = ['artifacts/plant/planted.jsonl','artifacts/plant/resource_feedback.jsonl'];
+const newOnly = ['artifacts/plant/created.jsonl','artifacts/infer/planted.jsonl','artifacts/infer/unplanted.json'];
 const base = p=>p.split('/').pop();
 const matches = name=>paths.filter(p=>base(p)===name);
 const runs = [];
-let current, tab='Overview', file='', query='', localFilter='', page=0, raw=false;
+let current, tab='Overview', file='', section='', query='', localFilter='', page=0, raw=false;
 const size=50;
 const get = (run,path) => run.files.get(path)?.data;
+function unused(run,path) {
+  const has=p=>run.files.has(p);
+  const old=oldOnly.some(has)&&!newOnly.some(has);
+  return !has(path)&&(old?newOnly:oldOnly).includes(path);
+}
 const manifest = run=>get(run,'exports/run.json') || {};
 const label = run=>[run.demo?'Demo':run.root,manifest(run).target,String(manifest(run).run_id??'').slice(0,12)].filter(Boolean).join(' · ');
 function parse(path,text,run) {
@@ -259,7 +267,7 @@ function switchRun(run) {
   openTab('Overview');
 }
 function openTab(name,path='') {
-  tab=name;file=path;page=0;localFilter='';raw=false;
+  tab=name;file=path;section='';page=0;localFilter='';raw=false;
   if(name!=='Search') $('global').value=query='';
   render();
 }
@@ -277,16 +285,26 @@ function table(headers,body) {
   }
   return t;
 }
+// Operations S5 did not try. Null for older runs, which do not record them.
+function heldBack(run) {
+  return ['artifacts/infer/infer_report.json','artifacts/report/summary.json']
+    .map(p=>get(run,p)?.held_back).find(Array.isArray)??null;
+}
 function metrics(run) {
   const count=(path,filter)=> {
     const data=get(run,path);
     return Array.isArray(data)?(filter?data.filter(filter).length:data.length):null;
   };
   const report=get(run,'artifacts/probe/probe_report.json');
+  const plant=get(run,'artifacts/plant/plant_report.json'), infer=get(run,'artifacts/infer/infer_report.json');
   const verdict=v=>count('exports/findings.jsonl',x=>x?.finding_class==='primary'&&x.verdict===v)
     ?? manifest(run).counts?.judged?.[v];
   return {
-    'Planted':count('artifacts/plant/planted.jsonl'),
+    'Created':count('artifacts/plant/created.jsonl')??plant?.created_objects,
+    // The bare name is a file picked without its folder.
+    'Planted':count('artifacts/infer/planted.jsonl')??count('artifacts/plant/planted.jsonl')??count('planted.jsonl')
+      ??infer?.planted_objects??plant?.planted_objects,
+    'Held back':heldBack(run)?.length,
     'Planned':report?.planned,
     'Sequences':count('artifacts/probe/sequences.jsonl'),
     'Sent':report?.sent??count('artifacts/probe/sequences.jsonl',x=>x?.outcome==='sent'),
@@ -304,18 +322,47 @@ function overview(v) {
     kv.append(node('div',key,'k'),node('div',r[key]??'—','val'));
   }
   v.append(kv);
+  if(m.Planted===0) v.append(node('p','No planted objects'+(m.Created?' · '+m.Created+' created, none found by reading them back.':'.'),'warning'));
+  else if(m.Created!=null && m.Planted!=null && m.Created!==m.Planted)
+    v.append(node('p',m.Created+' created objects · '+m.Planted+' found by reading them back. Counts differ.','warning'));
+  const infer=get(current,'artifacts/infer/infer_report.json'), live=infer?.ready_check?.live;
+  if(Array.isArray(live) && !live.length) v.append(node('p','No actor session was live in S5.','warning'));
   if(m.Planned!=null && m.Sequences!=null && m.Planned!==m.Sequences)
     v.append(node('p',m.Planned+' planned intents · '+m.Sequences+' sequence records. Counts differ.','warning'));
   if(m.Judged===0) v.append(node('p','No judgments recorded. Run status describes pipeline completion.','warning'));
+  if(infer?.surprise) v.append(tree('S5 surprise',infer.surprise,true));
+  coverage(v,infer);
   if(r.counts) v.append(tree('Manifest counts',r.counts,true));
   const outcomes=get(current,'artifacts/probe/probe_report.json')?.outcomes;
   if(outcomes) v.append(tree('Sequence outcomes',outcomes,true));
   if(r.abort) v.append(tree('Abort',r.abort,true));
   v.append(node('h3','Stage files'));
-  v.append(table(['Stage','Loaded','Missing files'],stages.map(([name,list])=>{
+  v.append(table(['Stage','Loaded','Missing files'],stages.map(([name,all])=>{
+    const list=all.filter(p=>!unused(current,p));
     const missing=list.filter(p=>!current.files.has(p));
     return [button(name,()=>openTab(name),'link'),(list.length-missing.length)+' / '+list.length,missing.map(base).join(', ')||'—'];
   })));
+}
+// One expandable list per reason, most frequent first.
+function coverage(v,infer) {
+  const held=heldBack(current), total=get(current,'artifacts/operations.json')?.operations?.length;
+  if(!held && !infer) return;
+  v.append(node('h3','Held-back operations'));
+  if(!held) return v.append(node('p','Not recorded in this run.','mut'));
+  v.append(node('p',held.length+(total?' of '+total:'')+' operations were not tried by S5.',held.length?'warning':'mut'));
+  const groups=new Map();
+  for(const x of held) {
+    const reason=clip(x?.reason)??'—';
+    if(!groups.has(reason)) groups.set(reason,[]);
+    groups.get(reason).push(x);
+  }
+  for(const [reason,list] of [...groups].sort((a,b)=>b[1].length-a[1].length)) {
+    const d=node('details');
+    d.append(node('summary',reason+'  '+list.length),table(['Operation','Method','Route','Reason'],
+      list.map(x=>[clip(x?.operation_id),clip(x?.method),clip(x?.route),reason])));
+    v.append(d);
+  }
+  if(infer?.held_back) v.append(button('Filter the full list in S5',()=>openTab('S5  Inference','artifacts/infer/infer_report.json'),'link'));
 }
 function compare(v) {
   const other=runs.filter(r=>r!==current);
@@ -337,7 +384,7 @@ function compare(v) {
 }
 function status(run,path) {
   const e=run.files.get(path);
-  if(!e) return 'Missing';
+  if(!e) return unused(run,path)?'Not written by this run layout':'Missing';
   if(e.data===undefined) return 'Unreadable';
   const n=Array.isArray(e.data)?e.data.length+' records':'Loaded';
   return e.errors?n+' · '+e.errors+' errors':n;
@@ -364,19 +411,36 @@ function tree(key,value,opened=false) {
   d.open=opened;
   return d;
 }
+// File name -> [key of the records, columns, filter fields], or a list of these when a file has several tables.
 const layouts={
   'operations.json':['operations','operation_id method path op_class observed_in_har'],
   'fields.json':['fields','resource field_name classification confidence'],
   'flows.json':['flows','flow_id source status operations'],
-  'deps.json':['edges','tier producer_op producer_field consumer_op consumer_param observation_count'],
-  'resources.json':['operations','kind type method route_template object_ref'],
+  'deps.json':['edges','tier producer_op producer_field consumer_op consumer_param observation_count','tier'],
+  'resources.json':[
+    ['types','parent parent_param collection_path creates item_reads collection_reads','parent'],
+    ['operations','kind type method route_template object_ref id_refs','type kind'],
+    ['unlinked_ids','operation_id name in path reason candidates','reason'],
+    ['unmapped_object_refs','operation_id reason candidates','reason']
+  ],
   'tags.json':['tags','tag source reason trust_level'],
-  'unplanted.json':['unplanted','resource operation_id reason'],
-  'planted.jsonl':[null,'resource object_id creator_actor creator_role creator_tenant owner_field create_op'],
-  'sequences.jsonl':[null,'probe_id outcome template sequence_id'],
+  'created.jsonl':[null,'resource object_id creator_actor creator_role creator_tenant parent parent_ids create_op','resource creator_actor'],
+  'planted.jsonl':[null,'resource object_id creator_actor creator_role creator_tenant owner_field tenant_field instance_tenant parent_ids create_op','resource creator_actor'],
+  'unplanted.json':['unplanted','resource operation_id reason reasons','reason'],
+  'recipes.json':['recipes','create_op parent parent_param item_get collection_get source'],
+  'resource_feedback.jsonl':[null,'resource fact collection_get item_get'],
+  'infer_report.json':[
+    ['held_back','operation_id method route reason','reason method'],
+    ['unverified','operation_id status'],
+    ['skipped','operation_id reason object_ref target_inputs','reason'],
+    ['sacrificial_objects','resource object_id status reason','resource']
+  ],
+  'volatile_masks.json':['masks','resource baseline_unstable masked_paths unstable_paths protected_fields'],
+  'projections.jsonl':[null,'resource object_id creator_actor creator_tenant viewer_actor viewer_role viewer_tenant status found list_op','resource viewer_actor'],
+  'sequences.jsonl':[null,'probe_id outcome template sequence_id','outcome'],
   'registry.jsonl':[null,'resource object_id creator_actor origin sequence_id'],
-  'findings.jsonl':[null,'verdict family finding_class target.operation_id target.object_ref target.reference_actor target.test_actor target.route_template evidence_level review_reason'],
-  'events.jsonl':[null,'origin actor method path operation_id status gateway_verdict step_role'],
+  'findings.jsonl':[null,'verdict family finding_class target.operation_id target.object_ref target.reference_actor target.test_actor target.route_template evidence_level review_reason','verdict family finding_class'],
+  'events.jsonl':[null,'origin actor method path operation_id status gateway_verdict step_role','origin'],
   'review_entries.json':['entries','kind key element'],
   'review_queue.json':['entries','kind key element'],
   'allowlist.generated.json':['entries','method path operation_id']
@@ -390,6 +454,16 @@ function clip(x) {
   const str=typeof x==='string'?x:JSON.stringify(x);
   return str?.length>130?str.slice(0,127)+'…':str;
 }
+// Links, parent ids and lists of names as short text; every other value as it is.
+function cellText(column,val) {
+  if(val===null&&column.startsWith('parent')) return null;
+  if(column==='id_refs'&&Array.isArray(val))
+    return val.map(r=>clip(r?.path)+' ('+clip(r?.in)+') → '+clip(r?.type)+' · '+clip(r?.basis)).join('; ')||null;
+  if(column==='parent_ids'&&val&&typeof val==='object')
+    return Object.keys(val).map(k=>k+'='+clip(val[k])).join(', ')||null;
+  if(Array.isArray(val)&&val.every(x=>typeof x==='string')) return clip(val.join(', '))||null;
+  return clip(val);
+}
 function pager(out,total,redraw) {
   const bar=node('div',null,'filters');
   const prev=button('Previous',()=>{page--;redraw();});
@@ -399,17 +473,22 @@ function pager(out,total,redraw) {
   out.append(bar);
 }
 function records(v,path,data,layout) {
-  const [key,fields]=layout, group=key?data?.[key]:data;
-  if(!group || typeof group!=='object') return v.append(tree(path,data,true));
+  const tables=(Array.isArray(layout[0])?layout:[layout]).map(([key,...rest])=>[key,key?data?.[key]:data,...rest])
+    .filter(([,group])=>group && typeof group==='object');
+  if(!tables.length) return v.append(tree(path,data,true));
+  const [shown,group,fields,filterFields]=tables.find(([key])=>key===section)||tables[0];
+  if(Array.isArray(layout[0])) {
+    const tabs=node('div',null,'filters');
+    for(const [key,rows] of tables) tabs.append(button(key+'  '+Object.keys(rows).length,
+      ()=>{section=key;localFilter='';render();},'chip f'+(key===shown?' on':'')));
+    v.append(tabs);
+  }
   const cols=fields.split(' '), isList=Array.isArray(group);
   const ids=Object.keys(group);
   const bar=node('div',null,'filters'),out=node('div');
   const input=node('input',null,'search');
   input.placeholder='Filter all record fields…';input.value=localFilter;
-  const filterKey=({'events.jsonl':'origin','sequences.jsonl':'outcome','deps.json':'tier',
-    'findings.jsonl':'verdict','planted.jsonl':'resource'})[base(path)];
-  const filters=filterKey?[filterKey]:[];
-  if(base(path)==='findings.jsonl') filters.push('family','finding_class');
+  const filters=filterFields?filterFields.split(' '):[];
   const active=new Map();
   for(const field of filters) {
     const options=[...new Set(ids.map(k=>group[k]?.[field]).filter(x=>typeof x==='string'))].sort();
@@ -436,7 +515,7 @@ function records(v,path,data,layout) {
         const val=c.split('.').reduce((o,f)=>o?.[f],x);
         if(c==='verdict'&&['safe','needs_review','violation'].includes(val)) return node('span',val,'pill v-'+val);
         if(c==='status'&&Number.isInteger(val)) return node('span',val,'st'+String(val)[0]);
-        return clip(val);
+        return cellText(c,val);
       })];
     });
     out.append(table([isList?'Record':'Key',...cols.map(c=>c.replace('target.',''))],body));
@@ -446,7 +525,7 @@ function records(v,path,data,layout) {
 }
 function artifact(v) {
   const all=tab==='Artifacts';
-  const list=all?[...current.files.keys()].sort():stages.find(s=>s[0]===tab)[1];
+  const list=all?[...current.files.keys()].sort():stages.find(s=>s[0]===tab)[1].filter(p=>!unused(current,p));
   if(!list.includes(file)) file=list.find(k=>current.files.has(k))||list[0];
   const bar=node('div',null,'filters');
   if(all) bar.append(select(list.map(k=>[k,k]),file,k=>openTab(tab,k)));
@@ -496,8 +575,8 @@ function render() {
   $('runs').replaceChildren(select(runs.map((r,i)=>[i,label(r)]),runs.indexOf(current),i=>switchRun(runs[i])));
   $('loaded').textContent=current.files.size+' files'+(current.demo?' · sample data':' · local');
   const tiles=$('tiles');tiles.replaceChildren();
-  const colors=['plant','','','sent','','viol','rev','safe'];
-  Object.entries(metrics(current)).slice(0,8).forEach(([k,n],i)=>{
+  const colors=['plant','plant','','','','sent','','viol','rev','safe'];
+  Object.entries(metrics(current)).slice(0,colors.length).forEach(([k,n],i)=>{
     const t=node('div',null,'tile '+colors[i]);
     t.append(node('div',n??'—','n'),node('div',k,'l'));tiles.append(t);
   });
@@ -557,6 +636,7 @@ window.addEventListener('drop',async e=>{
     await load(files);
   } catch(err) {alert('Unable to open selection. '+err.message);}
 });
+// The demo is an older run, so a name found under two stages belongs to the first one, S4.
 const demo={demo:true,files:new Map(),warnings:[]};
 for(const [name,data] of Object.entries(JSON.parse($('demo').textContent)))
   demo.files.set(matches(name)[0]||name,{data,errors:0});
