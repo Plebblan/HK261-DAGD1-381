@@ -1,88 +1,71 @@
-# Inventory contract 1.0.0 (docs/Contracts/INVENTORY.md). Sessions reference env vars here;
-# lab credentials may also be written in a session as password or token (DR51).
-schema_version: "1.0.0"
-target_id: shopflow
+# Inventory schema: hosts, actors, optional seed_objects.
+# Credentials are environment variable names only; values are resolved at runtime.
 hosts:
-  - {base_url: "http://127.0.0.1:8002"}
-auth:
-  login_operation: login
-  body: {username: "{identifier.username}", password: "{secret}"}
-  token_from: $.token
+  - "127.0.0.1:8002"
 actors:
   - label: actor-olga
     role: merchant_admin
-    tenant: acme-shop
-    sessions:
-      - {session_id: actor-olga-1, password: pw-olga}
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_OLGA_PASSWORD
     identifiers:
       username: olga
       user_id: 1
       sub: actor-olga
   - label: actor-sam
     role: staff
-    tenant: acme-shop
-    sessions:
-      - {session_id: actor-sam-1, password: pw-sam}
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_SAM_PASSWORD
     identifiers:
       username: sam
       user_id: 2
       sub: actor-sam
   - label: actor-cathy
     role: customer
-    tenant: acme-shop
-    sessions:
-      - {session_id: actor-cathy-1, password: pw-cathy}
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_CATHY_PASSWORD
     identifiers:
       username: cathy
       user_id: 3
       sub: actor-cathy
   - label: actor-carl
     role: customer
-    tenant: acme-shop
-    sessions:
-      - {session_id: actor-carl-1, password: pw-carl}
+    tenant: tenant-acme-shop
+    credential_source: LAB_SHOPFLOW_CARL_PASSWORD
     identifiers:
       username: carl
       user_id: 4
       sub: actor-carl
   - label: actor-greta
     role: merchant_admin
-    tenant: globex-shop
-    sessions:
-      - {session_id: actor-greta-1, password: pw-greta}
+    tenant: tenant-globex-shop
+    credential_source: LAB_SHOPFLOW_GRETA_PASSWORD
     identifiers:
       username: greta
       user_id: 5
       sub: actor-greta
   - label: actor-steve
     role: staff
-    tenant: globex-shop
-    sessions:
-      - {session_id: actor-steve-1, password: pw-steve}
+    tenant: tenant-globex-shop
+    credential_source: LAB_SHOPFLOW_STEVE_PASSWORD
     identifiers:
       username: steve
       user_id: 6
       sub: actor-steve
   - label: actor-chris
     role: customer
-    tenant: globex-shop
-    sessions:
-      - {session_id: actor-chris-1, password: pw-chris}
+    tenant: tenant-globex-shop
+    credential_source: LAB_SHOPFLOW_CHRIS_PASSWORD
     identifiers:
       username: chris
       user_id: 7
       sub: actor-chris
-
-# Which role may call which operation, from the lab's written access policy.
-# exhaustive: an operation that is not listed is denied to that role (F2).
 business_rules:
-  role_operations:
-    - role: customer
-      exhaustive: true
-      operations: [login, logout, get_me, list_products, create_order, list_orders, get_order, patch_order, apply_coupon, pay_order, cancel_order, get_invoice, request_refund, get_refund]
-    - role: staff
-      exhaustive: true
-      operations: [login, logout, get_me, list_products, create_product, list_orders, get_order, patch_order, apply_coupon, ship_order, deliver_order, cancel_order, get_invoice, request_refund, get_refund]
-    - role: merchant_admin
-      exhaustive: true
-      operations: [login, logout, get_me, list_products, create_product, patch_product, list_orders, get_order, patch_order, apply_coupon, ship_order, deliver_order, cancel_order, get_invoice, request_refund, get_refund, approve_refund, list_coupons, create_coupon, sales_report]
+  # Object bindings (INVENTORY.md §4.2): how each resource's ownership is decided,
+  # feeding the F1 (owner) and F4 (tenant-isolation) authorization checks.
+  # order/refund are user-owned (access_policy_shopflow.yaml owner_attribute = customer_id)
+  # and also tenant-scoped; product/coupon are tenant-scoped only.
+  object_bindings:
+    - {resource: order,   bound_to: user,   owner_field: customer_id, tenant_field: tenant}
+    - {resource: refund,  bound_to: user,   owner_field: customer_id, tenant_field: tenant}
+    - {resource: product, bound_to: tenant, tenant_field: tenant}
+    - {resource: coupon,  bound_to: tenant, tenant_field: tenant}
